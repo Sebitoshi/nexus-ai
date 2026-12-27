@@ -1,0 +1,51 @@
+import { Button, CheckBox, VerticalBox } from "std-widgets.slint";
+
+export component MainWindow inherits Window {
+    title: "NEXUS AI";
+    width: 520px;
+    height: 300px;
+
+    in-out property <string> estado: "Nodo detenido";
+    in-out property <bool> autorizado: false;
+
+    callback iniciar();
+    callback detener();
+
+    VerticalBox {
+        padding: 16px;
+        spacing: 12px;
+        alignment: center;
+
+        Text {
+            text: "NEXUS AI — red local sin Internet";
+            font-size: 18px;
+            horizontal-alignment: center;
+        }
+
+        CheckBox {
+            text: "Autorizo compartir los recursos de este equipo";
+            checked <=> root.autorizado;
+        }
+
+        HorizontalLayout {
+            spacing: 8px;
+            alignment: center;
+
+            Button {
+                text: "Iniciar nodo";
+                enabled: root.autorizado;
+                clicked => { root.iniciar(); }
+            }
+
+            Button {
+                text: "Detener nodo";
+                clicked => { root.detener(); }
+            }
+        }
+
+        Text {
+            text: root.estado;
+            horizontal-alignment: center;
+        }
+    }
+}

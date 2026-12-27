@@ -1,0 +1,12 @@
+[package]
+name = "nexus-ai"
+version = "0.1.0"
+edition = "2021"
+description = "NEXUS AI: red P2P descentralizada en LAN sin Internet para compartir recursos y ejecutar IA distribuida"
+build = "build.rs"
+
+[dependencies]
+slint = "1"
+
+[build-dependencies]
+slint-build = "1"
