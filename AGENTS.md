@@ -10,7 +10,7 @@ Léelo antes de tocar cualquier archivo. Cada carpeta tiene su propio `AGENTS.md
 | Nombre del proyecto | NEXUS AI |
 | Descripción | Red P2P descentralizada en una red local (LAN) sin Internet. Comparte recursos entre equipos y ejecuta IA distribuida con modelos locales. Se integra con VS Code. |
 | Versión de la especificación | 1.0 |
-| Estado | Base mínima compilada y probada en Windows (`cargo check`, `build`, `test`, `fmt --check`, `clippy` pasan) |
+| Estado | Workspace de Cargo con 6 paquetes; compila y pasa pruebas en Windows (`cargo check`, `test`, `fmt --check`, `clippy` con `--workspace` pasan) |
 | Fecha de inicio | 2026-12-27 |
 | Plataforma inicial | Windows 10/11 de 64 bits (terminal en Git Bash) |
 | Toolchain | Rust 1.101.0 stable, MSVC (`stable-x86_64-pc-windows-msvc`), Visual Studio Community 2026 (MSVC 14.52) |
@@ -160,17 +160,17 @@ Para qué existe esta carpeta y qué responsabilidad tiene.
 
 | Carpeta | Para qué es | Su guía |
 |---|---|---|
-| raíz | Documentación y configuración general del proyecto | `AGENTS.md` (este archivo) |
-| `src/` | Código fuente en Rust. Punto de entrada en `src/main.rs` | `src/AGENTS.md` |
-| `src/app/` | Capa de aplicación: une interfaz, nodo y motor de IA | `src/app/AGENTS.md` |
-| `src/ui/` | Interfaz de usuario con Slint (`main.slint`) | `src/ui/AGENTS.md` |
-| `src/p2p/` | Nodo P2P para la LAN | `src/p2p/AGENTS.md` |
-| `src/ai/` | Motor de IA con modelos locales | `src/ai/AGENTS.md` |
-| `src/resources/` | Recursos compartidos y autorización del propietario | `src/resources/AGENTS.md` |
-| `src/vscode/` | Integración con VS Code | `src/vscode/AGENTS.md` |
+| raíz | Documentación y manifiesto del workspace | `AGENTS.md` (este archivo) |
+| `crates/` | Paquetes del workspace de Cargo | `crates/AGENTS.md` |
+| `crates/nexus-app/` | Binario `nexus-ai`: punto de entrada y capa de aplicación | `crates/nexus-app/AGENTS.md` |
+| `crates/nexus-ui/` | Librería `nexus_ui`: ventana Slint (`ui/main.slint`) | `crates/nexus-ui/AGENTS.md` |
+| `crates/nexus-resources/` | Librería `nexus_resources`: autorización del propietario y pruebas | `crates/nexus-resources/AGENTS.md` |
+| `crates/nexus-p2p/` | Librería `nexus_p2p`: nodo P2P para la LAN | `crates/nexus-p2p/AGENTS.md` |
+| `crates/nexus-ai/` | Librería `nexus_ai_engine`: motor de IA con modelos locales | `crates/nexus-ai/AGENTS.md` |
+| `crates/nexus-vscode/` | Librería `nexus_vscode`: integración con VS Code | `crates/nexus-vscode/AGENTS.md` |
 | `.freebuff/` | Configuración del programa. No tocar. | — |
 
-La reorganización en Cargo Workspaces está pendiente (ver `TODO.md`).
+El proyecto está organizado en Cargo Workspaces (`crates/`). Los comandos se ejecutan con `--workspace`.
 
 ### Archivos de la raíz
 | Archivo | Para qué es |
@@ -178,9 +178,8 @@ La reorganización en Cargo Workspaces está pendiente (ver `TODO.md`).
 | `AGENTS.md` | Este archivo: datos generales, reglas y orden |
 | `README.md` | Presentación, especificación y uso |
 | `TODO.md` | Lista general de tareas |
-| `Cargo.toml` | Manifiesto de Rust: nombre, versión y dependencias (`slint`) |
-| `Cargo.lock` | Versiones exactas de las dependencias (se sube al repositorio) |
-| `build.rs` | Compila `src/ui/main.slint` antes de construir |
+| `Cargo.toml` | Manifiesto del workspace: miembros, versión y dependencias compartidas |
+| `Cargo.lock` | Versiones exactas de las dependencias del workspace (se sube al repositorio) |
 | `.gitignore` | Excluye `target/`, `.env` y `.freebuff/` |
 
 ## 6. Bitácora general
@@ -196,6 +195,7 @@ La reorganización en Cargo Workspaces está pendiente (ver `TODO.md`).
 - **2026-12-27** — Se instala Rust 1.101.0 (`stable-x86_64-pc-windows-msvc`) con `winget install Rustlang.Rustup`. Se verifican los targets instalados (`x86_64-pc-windows-msvc`) y MSVC 14.52.
 - **2026-12-27** — Primera compilación y pruebas en Windows: `cargo check`, `cargo build`, `cargo test` (2 pruebas de `resources::puede_compartir`), `cargo fmt --check` y `cargo clippy` pasan. Slint 1.19.1 compila con MSVC y se genera `target/debug/nexus-ai.exe`. Solo se probó Windows.
 - **2026-12-27** — Se ejecuta la ventana con `cargo run` y se revisa en Windows: casilla de autorización, botones y texto de estado funcionan. Corrección: al quitar la autorización con el nodo iniciado, el nodo no se detenía; se agregó `changed autorizado` en `src/ui/main.slint` para llamar a `detener()`. Revisado de nuevo y confirmado. La revisión de la interfaz fue manual, sin pruebas automáticas de UI.
+- **2026-12-27** — Reorganización en Cargo Workspaces: se elimina `src/` y el `build.rs` de la raíz; se crean `crates/nexus-app` (binario `nexus-ai`), `crates/nexus-ui`, `crates/nexus-resources`, `crates/nexus-p2p`, `crates/nexus-ai` (librería `nexus_ai_engine`) y `crates/nexus-vscode`, cada uno con su `AGENTS.md`. El manifiesto raíz es ahora un workspace (`resolver = "3"`). `cargo check`, `cargo test`, `cargo fmt --check` y `cargo clippy` con `--workspace` pasan en Windows; no se volvió a abrir la ventana.
 
 ## 7. Cómo se pide un cambio (para quien trabaja aquí)
 

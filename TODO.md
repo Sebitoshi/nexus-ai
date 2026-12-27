@@ -25,7 +25,7 @@ Estados: `[ ]` pendiente · `[x]` hecha · `[~]` en curso
 - [x] Iniciar el repositorio con Git (rama `main`)
 - [x] Conectar el remoto `Sebitoshi/nexus-ai` y subir la rama `main`
 - [ ] Crear `.env.example` (solo si se necesitan variables de entorno)
-- [ ] Reorganizar el proyecto en Cargo Workspaces
+- [x] 2026-12-27 — Reorganizar el proyecto en Cargo Workspaces (6 paquetes en `crates/`, cada uno con su `AGENTS.md`)
 
 ## Compatibilidad (verificar en Windows)
 - [x] 2026-12-27 — Compilación de Slint 1.19.1 con MSVC

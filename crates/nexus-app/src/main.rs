@@ -1,15 +1,9 @@
 //! NEXUS AI — punto de entrada.
 //! Red P2P descentralizada en LAN sin Internet para compartir recursos y ejecutar IA distribuida.
 
-mod ai;
 mod app;
-mod p2p;
-mod resources;
-mod ui;
-mod vscode;
 
-slint::include_modules!();
-
+use nexus_ui::MainWindow;
 use slint::ComponentHandle;
 
 fn main() -> Result<(), slint::PlatformError> {

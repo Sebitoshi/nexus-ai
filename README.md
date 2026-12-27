@@ -50,15 +50,15 @@ Slint 1.19.1 queda fijado en `Cargo.lock`. Primera compilación verificada en Wi
 
 ## Compilar y probar
 ```bash
-cargo check
-cargo test
+cargo check --workspace
+cargo test --workspace
 cargo fmt --check
-cargo clippy
+cargo clippy --workspace
 ```
 
 ## Uso
 ```bash
-cargo run
+cargo run -p nexus-app
 ```
 
 La versión final debe poder instalarse y ejecutarse sin Internet después de preparar instaladores, dependencias y modelos.
@@ -69,15 +69,14 @@ La versión final debe poder instalarse y ejecutarse sin Internet después de pr
 | `AGENTS.md` | Reglas generales, arquitectura y guía de orden |
 | `README.md` | Este archivo |
 | `TODO.md` | Lista de tareas pendientes |
-| `Cargo.toml` | Manifiesto de Rust |
-| `build.rs` | Compila la interfaz Slint |
-| `src/main.rs` | Punto de entrada de la aplicación |
-| `src/app/` | Capa de aplicación |
-| `src/ui/` | Interfaz Slint (`main.slint`) |
-| `src/p2p/` | Nodo P2P para la LAN |
-| `src/ai/` | Motor de IA con modelos locales |
-| `src/resources/` | Recursos compartidos y autorización |
-| `src/vscode/` | Integración con VS Code |
+| `Cargo.toml` | Manifiesto del workspace (Cargo Workspaces) |
+| `Cargo.lock` | Versiones exactas de las dependencias |
+| `crates/nexus-app/` | Binario `nexus-ai`: punto de entrada y capa de aplicación |
+| `crates/nexus-ui/` | Librería `nexus_ui`: interfaz Slint (`ui/main.slint`) |
+| `crates/nexus-resources/` | Librería `nexus_resources`: recursos compartidos y autorización |
+| `crates/nexus-p2p/` | Librería `nexus_p2p`: nodo P2P para la LAN |
+| `crates/nexus-ai/` | Librería `nexus_ai_engine`: motor de IA con modelos locales |
+| `crates/nexus-vscode/` | Librería `nexus_vscode`: integración con VS Code |
 
 Cada carpeta del proyecto tiene su propio `AGENTS.md` con el detalle de sus avances.
 

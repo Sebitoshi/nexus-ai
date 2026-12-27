@@ -1,6 +1,6 @@
 //! Capa de aplicación: conecta la interfaz con el nodo P2P, los recursos y el motor de IA.
 
-use crate::resources::puede_compartir;
+use nexus_resources::puede_compartir;
 
 /// Mensaje que se muestra al abrir la aplicación.
 pub fn estado_inicial() -> &'static str {

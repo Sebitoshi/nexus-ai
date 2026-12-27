@@ -1,0 +1,9 @@
+[package]
+name = "nexus-ai"
+version.workspace = true
+edition.workspace = true
+description = "Motor de IA distribuida con modelos locales"
+
+[lib]
+name = "nexus_ai_engine"
+path = "src/lib.rs"

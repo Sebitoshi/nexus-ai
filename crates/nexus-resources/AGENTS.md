@@ -1,0 +1,23 @@
+# AGENTS.md — carpeta crates/nexus-resources/
+
+## Propósito
+Paquete de recursos compartidos y autorización explícita del propietario.
+Principio fundamental: ningún dispositivo aporta recursos sin autorización explícita.
+
+## Archivos y avances
+| Archivo | Estado | Qué hace / qué avance tiene | Última actualización |
+|---|---|---|---|
+| `Cargo.toml` | Hecho | Paquete `nexus-resources`, librería `nexus_resources`, sin dependencias. | 2026-12-27 |
+| `src/lib.rs` | Hecho | `puede_compartir(permiso_explicito)`: devuelve `true` solo con permiso explícito. Incluye 2 pruebas unitarias. | 2026-12-27 |
+
+## Decisiones
+- 2026-12-27 — La autorización se controla en un solo lugar para que ningún módulo la pueda saltar.
+- 2026-12-27 — Los datos de autorización y de recursos se guardarán en SQLite.
+- 2026-12-27 — Sin dependencias de Windows ni de Slint en este paquete; el acceso al sistema va por abstracciones.
+- 2026-12-27 — Pruebas unitarias: `cargo test --workspace` pasa 2 de 2 en Windows.
+
+## Pendientes
+- [ ] Guardar la autorización con su fecha y alcance en SQLite.
+- [ ] Definir las tablas de SQLite para autorización y recursos.
+- [ ] Poder retirar la autorización en cualquier momento.
+- [ ] Definir qué recursos se pueden compartir: CPU, GPU, memoria, disco, modelos.

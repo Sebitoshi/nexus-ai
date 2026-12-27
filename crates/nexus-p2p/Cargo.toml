@@ -1,0 +1,9 @@
+[package]
+name = "nexus-p2p"
+version.workspace = true
+edition.workspace = true
+description = "Nodo P2P para la red local (LAN sin Internet)"
+
+[lib]
+name = "nexus_p2p"
+path = "src/lib.rs"

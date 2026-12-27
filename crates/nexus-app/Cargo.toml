@@ -1,0 +1,14 @@
+[package]
+name = "nexus-app"
+version.workspace = true
+edition.workspace = true
+description = "NEXUS AI: aplicación nativa de escritorio"
+
+[[bin]]
+name = "nexus-ai"
+path = "src/main.rs"
+
+[dependencies]
+slint.workspace = true
+nexus-ui.workspace = true
+nexus-resources.workspace = true

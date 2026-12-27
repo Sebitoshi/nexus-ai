@@ -1,0 +1,9 @@
+[package]
+name = "nexus-resources"
+version.workspace = true
+edition.workspace = true
+description = "Recursos compartidos y autorización explícita del propietario"
+
+[lib]
+name = "nexus_resources"
+path = "src/lib.rs"

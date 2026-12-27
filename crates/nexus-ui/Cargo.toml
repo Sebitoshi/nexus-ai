@@ -1,0 +1,15 @@
+[package]
+name = "nexus-ui"
+version.workspace = true
+edition.workspace = true
+description = "Interfaz de usuario de NEXUS AI con Slint"
+
+[lib]
+name = "nexus_ui"
+path = "src/lib.rs"
+
+[dependencies]
+slint.workspace = true
+
+[build-dependencies]
+slint-build.workspace = true

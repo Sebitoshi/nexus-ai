@@ -1,12 +1,20 @@
-[package]
-name = "nexus-ai"
+[workspace]
+resolver = "3"
+members = [
+    "crates/nexus-app",
+    "crates/nexus-ui",
+    "crates/nexus-p2p",
+    "crates/nexus-ai",
+    "crates/nexus-resources",
+    "crates/nexus-vscode",
+]
+
+[workspace.package]
 version = "0.1.0"
 edition = "2021"
-description = "NEXUS AI: red P2P descentralizada en LAN sin Internet para compartir recursos y ejecutar IA distribuida"
-build = "build.rs"
 
-[dependencies]
+[workspace.dependencies]
 slint = "1"
-
-[build-dependencies]
 slint-build = "1"
+nexus-ui = { path = "crates/nexus-ui" }
+nexus-resources = { path = "crates/nexus-resources" }

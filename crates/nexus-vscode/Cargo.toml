@@ -1,0 +1,9 @@
+[package]
+name = "nexus-vscode"
+version.workspace = true
+edition.workspace = true
+description = "Integración con VS Code"
+
+[lib]
+name = "nexus_vscode"
+path = "src/lib.rs"

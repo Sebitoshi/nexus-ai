@@ -1,12 +1,13 @@
-# AGENTS.md — carpeta src/vscode/
+# AGENTS.md — carpeta crates/nexus-vscode/
 
 ## Propósito
-Integración con VS Code: puente local entre la extensión de VS Code y el nodo NEXUS AI.
+Paquete de integración con VS Code: puente local entre la extensión de VS Code y el nodo NEXUS AI.
 
 ## Archivos y avances
 | Archivo | Estado | Qué hace / qué avance tiene | Última actualización |
 |---|---|---|---|
-| `mod.rs` | Pendiente | Solo documentación del módulo. Sin código todavía. | 2026-12-27 |
+| `Cargo.toml` | Hecho | Paquete `nexus-vscode`, librería `nexus_vscode`, sin dependencias todavía. | 2026-12-27 |
+| `src/lib.rs` | Pendiente | Solo documentación del paquete. Sin código todavía. | 2026-12-27 |
 
 ## Decisiones
 - 2026-12-27 — El puente será local; no saldrá de la máquina.

@@ -2695,10 +2695,35 @@ dependencies = [
 [[package]]
 name = "nexus-ai"
 version = "0.1.0"
+
+[[package]]
+name = "nexus-app"
+version = "0.1.0"
+dependencies = [
+ "nexus-resources",
+ "nexus-ui",
+ "slint",
+]
+
+[[package]]
+name = "nexus-p2p"
+version = "0.1.0"
+
+[[package]]
+name = "nexus-resources"
+version = "0.1.0"
+
+[[package]]
+name = "nexus-ui"
+version = "0.1.0"
 dependencies = [
  "slint",
  "slint-build",
 ]
+
+[[package]]
+name = "nexus-vscode"
+version = "0.1.0"
 
 [[package]]
 name = "nix"
