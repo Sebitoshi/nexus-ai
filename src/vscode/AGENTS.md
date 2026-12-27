@@ -10,6 +10,8 @@ Integración con VS Code: puente local entre la extensión de VS Code y el nodo 
 
 ## Decisiones
 - 2026-12-27 — El puente será local; no saldrá de la máquina.
+- 2026-12-27 — Los mensajes usan Protocol Buffers.
+- 2026-12-27 — La integración se prueba primero en Windows.
 
 ## Pendientes
 - [ ] Definir cómo se comunican VS Code y el nodo (por ejemplo un servidor local).

@@ -12,7 +12,12 @@ La interfaz Slint vive en `src/ui/`. El punto de entrada es `src/main.rs`.
 ## Decisiones
 - 2026-12-27 — Un módulo por responsabilidad: `app`, `ui`, `p2p`, `ai`, `resources`, `vscode`.
 - 2026-12-27 — El módulo `resources` contiene la regla de autorización explícita; `app` la usa antes de iniciar el nodo.
+- 2026-12-27 — Windows primero. El diseño se prepara para Linux y Android, pero no se desarrollan todavía.
+- 2026-12-27 — Los módulos centrales (`app`, `p2p`, `ai`, `resources`) no llevan dependencias de Windows. Lo específico del sistema va detrás de abstracciones.
+- 2026-12-27 — Pendiente reorganizar en Cargo Workspaces.
 
 ## Pendientes
 - [ ] Definir el formato de mensajes entre nodos e implementarlo en `p2p/`.
 - [ ] Conectar el nodo real y el motor de IA en `app/`.
+- [ ] Crear el módulo de plataforma con abstracciones por sistema operativo.
+- [ ] Reorganizar en Cargo Workspaces.

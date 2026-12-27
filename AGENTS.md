@@ -10,18 +10,21 @@ Léelo antes de tocar cualquier archivo. Cada carpeta tiene su propio `AGENTS.md
 | Nombre del proyecto | NEXUS AI |
 | Descripción | Red P2P descentralizada en una red local (LAN) sin Internet. Comparte recursos entre equipos y ejecuta IA distribuida con modelos locales. Se integra con VS Code. |
 | Versión de la especificación | 1.0 |
-| Estado | Inicio — proyecto vacío, especificación definida |
+| Estado | Inicio — base mínima en Rust/Slint; arquitectura Windows-first definida |
 | Fecha de inicio | 2026-12-27 |
-| Sistema | Windows (terminal en Git Bash) |
+| Plataforma inicial | Windows 10/11 de 64 bits (terminal en Git Bash) |
+| Toolchain | Rust stable, MSVC toolchain |
 | Repositorio remoto | `https://github.com/Sebitoshi/nexus-ai.git` |
 | Ruta local | `C:\Users\Areiza\.config\freebuff-desktop\local-projects\802d0bfd-465e-460e-b620-f01fc03a3625` |
 | Idioma de trabajo | Español |
-| Lenguaje principal | Rust |
-| Interfaz | Slint |
-| Plataformas | Windows |
-| Arquitectura | P2P descentralizada |
-| Inteligencia | Modelos locales |
-| Red | LAN sin Internet |
+| Lenguaje principal | Rust stable |
+| Interfaz | Slint (aplicación nativa de Windows) |
+| Plataformas | Windows 10/11 x64 primero. Diseño preparado para Linux y Android más adelante. |
+| Arquitectura | P2P descentralizada con Cargo Workspaces |
+| Inteligencia | Modelos locales con llama.cpp |
+| Red | LAN sin Internet (rust-libp2p y Quinn) |
+| Persistencia | SQLite |
+| Mensajes | Protocol Buffers |
 | Integración | VS Code |
 
 ### Principio fundamental
@@ -37,10 +40,21 @@ Léelo antes de tocar cualquier archivo. Cada carpeta tiene su propio `AGENTS.md
 
 ### Seguridad y entorno
 - La autorización del propietario es obligatoria: un dispositivo no aporta recursos (CPU, GPU, memoria, disco, modelos) sin permiso explícito de su dueño. Cualquier función nueva debe respetar este principio.
-- No ejecutes acciones difíciles de deshacer (`git push`, `git reset`, despliegues) sin que el usuario lo pida.
+- No ejecutes acciones difíciles de deshacer (`git reset`, borrar ramas, despliegues) sin que el usuario lo pida.
 - No escribas credenciales en el código ni en los commits. Usa un archivo `.env` y documenta las variables en `.env.example`.
 - Trabaja dentro de la carpeta del proyecto. No leas archivos fuera de ella sin indicación.
 - Archivos temporales van en la carpeta temporal del sistema, no en el proyecto.
+
+### Desarrollo (Windows primero)
+- La primera versión se compila, ejecuta y prueba solo en Windows 10/11 de 64 bits.
+- No supongas herramientas ni APIs exclusivas de Linux.
+- No escribas código específico de Windows en los módulos centrales (`app`, `p2p`, `ai`, `resources`). Ese código va detrás de abstracciones en un módulo de plataforma.
+- No desarrolles Linux ni Android todavía. Primero una versión funcional y estable en Windows.
+- No afirmes que algo es multiplataforma sin haberlo verificado.
+- Cada fase de código incluye pruebas reales en Windows.
+- Antes de cerrar un cambio de código, ejecuta `cargo check`, `cargo test`, `cargo fmt --check` y `cargo clippy`.
+- Usa la toolchain MSVC y Rust stable.
+- La versión final debe poder instalarse y ejecutarse sin Internet después de preparar instaladores, dependencias y modelos.
 
 ### Git
 - Rama principal: `main`. Remoto: `origin` = `https://github.com/Sebitoshi/nexus-ai.git`.
@@ -56,7 +70,58 @@ Léelo antes de tocar cualquier archivo. Cada carpeta tiene su propio `AGENTS.md
 - Di lo que hiciste, lo que comprobaste y lo que no pudiste comprobar.
 - Si falta un dato que no puedes encontrar, pregunta. Si puedes elegir algo razonable, elígelo, dilo y sigue.
 
-## 3. Orden del proyecto y memoria de avances
+## 3. Arquitectura y desarrollo (Windows primero)
+
+### Plataforma inicial
+- Windows 10/11 de 64 bits.
+- Toda la primera versión se compila, ejecuta y prueba en Windows.
+- No supongas herramientas ni APIs exclusivas de Linux.
+- Terminal de desarrollo: Git Bash, con los mismos comandos de Rust que en otros sistemas.
+
+### Tecnologías
+| Área | Tecnología |
+|---|---|
+| Lenguaje | Rust stable |
+| Toolchain | MSVC (`stable-x86_64-pc-windows-msvc`) |
+| Interfaz | Slint (aplicación nativa de Windows) |
+| Red y tiempo asíncrono | Tokio |
+| Red P2P | rust-libp2p |
+| Transporte | Quinn (QUIC) |
+| Cómputo paralelo local | Rayon |
+| Persistencia | SQLite |
+| Inferencia | llama.cpp |
+| Mensajes | Protocol Buffers |
+| Organización del código | Cargo Workspaces |
+
+### Interfaz
+- Toda la aplicación se desarrolla en Rust + Slint.
+- La primera versión es una aplicación nativa de Windows.
+
+### Arquitectura multiplataforma
+- Diseñar desde el principio para Windows, Linux y Android.
+- El código específico de cada sistema operativo va detrás de abstracciones (rasgos) en un módulo de plataforma.
+- No introducir dependencias de Windows en los módulos centrales.
+- No desarrollar Linux ni Android todavía. Primero una versión funcional y estable de Windows.
+
+### Compatibilidad
+Verificar antes de afirmar que algo es multiplataforma:
+- Targets de Rust instalados (`rustup target list --installed`).
+- APIs de Windows usadas.
+- Dependencias nativas, incluida la compilación de llama.cpp con MSVC.
+- Compilación de Slint.
+- Compatibilidad de rust-libp2p y Quinn.
+
+### Pruebas
+- Cada fase incluye pruebas reales en Windows.
+- Comandos obligatorios antes de cerrar un cambio de código:
+  - `cargo check`
+  - `cargo test`
+  - `cargo fmt --check`
+  - `cargo clippy`
+- Priorizar builds reproducibles y documentación específica de Windows.
+- La versión final debe instalarse y ejecutarse sin Internet después de preparar instaladores, dependencias y modelos.
+
+## 4. Orden del proyecto y memoria de avances
 
 ### Regla principal
 > Después de cada cambio, actualiza el `AGENTS.md` de la carpeta donde trabajaste y, si cambia el plan general, este archivo.
@@ -90,7 +155,7 @@ Para qué existe esta carpeta y qué responsabilidad tiene.
 - No uses este archivo para notas largas; las decisiones van en la sección "Decisiones" de la carpeta que corresponde.
 - La carpeta interna `.freebuff/` es del programa y no se documenta.
 
-## 4. Mapa de carpetas
+## 5. Mapa de carpetas
 
 | Carpeta | Para qué es | Su guía |
 |---|---|---|
@@ -104,6 +169,8 @@ Para qué existe esta carpeta y qué responsabilidad tiene.
 | `src/vscode/` | Integración con VS Code | `src/vscode/AGENTS.md` |
 | `.freebuff/` | Configuración del programa. No tocar. | — |
 
+La reorganización en Cargo Workspaces está pendiente (ver `TODO.md`).
+
 ### Archivos de la raíz
 | Archivo | Para qué es |
 |---|---|
@@ -114,7 +181,7 @@ Para qué existe esta carpeta y qué responsabilidad tiene.
 | `build.rs` | Compila `src/ui/main.slint` antes de construir |
 | `.gitignore` | Excluye `target/`, `.env` y `.freebuff/` |
 
-## 5. Bitácora general
+## 6. Bitácora general
 
 - **2026-12-27** — Se crea `AGENTS.md` de la raíz con datos generales, reglas y el sistema de guías por carpeta. El proyecto todavía no tiene código.
 - **2026-12-27** — Se crean `README.md` (presentación y uso) y `TODO.md` (tareas generales) con estructura básica.
@@ -123,8 +190,9 @@ Para qué existe esta carpeta y qué responsabilidad tiene.
 - **2026-12-27** — Se inicia el repositorio Git en la rama `main` y se hace el primer commit con la documentación y la base del proyecto.
 - **2026-12-27** — Se agrega la regla de Git en `AGENTS.md`: un commit por cada bloque de cambios y `git push` solo si el usuario lo pide.
 - **2026-12-27** — Se conecta el remoto `origin` (GitHub) y se sube la rama `main`. Desde ahora cada cambio se confirma y se sube.
+- **2026-12-27** — Se actualizan las decisiones de arquitectura y desarrollo a Windows primero: Rust stable con MSVC, Slint, Tokio, rust-libp2p, Quinn, Rayon, SQLite, llama.cpp, Protocol Buffers y Cargo Workspaces. Diseño preparado para Linux y Android, sin desarrollarlos todavía.
 
-## 6. Cómo se pide un cambio (para quien trabaja aquí)
+## 7. Cómo se pide un cambio (para quien trabaja aquí)
 
 1. Leer este archivo y el `AGENTS.md` de la carpeta afectada.
 2. Revisar los archivos que se van a tocar.

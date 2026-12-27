@@ -7,38 +7,66 @@ Red P2P descentralizada en una red local (LAN) sin Internet. Comparte recursos e
 ## Especificación (v1.0)
 | Campo | Valor |
 |---|---|
-| Lenguaje principal | Rust |
-| Interfaz | Slint |
-| Plataformas | Windows |
-| Arquitectura | P2P descentralizada |
-| Inteligencia | Modelos locales |
+| Lenguaje principal | Rust stable |
+| Interfaz | Slint (aplicación nativa de Windows) |
+| Plataforma inicial | Windows 10/11 de 64 bits |
+| Arquitectura | P2P descentralizada, Cargo Workspaces |
+| Inteligencia | Modelos locales con llama.cpp |
 | Red | LAN sin Internet |
 | Objetivo | Compartir recursos y ejecutar IA distribuida |
 | Integración | VS Code |
 
-## Estado
-Inicio — especificación definida, proyecto en construcción. Ver `TODO.md` para las tareas y `AGENTS.md` para las reglas.
+## Tecnologías
+| Área | Tecnología |
+|---|---|
+| Lenguaje | Rust stable |
+| Toolchain | MSVC (`stable-x86_64-pc-windows-msvc`) |
+| Interfaz | Slint |
+| Red y tiempo asíncrono | Tokio |
+| Red P2P | rust-libp2p |
+| Transporte | Quinn (QUIC) |
+| Cómputo paralelo local | Rayon |
+| Persistencia | SQLite |
+| Inferencia | llama.cpp |
+| Mensajes | Protocol Buffers |
+| Organización del código | Cargo Workspaces |
 
-## Requisitos
-- Windows
-- Rust (versión pendiente de fijar)
-- Slint (versión pendiente de fijar)
+## Windows primero
+- La primera versión se compila, ejecuta y prueba solo en Windows 10/11 de 64 bits.
+- No se usan herramientas ni APIs exclusivas de Linux.
+- El diseño se prepara para Windows, Linux y Android, con las diferencias de sistema operativo detrás de abstracciones. Linux y Android no se desarrollan todavía.
+- No se afirma que algo es multiplataforma sin verificarlo.
+
+## Estado
+Inicio — base mínima en Rust/Slint. Ver `TODO.md` para las tareas y `AGENTS.md` para las reglas.
+
+## Requisitos (Windows)
+- Windows 10/11 de 64 bits
+- Rust stable con toolchain MSVC (instalar con `winget install Rustlang.Rustup` o desde https://rustup.rs)
+- Visual Studio Build Tools (componentes de C++ de MSVC)
 - VS Code (para la integración)
 
-## Instalación
+Las versiones exactas se fijarán después de la primera compilación.
+
+## Compilar y probar
 ```bash
-# (Pendiente: comandos para compilar el proyecto)
+cargo check
+cargo test
+cargo fmt --check
+cargo clippy
 ```
 
 ## Uso
 ```bash
-# (Pendiente: comando para ejecutar la aplicación)
+cargo run
 ```
+
+La versión final debe poder instalarse y ejecutarse sin Internet después de preparar instaladores, dependencias y modelos.
 
 ## Estructura del proyecto
 | Carpeta / archivo | Para qué es |
 |---|---|
-| `AGENTS.md` | Reglas generales y guía de orden del proyecto |
+| `AGENTS.md` | Reglas generales, arquitectura y guía de orden |
 | `README.md` | Este archivo |
 | `TODO.md` | Lista de tareas pendientes |
 | `Cargo.toml` | Manifiesto de Rust |
@@ -54,4 +82,4 @@ Inicio — especificación definida, proyecto en construcción. Ver `TODO.md` pa
 Cada carpeta del proyecto tiene su propio `AGENTS.md` con el detalle de sus avances.
 
 ## Contribuir
-Lee `AGENTS.md` antes de cambiar algo. Respeta el principio fundamental de autorización explícita. Después de cada cambio, actualiza el `AGENTS.md` de la carpeta donde trabajaste.
+Lee `AGENTS.md` antes de cambiar algo. Respeta el principio fundamental de autorización explícita. Después de cada cambio, actualiza el `AGENTS.md` de la carpeta donde trabajaste y sube el commit.
