@@ -13,6 +13,7 @@ Léelo antes de tocar cualquier archivo. Cada carpeta tiene su propio `AGENTS.md
 | Estado | Inicio — proyecto vacío, especificación definida |
 | Fecha de inicio | 2026-12-27 |
 | Sistema | Windows (terminal en Git Bash) |
+| Repositorio remoto | `https://github.com/Sebitoshi/nexus-ai.git` |
 | Ruta local | `C:\Users\Areiza\.config\freebuff-desktop\local-projects\802d0bfd-465e-460e-b620-f01fc03a3625` |
 | Idioma de trabajo | Español |
 | Lenguaje principal | Rust |
@@ -42,12 +43,11 @@ Léelo antes de tocar cualquier archivo. Cada carpeta tiene su propio `AGENTS.md
 - Archivos temporales van en la carpeta temporal del sistema, no en el proyecto.
 
 ### Git
-- Rama principal: `main`.
-- Después de cada cambio, haz un commit con un mensaje claro que diga qué cambió y por qué.
+- Rama principal: `main`. Remoto: `origin` = `https://github.com/Sebitoshi/nexus-ai.git`.
+- Después de cada cambio, haz un commit con un mensaje claro que diga qué cambió y por qué, y luego `git push` a `origin main`.
 - Un commit por bloque de cambios relacionados (un commit por pedido), no uno por archivo.
 - Hacen falta nombre y correo de Git configurados para poder hacer commit.
-- Nunca hagas `git push` sin que el usuario lo pida.
-- Para subir a un remoto, primero el usuario crea el repositorio y da la URL (`git remote add origin <URL>`).
+- Si el `push` falla, avisa al usuario y no ocultes el error.
 - No subas secretos ni la carpeta `.freebuff/` (ya está en `.gitignore`).
 - Antes de hacer commit, revisa `git status` para no incluir archivos no deseados.
 
@@ -122,6 +122,7 @@ Para qué existe esta carpeta y qué responsabilidad tiene.
 - **2026-12-27** — Se crea la base del proyecto: `Cargo.toml`, `build.rs`, `.gitignore`, módulos en `src/` (`app`, `ui`, `p2p`, `ai`, `resources`, `vscode`), ventana `src/ui/main.slint` y un `AGENTS.md` por carpeta. Rust no está instalado en el equipo, así que no se pudo compilar.
 - **2026-12-27** — Se inicia el repositorio Git en la rama `main` y se hace el primer commit con la documentación y la base del proyecto.
 - **2026-12-27** — Se agrega la regla de Git en `AGENTS.md`: un commit por cada bloque de cambios y `git push` solo si el usuario lo pide.
+- **2026-12-27** — Se conecta el remoto `origin` (GitHub) y se sube la rama `main`. Desde ahora cada cambio se confirma y se sube.
 
 ## 6. Cómo se pide un cambio (para quien trabaja aquí)
 
