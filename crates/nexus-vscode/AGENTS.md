@@ -13,6 +13,7 @@ Paquete de integración con VS Code: puente local entre la extensión de VS Code
 - 2026-12-27 — El puente será local; no saldrá de la máquina.
 - 2026-12-27 — Los mensajes usan Protocol Buffers.
 - 2026-12-27 — La integración se prueba primero en Windows.
+- 2026-12-27 — Sin dependencias de Windows: si necesita datos del sistema, los pide por las abstracciones de `nexus-platform`.
 
 ## Pendientes
 - [ ] Definir cómo se comunican VS Code y el nodo (por ejemplo un servidor local).

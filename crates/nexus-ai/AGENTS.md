@@ -13,7 +13,7 @@ Paquete del motor de IA distribuida con modelos locales: carga de modelos y repa
 - 2026-12-27 — Los modelos son locales; no se usa ningún servicio en la nube.
 - 2026-12-27 — Inferencia con llama.cpp.
 - 2026-12-27 — Cómputo paralelo local con Rayon.
-- 2026-12-27 — Sin dependencias de Windows en este paquete.
+- 2026-12-27 — Sin dependencias de Windows en este paquete. Si necesita datos del sistema, los pide por las abstracciones de `nexus-platform`.
 - 2026-12-27 — El nombre de librería `nexus_ai_engine` evita confusión con el binario `nexus-ai`.
 
 ## Pendientes

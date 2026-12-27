@@ -18,7 +18,7 @@ Paquete del nodo P2P para la red local (LAN sin Internet): mensajes con Protocol
 - 2026-12-27 — Principio fundamental en la red: `NodoP2p` empieza sin autorización. Si el propietario no llamó a `autorizar`, la respuesta lleva `autorizado = false` y la lista de recursos vacía.
 - 2026-12-27 — Transporte de esta versión: TCP con Tokio y mensajes con prefijo de longitud. rust-libp2p y Quinn se agregarán después; hay que verificarlos en Windows.
 - 2026-12-27 — Los mensajes usan Protocol Buffers con `prost`; `protoc` viene de `protoc-bin-vendored` para que el build funcione en Windows sin herramientas extra.
-- 2026-12-27 — Sin dependencias de Windows ni APIs exclusivas de Linux en este paquete.
+- 2026-12-27 — Sin dependencias de Windows ni APIs exclusivas de Linux en este paquete. Si necesita datos del sistema, los pide por las abstracciones de `nexus-platform`.
 - 2026-12-27 — `Latido` está definido en el `.proto` pero todavía no se usa.
 - 2026-12-27 — Verificado en Windows el 2026-12-27: `cargo check`, `cargo test` (3 de 3 en este paquete), `cargo fmt --check` y `cargo clippy --workspace --all-targets` pasan.
 

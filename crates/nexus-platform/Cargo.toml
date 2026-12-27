@@ -1,0 +1,9 @@
+[package]
+name = "nexus-platform"
+version.workspace = true
+edition.workspace = true
+description = "Abstracciones del sistema operativo para NEXUS AI"
+
+[lib]
+name = "nexus_platform"
+path = "src/lib.rs"

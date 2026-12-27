@@ -74,6 +74,7 @@ La versión final debe poder instalarse y ejecutarse sin Internet después de pr
 | `crates/nexus-app/` | Binario `nexus-ai`: punto de entrada y capa de aplicación |
 | `crates/nexus-ui/` | Librería `nexus_ui`: interfaz Slint (`ui/main.slint`) |
 | `crates/nexus-resources/` | Librería `nexus_resources`: recursos compartidos y autorización |
+| `crates/nexus-platform/` | Librería `nexus_platform`: abstracciones por sistema operativo (implementación de Windows) |
 | `crates/nexus-p2p/` | Librería `nexus_p2p`: nodo P2P por TCP con Protocol Buffers (`proto/nexus.proto`) |
 | `crates/nexus-ai/` | Librería `nexus_ai_engine`: motor de IA con modelos locales |
 | `crates/nexus-vscode/` | Librería `nexus_vscode`: integración con VS Code |

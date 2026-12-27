@@ -13,7 +13,7 @@ Principio fundamental: ningún dispositivo aporta recursos sin autorización exp
 ## Decisiones
 - 2026-12-27 — La autorización se controla en un solo lugar para que ningún módulo la pueda saltar.
 - 2026-12-27 — Los datos de autorización y de recursos se guardarán en SQLite.
-- 2026-12-27 — Sin dependencias de Windows ni de Slint en este paquete; el acceso al sistema va por abstracciones.
+- 2026-12-27 — Sin dependencias de Windows ni de Slint en este paquete; el acceso al sistema va por las abstracciones de `nexus-platform` (por ejemplo `directorio_datos()` para SQLite).
 - 2026-12-27 — Pruebas unitarias: `cargo test --workspace` pasa 2 de 2 en Windows.
 
 ## Pendientes

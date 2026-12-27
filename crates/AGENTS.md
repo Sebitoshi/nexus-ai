@@ -9,6 +9,7 @@ Paquetes del workspace de Cargo. El manifiesto raíz define los miembros, la ver
 | `nexus-app` | Binario `nexus-ai` | Hecho | Punto de entrada y capa de aplicación | `nexus-app/AGENTS.md` |
 | `nexus-ui` | Librería `nexus_ui` | Hecho | Ventana Slint (`ui/main.slint`) | `nexus-ui/AGENTS.md` |
 | `nexus-resources` | Librería `nexus_resources` | Hecho | Autorización explícita del propietario y pruebas | `nexus-resources/AGENTS.md` |
+| `nexus-platform` | Librería `nexus_platform` | Hecho (solo Windows) | Abstracciones por sistema operativo (`Plataforma`) | `nexus-platform/AGENTS.md` |
 | `nexus-p2p` | Librería `nexus_p2p` | Hecho (v1) | Nodo P2P por TCP: saludo y consulta de recursos con Protocol Buffers | `nexus-p2p/AGENTS.md` |
 | `nexus-ai` | Librería `nexus_ai_engine` | Pendiente | Motor de IA con modelos locales | `nexus-ai/AGENTS.md` |
 | `nexus-vscode` | Librería `nexus_vscode` | Pendiente | Integración con VS Code | `nexus-vscode/AGENTS.md` |
@@ -20,8 +21,10 @@ Paquetes del workspace de Cargo. El manifiesto raíz define los miembros, la ver
 - 2026-12-27 — `nexus-app` solo declara las dependencias que usa (`slint`, `nexus-ui`, `nexus-resources`). Las demás se agregan cuando se conecten.
 - 2026-12-27 — Comandos del workspace: `cargo check --workspace`, `cargo test --workspace`, `cargo fmt --check`, `cargo clippy --workspace`.
 - 2026-12-27 — Dependencias compartidas nuevas: `tokio` 1.55, `prost` 0.14.6, `prost-build` 0.14.6 y `protoc-bin-vendored` 3.3.0 (incluye `protoc`, no hace falta instalarlo).
+- 2026-12-27 — `nexus-platform` concentra el código específico de cada sistema operativo. Los módulos centrales no usan `cfg(windows)` ni dependencias de Windows.
 
 ## Pendientes
 - [ ] Conectar `nexus-p2p`, `nexus-ai` y `nexus-vscode` a `nexus-app`.
-- [ ] Crear el módulo de plataforma con abstracciones para Windows, Linux y Android.
+- [ ] Implementar y verificar `Linux` y `Android` en `nexus-platform`.
+- [ ] Usar `nexus-platform` en `nexus-app` y `nexus-resources` cuando necesiten datos del sistema.
 - [ ] Verificar rust-libp2p y Quinn en Windows cuando se agreguen.

@@ -14,10 +14,11 @@ Paquete binario `nexus-ai`. Contiene el punto de entrada y la capa de aplicació
 - 2026-12-27 — `iniciar_nodo` consulta a `nexus_resources::puede_compartir` para respetar el principio fundamental.
 - 2026-12-27 — El binario conserva el nombre `nexus-ai`, así que el ejecutable sigue siendo `nexus-ai.exe`.
 - 2026-12-27 — La aplicación usará Tokio como runtime asíncrono y Rayon para cómputo local paralelo.
-- 2026-12-27 — Sin dependencias de Windows en esta capa; los datos del sistema llegan por abstracciones.
+- 2026-12-27 — Sin dependencias de Windows en esta capa; los datos del sistema llegan por las abstracciones de `nexus-platform` (`plataforma_actual()`).
 - 2026-12-27 — No se declaran dependencias sin usar: `nexus-p2p`, `nexus-ai` y `nexus-vscode` se agregan al conectarlas.
 
 ## Pendientes
 - [ ] Guardar el estado del nodo en una estructura propia.
 - [ ] Agregar `nexus-p2p`, `nexus-ai` y `nexus-vscode` como dependencias cuando se conecten.
 - [ ] Agregar el runtime de Tokio.
+- [ ] Agregar `nexus-platform` como dependencia y usar `nombre_equipo()` al crear el nodo.

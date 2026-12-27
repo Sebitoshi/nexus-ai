@@ -6,6 +6,7 @@ members = [
     "crates/nexus-p2p",
     "crates/nexus-ai",
     "crates/nexus-resources",
+    "crates/nexus-platform",
     "crates/nexus-vscode",
 ]
 

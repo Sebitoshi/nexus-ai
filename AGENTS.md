@@ -100,7 +100,7 @@ Léelo antes de tocar cualquier archivo. Cada carpeta tiene su propio `AGENTS.md
 
 ### Arquitectura multiplataforma
 - Diseñar desde el principio para Windows, Linux y Android.
-- El código específico de cada sistema operativo va detrás de abstracciones (rasgos) en un módulo de plataforma.
+- El código específico de cada sistema operativo va detrás de abstracciones en `crates/nexus-platform` (trait `Plataforma`). Los módulos centrales no usan `cfg(windows)` ni dependencias de Windows.
 - No introducir dependencias de Windows en los módulos centrales.
 - No desarrollar Linux ni Android todavía. Primero una versión funcional y estable de Windows.
 
@@ -165,6 +165,7 @@ Para qué existe esta carpeta y qué responsabilidad tiene.
 | `crates/nexus-app/` | Binario `nexus-ai`: punto de entrada y capa de aplicación | `crates/nexus-app/AGENTS.md` |
 | `crates/nexus-ui/` | Librería `nexus_ui`: ventana Slint (`ui/main.slint`) | `crates/nexus-ui/AGENTS.md` |
 | `crates/nexus-resources/` | Librería `nexus_resources`: autorización del propietario y pruebas | `crates/nexus-resources/AGENTS.md` |
+| `crates/nexus-platform/` | Librería `nexus_platform`: abstracciones por sistema operativo | `crates/nexus-platform/AGENTS.md` |
 | `crates/nexus-p2p/` | Librería `nexus_p2p`: nodo P2P por TCP y mensajes Protocol Buffers | `crates/nexus-p2p/AGENTS.md` |
 | `crates/nexus-ai/` | Librería `nexus_ai_engine`: motor de IA con modelos locales | `crates/nexus-ai/AGENTS.md` |
 | `crates/nexus-vscode/` | Librería `nexus_vscode`: integración con VS Code | `crates/nexus-vscode/AGENTS.md` |
@@ -197,6 +198,7 @@ El proyecto está organizado en Cargo Workspaces (`crates/`). Los comandos se ej
 - **2026-12-27** — Se ejecuta la ventana con `cargo run` y se revisa en Windows: casilla de autorización, botones y texto de estado funcionan. Corrección: al quitar la autorización con el nodo iniciado, el nodo no se detenía; se agregó `changed autorizado` en `src/ui/main.slint` para llamar a `detener()`. Revisado de nuevo y confirmado. La revisión de la interfaz fue manual, sin pruebas automáticas de UI.
 - **2026-12-27** — Reorganización en Cargo Workspaces: se elimina `src/` y el `build.rs` de la raíz; se crean `crates/nexus-app` (binario `nexus-ai`), `crates/nexus-ui`, `crates/nexus-resources`, `crates/nexus-p2p`, `crates/nexus-ai` (librería `nexus_ai_engine`) y `crates/nexus-vscode`, cada uno con su `AGENTS.md`. El manifiesto raíz es ahora un workspace (`resolver = "3"`). `cargo check`, `cargo test`, `cargo fmt --check` y `cargo clippy` con `--workspace` pasan en Windows; no se volvió a abrir la ventana.
 - **2026-12-27** — Se agregan Tokio 1.55, `prost` 0.14.6, `prost-build` 0.14.6 y `protoc-bin-vendored` 3.3.0 al workspace. Se define `crates/nexus-p2p/proto/nexus.proto` (saludo, latido, solicitud y respuesta de recursos) y se implanta la primera versión de `NodoP2p` por TCP con prefijo de longitud: `escuchar` y `conectar`, sin compartir recursos sin autorización. `cargo test` pasa 3 pruebas en `nexus-p2p` (2 de nodo y 1 de ida y vuelta de Protocol Buffers); `cargo check`, `cargo fmt --check` y `cargo clippy --workspace --all-targets` pasan en Windows. Todavía no se usa rust-libp2p ni Quinn y el nodo no está conectado a la aplicación.
+- **2026-12-27** — Se crea el paquete `crates/nexus-platform` con el trait `Plataforma` (`sistema`, `nombre_equipo`, `directorio_datos`), la implementación `Windows` (solo compilada en Windows) y la implementación de reserva `Desconocido`. Linux y Android quedan reservados en el enum `Sistema`, sin implementación todavía. `cargo test` pasa 4 pruebas nuevas en `nexus-platform`; `cargo check`, `cargo fmt --check` y `cargo clippy --workspace --all-targets` pasan sin avisos. Solo se verificó Windows.
 
 ## 7. Cómo se pide un cambio (para quien trabaja aquí)
 

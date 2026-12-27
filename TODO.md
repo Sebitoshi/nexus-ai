@@ -35,7 +35,7 @@ Estados: `[ ]` pendiente · `[x]` hecha · `[~]` en curso
 - [ ] Documentar que solo se verificó Windows; Linux y Android quedan pendientes
 
 ## Diseño de la arquitectura
-- [ ] Definir el módulo de plataforma con abstracciones para Windows, Linux y Android
+- [~] 2026-12-27 — Módulo de plataforma en `crates/nexus-platform` con el trait `Plataforma` y la implementación de Windows; faltan `linux.rs` y `android.rs` y verificarlos
 - [~] 2026-12-27 — Nodo P2P por TCP con saludo y consulta de recursos en `crates/nexus-p2p/`; falta el descubrimiento en la LAN, rust-libp2p y Quinn
 - [x] 2026-12-27 — Definir el modelo de autorización explícita del propietario (`crates/nexus-resources/`)
 - [ ] Definir qué recursos se comparten (CPU, GPU, memoria, disco, modelos)
@@ -66,3 +66,4 @@ Estados: `[ ]` pendiente · `[x]` hecha · `[~]` en curso
 - [x] 2026-12-27 — Base del proyecto en Rust con Slint y guías por carpeta
 - [x] 2026-12-27 — Decisiones de arquitectura Windows primero actualizadas
 - [x] 2026-12-27 — Primera versión del nodo P2P con Tokio y Protocol Buffers, con 3 pruebas
+- [x] 2026-12-27 — Módulo de plataforma `nexus-platform` con abstracciones por sistema operativo, con 4 pruebas
