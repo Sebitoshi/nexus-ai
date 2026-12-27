@@ -17,11 +17,14 @@ const BOTON_INICIAR: &str = "Iniciar nodo";
 const BOTON_DETENER: &str = "Detener nodo";
 const BOTON_VER_EQUIPOS: &str = "Ver equipos";
 const BOTON_RECURSOS: &str = "Recursos del equipo";
+const BOTON_CHAT: &str = "Chat";
+const BOTON_ENVIAR: &str = "Enviar";
 const BOTON_GUARDAR_LIMITES: &str = "Guardar límites";
 const BOTON_VOLVER: &str = "Volver";
 const TITULO_RECURSOS: &str = "Recursos del equipo";
 const TITULO_EQUIPOS: &str = "Equipos en la LAN";
 const SIN_EQUIPOS: &str = "No se encontraron equipos";
+const SIN_MENSAJES: &str = "Sin mensajes todavía";
 const ESTADO_DETENIDO: &str = "Nodo detenido";
 const ESTADO_INICIADO: &str = "Nodo iniciado: compartiendo recursos autorizados";
 const DIRECCION_PRUEBA: &str = "127.0.0.1:0";
@@ -301,4 +304,34 @@ fn el_consentimiento_persiste_al_reabrir_y_se_revoca_al_quitar_la_casilla() {
         assert!(!historial[0].activa());
     }
     let _ = std::fs::remove_dir_all(&carpeta);
+}
+
+#[test]
+fn chat_abre_cierra_y_responde_con_estado_honesto_del_motor() {
+    let window = ventana_de_prueba();
+
+    elemento(&window, BOTON_CHAT).invoke_accessible_default_action();
+    assert!(window.get_ver_chat());
+    assert!(hay_texto(&window, SIN_MENSAJES));
+    assert_eq!(
+        elemento(&window, BOTON_ENVIAR).accessible_enabled(),
+        Some(false)
+    );
+
+    window.set_borrador_chat("Hola NEXUS".into());
+    assert_eq!(
+        elemento(&window, BOTON_ENVIAR).accessible_enabled(),
+        Some(true)
+    );
+    elemento(&window, BOTON_ENVIAR).invoke_accessible_default_action();
+
+    assert_eq!(window.get_borrador_chat(), "");
+    assert!(hay_texto(&window, "Hola NEXUS"));
+    assert!(hay_texto(&window, "Tú"));
+    assert!(hay_texto(&window, "NEXUS AI"));
+    assert!(!hay_texto(&window, SIN_MENSAJES));
+
+    elemento(&window, BOTON_VOLVER).invoke_accessible_default_action();
+    assert!(!window.get_ver_chat());
+    assert!(hay_texto(&window, ESTADO_DETENIDO));
 }

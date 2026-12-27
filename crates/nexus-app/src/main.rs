@@ -15,7 +15,7 @@ use nexus_platform::hardware::ConfiguracionHardware;
 use nexus_resources::{
     ahora_unix, AdministradorRecursos, AlmacenAutorizaciones, InstantaneaRecursos, LimitesRecursos,
 };
-use nexus_ui::{Equipo, MainWindow};
+use nexus_ui::{Equipo, MainWindow, MensajeChat};
 use slint::{ComponentHandle, ModelRc, VecModel};
 
 /// Cada cuánto se supervisa el hardware en segundo plano.
@@ -28,6 +28,7 @@ pub(crate) struct EstadoAplicacion {
     pub(crate) admin: AdministradorRecursos,
     pub(crate) nodo: Option<NodoEnEjecucion>,
     pub(crate) equipos: EquiposDescubiertos,
+    pub(crate) mensajes_chat: Vec<MensajeChat>,
 }
 
 fn candado<T>(valor: &Mutex<T>) -> MutexGuard<'_, T> {
@@ -48,6 +49,26 @@ fn aplicar_equipos(window: &MainWindow, lista: &[EquipoVisto]) {
         })
         .collect();
     window.set_equipos(ModelRc::new(VecModel::from(equipos)));
+}
+
+fn aplicar_mensajes_chat(window: &MainWindow, lista: &[MensajeChat]) {
+    window.set_mensajes_chat(ModelRc::new(VecModel::from(lista.to_vec())));
+}
+
+fn respuesta_motor_pendiente(instantanea: Option<&InstantaneaRecursos>) -> String {
+    let modelos = instantanea
+        .and_then(|foto| foto.hardware.modelos.valor())
+        .map(Vec::len)
+        .unwrap_or(0);
+    if modelos > 0 {
+        format!(
+            "El motor de IA local (llama.cpp) aún no está integrado en esta versión. Se detectaron {modelos} modelo(s) local(es), pero todavía no se pueden ejecutar. No se enviaron datos a Internet."
+        )
+    } else {
+        String::from(
+            "El motor de IA local (llama.cpp) aún no está integrado en esta versión y no hay modelos locales cargados. No se enviaron datos a Internet.",
+        )
+    }
 }
 
 fn aplicar_vista_recursos(window: &MainWindow, vista: &VistaRecursos) {
@@ -132,8 +153,12 @@ pub(crate) fn conectar_ventana_con_almacen(
         admin,
         nodo: None,
         equipos: EquiposDescubiertos::default(),
+        mensajes_chat: Vec::new(),
     }));
     window.set_autorizado(autorizado);
+    window.set_ia_disponible(false);
+    window.set_estado_ia("Motor local pendiente".into());
+    aplicar_mensajes_chat(window, &[]);
     aplicar_limites_ventana(window, &limites);
     aplicar_recursos(window, None);
 
@@ -250,6 +275,7 @@ pub(crate) fn conectar_ventana_con_almacen(
         let mut abrir = !window.get_ver_equipos();
         if abrir {
             window.set_ver_recursos(false);
+            window.set_ver_chat(false);
         }
         window.set_ver_equipos(abrir);
         if abrir {
@@ -270,10 +296,56 @@ pub(crate) fn conectar_ventana_con_almacen(
         let abrir = !window.get_ver_recursos();
         if abrir {
             window.set_ver_equipos(false);
+            window.set_ver_chat(false);
             let guard = candado(&estado_recursos);
             aplicar_recursos(&window, guard.admin.ultima());
         }
         window.set_ver_recursos(abrir);
+    });
+
+    // Botón "Chat" y "Volver" de la pantalla de chat.
+    let weak = window.as_weak();
+    let estado_chat = Arc::clone(&estado);
+    window.on_cambiar_chat(move || {
+        let Some(window) = weak.upgrade() else {
+            return;
+        };
+        let abrir = !window.get_ver_chat();
+        if abrir {
+            window.set_ver_equipos(false);
+            window.set_ver_recursos(false);
+            let guard = candado(&estado_chat);
+            aplicar_mensajes_chat(&window, &guard.mensajes_chat);
+        }
+        window.set_ver_chat(abrir);
+    });
+
+    // Envío de un mensaje en el chat local.
+    let weak = window.as_weak();
+    let estado_enviar = Arc::clone(&estado);
+    window.on_enviar_mensaje(move |texto| {
+        let limpio = texto.trim();
+        if limpio.is_empty() {
+            return;
+        }
+        let Some(window) = weak.upgrade() else {
+            return;
+        };
+        let mut guard = candado(&estado_enviar);
+        guard.mensajes_chat.push(MensajeChat {
+            autor: "Tú".into(),
+            texto: limpio.into(),
+            es_usuario: true,
+            es_aviso: false,
+        });
+        let aviso = respuesta_motor_pendiente(guard.admin.ultima());
+        guard.mensajes_chat.push(MensajeChat {
+            autor: "NEXUS AI".into(),
+            texto: aviso.into(),
+            es_usuario: false,
+            es_aviso: true,
+        });
+        aplicar_mensajes_chat(&window, &guard.mensajes_chat);
     });
 
     // Botón "Guardar límites".

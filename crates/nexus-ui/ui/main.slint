@@ -1,10 +1,17 @@
-import { CheckBox, Palette, ScrollView, SpinBox } from "std-widgets.slint";
+import { CheckBox, LineEdit, Palette, ScrollView, SpinBox } from "std-widgets.slint";
 
 export struct Equipo {
     nombre: string,
     id: string,
     direccion: string,
     estado: string,
+}
+
+export struct MensajeChat {
+    autor: string,
+    texto: string,
+    es_usuario: bool,
+    es_aviso: bool,
 }
 
 /// Tokens del sistema de diseño oscuro de NEXUS AI.
@@ -90,6 +97,48 @@ component LogoNexus inherits Rectangle {
     Rectangle { x: 15px; y: 7px; width: 6px; height: 6px; border-radius: 3px; background: Tema.acento; }
     Rectangle { x: 7px; y: 22px; width: 6px; height: 6px; border-radius: 3px; background: Tema.exito; }
     Rectangle { x: 23px; y: 22px; width: 6px; height: 6px; border-radius: 3px; background: Tema.acento_hover; }
+}
+
+/// Icono geométrico de conversación / chat local.
+component IconoChat inherits Rectangle {
+    in property <color> color_icono: Tema.acento;
+    in property <color> color_fondo: Tema.acento_fondo;
+    in property <color> color_borde: Tema.borde_acento;
+
+    width: 36px;
+    height: 36px;
+    border-radius: Tema.radio_sm;
+    background: root.color_fondo;
+    border-width: 1px;
+    border-color: root.color_borde;
+
+    // Globo de chat
+    Rectangle {
+        x: 8px;
+        y: 9px;
+        width: 20px;
+        height: 14px;
+        border-radius: 5px;
+        background: transparent;
+        border-width: 1.6px;
+        border-color: root.color_icono;
+
+        // Puntos de texto
+        Rectangle { x: 4px; y: 5px; width: 3px; height: 3px; border-radius: 1.5px; background: root.color_icono; }
+        Rectangle { x: 8.5px; y: 5px; width: 3px; height: 3px; border-radius: 1.5px; background: root.color_icono; }
+        Rectangle { x: 13px; y: 5px; width: 3px; height: 3px; border-radius: 1.5px; background: root.color_icono; }
+    }
+
+    // Cola del globo
+    Path {
+        x: 10px;
+        y: 22px;
+        width: 8px;
+        height: 6px;
+        stroke: root.color_icono;
+        stroke-width: 1.6px;
+        commands: "M 1 0 L 1 4 L 6 0";
+    }
 }
 
 /// Icono geométrico de chip/CPU.
@@ -373,14 +422,16 @@ component Tarjeta inherits Rectangle {
 }
 
 /// Tarjeta interactiva de navegación (accesible como botón).
+/// `tipo_icono`: 0 = CPU, 1 = Red, 2 = Chat.
 component TarjetaNavegacion inherits Rectangle {
     in property <string> titulo;
     in property <string> subtitulo;
-    in property <bool> usar_icono_red: false;
+    in property <int> tipo_icono: 0;
+    in property <length> alto: 74px;
     callback pulsado();
 
     vertical-stretch: 0;
-    height: 74px;
+    height: root.alto;
     border-radius: Tema.radio_md;
     background: area.pressed ? Tema.superficie_activa
         : area.has-hover ? Tema.superficie_hover
@@ -398,10 +449,13 @@ component TarjetaNavegacion inherits Rectangle {
         padding-right: Tema.espacio_lg;
         spacing: Tema.espacio_md;
 
-        if !root.usar_icono_red: IconoCpu {
+        if root.tipo_icono == 0: IconoCpu {
             y: (parent.height - self.height) / 2;
         }
-        if root.usar_icono_red: IconoRed {
+        if root.tipo_icono == 1: IconoRed {
+            y: (parent.height - self.height) / 2;
+        }
+        if root.tipo_icono == 2: IconoChat {
             y: (parent.height - self.height) / 2;
         }
 
@@ -567,7 +621,14 @@ export component MainWindow inherits Window {
     in-out property <bool> autorizado: false;
     in-out property <bool> ver_equipos: false;
     in-out property <bool> ver_recursos: false;
+    in-out property <bool> ver_chat: false;
     in-out property <[Equipo]> equipos;
+
+    // Chat local
+    in-out property <[MensajeChat]> mensajes_chat;
+    in-out property <string> borrador_chat: "";
+    in-out property <string> estado_ia: "Motor local pendiente";
+    in-out property <bool> ia_disponible: false;
 
     // Recursos del equipo
     in-out property <string> estado_supervision: "Detenida";
@@ -594,6 +655,8 @@ export component MainWindow inherits Window {
     callback detener();
     callback cambiar_vista();
     callback cambiar_recursos();
+    callback cambiar_chat();
+    callback enviar_mensaje(string);
     callback guardar_limites();
     callback cambio_autorizacion();
 
@@ -653,7 +716,7 @@ export component MainWindow inherits Window {
         }
 
         // Vista 1: Resumen principal del nodo
-        if !root.ver_equipos && !root.ver_recursos: ScrollView {
+        if !root.ver_equipos && !root.ver_recursos && !root.ver_chat: ScrollView {
             vertical-stretch: 1;
 
             VerticalLayout {
@@ -869,6 +932,14 @@ export component MainWindow inherits Window {
 
                     EtiquetaSeccion { text: "GESTIÓN DEL EQUIPO Y LA RED"; }
 
+                    TarjetaNavegacion {
+                        alto: 70px;
+                        titulo: "Chat";
+                        subtitulo: "Conversa con la IA local en tu red LAN";
+                        tipo_icono: 2;
+                        pulsado => { root.cambiar_chat(); }
+                    }
+
                     HorizontalLayout {
                         spacing: Tema.espacio_md;
 
@@ -876,6 +947,7 @@ export component MainWindow inherits Window {
                             horizontal-stretch: 1;
                             titulo: "Recursos del equipo";
                             subtitulo: "Hardware, disponibilidad y límites";
+                            tipo_icono: 0;
                             pulsado => { root.cambiar_recursos(); }
                         }
 
@@ -883,7 +955,7 @@ export component MainWindow inherits Window {
                             horizontal-stretch: 1;
                             titulo: "Ver equipos";
                             subtitulo: "Nodos descubiertos en tu LAN";
-                            usar_icono_red: true;
+                            tipo_icono: 1;
                             pulsado => { root.cambiar_vista(); }
                         }
                     }
@@ -1238,6 +1310,194 @@ export component MainWindow inherits Window {
                                 color: root.mensaje_error ? Tema.peligro : Tema.exito;
                                 vertical-alignment: center;
                                 wrap: word-wrap;
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        // Vista 4: Chat local con IA
+        if root.ver_chat: VerticalLayout {
+            vertical-stretch: 1;
+            padding: Tema.espacio_lg;
+            spacing: Tema.espacio_md;
+
+            // Barra superior de la subpantalla
+            HorizontalLayout {
+                spacing: Tema.espacio_md;
+
+                BotonSecundario {
+                    compacto: true;
+                    texto: "Volver";
+                    pulsado => { root.cambiar_chat(); }
+                }
+
+                Text {
+                    text: "Chat";
+                    font-size: 18px;
+                    font-weight: 700;
+                    color: Tema.texto;
+                    horizontal-stretch: 1;
+                    vertical-alignment: center;
+                }
+
+                InsigniaEstado {
+                    y: (parent.height - self.height) / 2;
+                    texto: root.estado_ia;
+                    color_punto: root.ia_disponible ? Tema.exito : Tema.aviso;
+                    color_texto: root.ia_disponible ? Tema.exito : Tema.aviso;
+                    color_fondo: root.ia_disponible ? Tema.exito_fondo : Tema.aviso_fondo;
+                    color_borde: root.ia_disponible ? Tema.exito_borde : Tema.aviso_borde;
+                }
+            }
+
+            // Historial de mensajes
+            ScrollView {
+                vertical-stretch: 1;
+
+                VerticalLayout {
+                    spacing: Tema.espacio_md;
+                    padding-right: 6px;
+                    alignment: start;
+
+                    if root.mensajes_chat.length == 0: Tarjeta {
+                        radio: Tema.radio_lg;
+
+                        VerticalLayout {
+                            padding: 36px;
+                            spacing: Tema.espacio_sm;
+                            alignment: center;
+
+                            HorizontalLayout {
+                                alignment: center;
+                                IconoChat {
+                                    color_icono: Tema.acento;
+                                    color_fondo: Tema.acento_fondo;
+                                    color_borde: Tema.borde_acento;
+                                }
+                            }
+
+                            Text {
+                                text: "Sin mensajes todavía";
+                                font-size: 15px;
+                                font-weight: 600;
+                                color: Tema.texto;
+                                horizontal-alignment: center;
+                            }
+
+                            Text {
+                                text: "Este chat está pensado para modelos locales (llama.cpp) sin enviar datos a Internet. Puedes escribir un mensaje para comprobar el estado actual del motor.";
+                                font-size: 12px;
+                                color: Tema.texto_secundario;
+                                horizontal-alignment: center;
+                                wrap: word-wrap;
+                            }
+                        }
+                    }
+
+                    for mensaje in root.mensajes_chat: HorizontalLayout {
+                        spacing: 0px;
+
+                        if mensaje.es_usuario: Rectangle {
+                            horizontal-stretch: 1;
+                            min-width: 72px;
+                        }
+
+                        Rectangle {
+                            horizontal-stretch: 4;
+                            border-radius: Tema.radio_md;
+                            background: mensaje.es_usuario ? Tema.acento_fondo
+                                : mensaje.es_aviso ? Tema.aviso_fondo
+                                : Tema.superficie;
+                            border-width: 1px;
+                            border-color: mensaje.es_usuario ? Tema.borde_acento
+                                : mensaje.es_aviso ? Tema.aviso_borde
+                                : Tema.borde;
+
+                            VerticalLayout {
+                                padding: Tema.espacio_md;
+                                spacing: 4px;
+                                alignment: start;
+
+                                HorizontalLayout {
+                                    spacing: 6px;
+                                    alignment: start;
+
+                                    Rectangle {
+                                        width: 6px;
+                                        height: 6px;
+                                        y: (parent.height - self.height) / 2;
+                                        border-radius: 3px;
+                                        background: mensaje.es_usuario ? Tema.acento
+                                            : mensaje.es_aviso ? Tema.aviso
+                                            : Tema.exito;
+                                    }
+
+                                    Text {
+                                        text: mensaje.autor;
+                                        font-size: 11px;
+                                        font-weight: 700;
+                                        color: mensaje.es_usuario ? Tema.acento
+                                            : mensaje.es_aviso ? Tema.aviso
+                                            : Tema.exito;
+                                    }
+                                }
+
+                                Text {
+                                    text: mensaje.texto;
+                                    font-size: 13px;
+                                    color: Tema.texto;
+                                    wrap: word-wrap;
+                                }
+                            }
+                        }
+
+                        if !mensaje.es_usuario: Rectangle {
+                            horizontal-stretch: 1;
+                            min-width: 72px;
+                        }
+                    }
+                }
+            }
+
+            // Barra inferior fija para redactar y enviar mensajes
+            Rectangle {
+                height: 60px;
+                border-radius: Tema.radio_md;
+                background: Tema.superficie;
+                border-width: 1px;
+                border-color: Tema.borde;
+
+                HorizontalLayout {
+                    padding-left: Tema.espacio_md;
+                    padding-right: Tema.espacio_md;
+                    spacing: Tema.espacio_sm;
+
+                    LineEdit {
+                        horizontal-stretch: 1;
+                        y: (parent.height - self.height) / 2;
+                        height: 38px;
+                        text <=> root.borrador_chat;
+                        placeholder-text: "Escribe un mensaje...";
+                        accepted(texto) => {
+                            if (texto != "") {
+                                root.enviar_mensaje(texto);
+                                root.borrador_chat = "";
+                            }
+                        }
+                    }
+
+                    BotonPrimario {
+                        horizontal-stretch: 0;
+                        min-width: 96px;
+                        y: (parent.height - self.height) / 2;
+                        texto: "Enviar";
+                        habilitado: root.borrador_chat != "";
+                        pulsado => {
+                            if (root.borrador_chat != "") {
+                                root.enviar_mensaje(root.borrador_chat);
+                                root.borrador_chat = "";
                             }
                         }
                     }
