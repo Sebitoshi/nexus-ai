@@ -16,6 +16,7 @@ Estados: `[ ]` pendiente · `[x]` hecha · `[~]` en curso
 - [x] Crear `.gitignore`
 - [ ] Crear `.env.example` (solo si se necesitan variables de entorno)
 - [ ] Cambiar el nombre y correo de Git: están como `TU NOMBRE` y `tu-correo@ejemplo.com`
+- [ ] Crear el repositorio remoto (GitHub, GitLab u otro) y agregar la URL con `git remote add origin <URL>`
 - [x] 2026-12-27 — Iniciar el repositorio con Git (rama `main`)
 - [ ] Instalar Rust en el equipo (no está instalado)
 - [ ] Fijar versiones de Rust y Slint en `Cargo.toml` después de la primera compilación
