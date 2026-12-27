@@ -104,12 +104,32 @@ message RespuestaRecursos {
   CapacidadesNodo capacidades = 5;
 }
 
+message SolicitudTarea {
+  string id_tarea = 1;
+  string id_nodo_origen = 2;
+  string tipo = 3;
+  bytes carga = 4;
+  uint32 cpu_requerida = 5;
+  uint64 memoria_requerida_mb = 6;
+}
+
+message RespuestaTarea {
+  string id_tarea = 1;
+  string id_nodo_ejecutor = 2;
+  bool aceptada = 3;
+  bool completada = 4;
+  bytes resultado = 5;
+  string error = 6;
+}
+
 message Mensaje {
   oneof contenido {
     Saludo saludo = 1;
     Latido latido = 2;
     SolicitudRecursos solicitud_recursos = 3;
     RespuestaRecursos respuesta_recursos = 4;
+    SolicitudTarea solicitud_tarea = 5;
+    RespuestaTarea respuesta_tarea = 6;
   }
 }
 

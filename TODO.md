@@ -84,6 +84,8 @@ Estados: `[ ]` pendiente · `[x]` hecha · `[~]` en curso
 - [x] 2026-12-27 — El nodo iniciado desde la interfaz arranca con autorización aplicada y responde `autorizado = true` a otros nodos
 - [x] 2026-12-27 — Descubrimiento UDP (puerto 47801) y pantalla de equipos en la interfaz; verificado en la ventana real con un anuncio de prueba
 - [x] 2026-12-27 — Detección real de hardware y administrador de recursos con límites, consentimiento en SQLite conectado a la interfaz y capacidades en P2P; verificado en la ventana real
+- [x] 2026-12-27 — Modos de participación Consumidor, Colaborador e Híbrido persistidos en SQLite (`nexus-resources`)
+- [x] 2026-12-27 — Tareas distribuidas (PROMPT 4): mensajes `SolicitudTarea`/`RespuestaTarea`, ejecución echo en nodos colaboradores y validación; pruebas en `nexus-p2p`
 - [ ] Refrescar la pantalla de equipos con un temporizador para marcar equipos `Inactivo` sin esperar otro anuncio
 - [ ] Probar el descubrimiento entre dos PC reales en la misma LAN
 - [ ] Conectar el almacén SQLite con la casilla de la interfaz para que el permiso dure entre sesiones

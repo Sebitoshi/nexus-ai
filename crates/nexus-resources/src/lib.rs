@@ -15,7 +15,8 @@ pub use administrador::{
     AdministradorRecursos, EstadoSupervision, InstantaneaRecursos, RecursoOferta,
 };
 pub use almacen::{
-    ahora_unix, AlmacenAutorizaciones, Autorizacion, ErrorAlmacen, RecursoPermitido, TipoRecurso,
+    ahora_unix, AlmacenAutorizaciones, Autorizacion, ErrorAlmacen, ModoParticipacion,
+    RecursoPermitido, TipoRecurso,
 };
 pub use limites::LimitesRecursos;
 

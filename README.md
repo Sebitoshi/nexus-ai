@@ -38,7 +38,7 @@ Red P2P descentralizada en una red local (LAN) sin Internet. Comparte recursos e
 - No se afirma que algo es multiplataforma sin verificarlo.
 
 ## Estado
-La aplicación de escritorio ya detecta el hardware real del equipo, administra los recursos con límites conservadores, guarda el consentimiento en SQLite y comparte un resumen de capacidades con otros nodos de la LAN. Todavía no ejecuta modelos ni distribuye tareas de IA; el transporte es TCP y UDP (sin rust-libp2p ni Quinn). Ver `TODO.md` para las tareas y `AGENTS.md` para las reglas.
+La aplicación de escritorio ya detecta el hardware real del equipo, administra los recursos con límites conservadores, guarda el consentimiento en SQLite y comparte un resumen de capacidades con otros nodos de la LAN. Añade modos de participación (Consumidor, Colaborador, Híbrido) persistidos en SQLite y un flujo básico de tareas distribuidas (PROMPT 4) por TCP. Todavía no ejecuta modelos reales; el transporte es TCP y UDP (sin rust-libp2p ni Quinn). Ver `TODO.md` para las tareas y `AGENTS.md` para las reglas.
 
 ## Recursos del equipo y detección de hardware
 En la ventana principal, el botón **Recursos del equipo** abre una pantalla con:

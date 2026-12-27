@@ -12,7 +12,8 @@ use tokio::net::{TcpListener, TcpStream};
 use tokio::task::JoinHandle;
 
 use crate::mensajes::{
-    escribir_mensaje, leer_mensaje, proto::v1, validar_respuesta, VERSION_PROTOCOLO,
+    escribir_mensaje, leer_mensaje, proto::v1, validar_respuesta, validar_respuesta_tarea,
+    validar_solicitud_tarea, VERSION_PROTOCOLO,
 };
 
 /// Lo que el nodo comparte en cada momento. Se puede actualizar en caliente.
@@ -31,6 +32,8 @@ pub struct NodoP2p {
     id: String,
     nombre_equipo: String,
     estado: Arc<RwLock<EstadoCompartido>>,
+    /// Si el nodo acepta ejecutar tareas para otros nodos (colaborador o híbrido).
+    pub acepta_tareas: bool,
 }
 
 impl NodoP2p {
@@ -40,7 +43,15 @@ impl NodoP2p {
             id: id.into(),
             nombre_equipo: nombre_equipo.into(),
             estado: Arc::new(RwLock::new(EstadoCompartido::default())),
+            acepta_tareas: false,
         }
+    }
+
+    /// Indica si el nodo acepta ejecutar tareas para otros nodos.
+    pub fn con_aceptacion_tareas(self, acepta: bool) -> Self {
+        let mut nodo = self;
+        nodo.acepta_tareas = acepta;
+        nodo
     }
 
     /// El propietario autoriza compartir los recursos indicados.
@@ -170,6 +181,56 @@ impl NodoP2p {
         }
     }
 
+    /// Envía una tarea a otro nodo y espera su respuesta.
+    pub async fn enviar_tarea(
+        &self,
+        direccion: SocketAddr,
+        tarea: v1::SolicitudTarea,
+    ) -> io::Result<v1::RespuestaTarea> {
+        validar_solicitud_tarea(&tarea)?;
+        let mut flujo = TcpStream::connect(direccion).await?;
+
+        let saludo = v1::Mensaje {
+            contenido: Some(v1::mensaje::Contenido::Saludo(self.saludo())),
+        };
+        escribir_mensaje(&mut flujo, &saludo).await?;
+
+        let recibido = leer_mensaje(&mut flujo).await?;
+        match recibido.contenido {
+            Some(v1::mensaje::Contenido::Saludo(saludo_remoto)) => {
+                if saludo_remoto.version_protocolo != VERSION_PROTOCOLO {
+                    return Err(io::Error::new(
+                        io::ErrorKind::InvalidData,
+                        "versión de protocolo distinta",
+                    ));
+                }
+            }
+            _ => {
+                return Err(io::Error::new(
+                    io::ErrorKind::InvalidData,
+                    "se esperaba un saludo",
+                ))
+            }
+        }
+
+        let mensaje = v1::Mensaje {
+            contenido: Some(v1::mensaje::Contenido::SolicitudTarea(tarea)),
+        };
+        escribir_mensaje(&mut flujo, &mensaje).await?;
+
+        let recibido = leer_mensaje(&mut flujo).await?;
+        match recibido.contenido {
+            Some(v1::mensaje::Contenido::RespuestaTarea(respuesta)) => {
+                validar_respuesta_tarea(&respuesta)?;
+                Ok(respuesta)
+            }
+            _ => Err(io::Error::new(
+                io::ErrorKind::InvalidData,
+                "se esperaba una respuesta de tarea",
+            )),
+        }
+    }
+
     fn saludo(&self) -> v1::Saludo {
         v1::Saludo {
             version_protocolo: VERSION_PROTOCOLO,
@@ -228,10 +289,50 @@ async fn atender_conexion(nodo: Arc<NodoP2p>, mut flujo: TcpStream) -> io::Resul
             };
             escribir_mensaje(&mut flujo, &mensaje).await
         }
+        Some(v1::mensaje::Contenido::SolicitudTarea(tarea)) => {
+            validar_solicitud_tarea(&tarea)?;
+            let respuesta = construir_respuesta_tarea(&nodo, tarea);
+            let mensaje = v1::Mensaje {
+                contenido: Some(v1::mensaje::Contenido::RespuestaTarea(respuesta)),
+            };
+            escribir_mensaje(&mut flujo, &mensaje).await
+        }
         _ => Err(io::Error::new(
             io::ErrorKind::InvalidData,
-            "se esperaba una solicitud de recursos",
+            "se esperaba una solicitud de recursos o de tarea",
         )),
+    }
+}
+
+fn construir_respuesta_tarea(nodo: &NodoP2p, tarea: v1::SolicitudTarea) -> v1::RespuestaTarea {
+    if !nodo.acepta_tareas || !nodo.autorizado() {
+        return v1::RespuestaTarea {
+            id_tarea: tarea.id_tarea,
+            id_nodo_ejecutor: nodo.id.clone(),
+            aceptada: false,
+            completada: false,
+            resultado: Vec::new(),
+            error: String::from("el nodo no acepta tareas"),
+        };
+    }
+    if tarea.tipo == "echo" {
+        v1::RespuestaTarea {
+            id_tarea: tarea.id_tarea,
+            id_nodo_ejecutor: nodo.id.clone(),
+            aceptada: true,
+            completada: true,
+            resultado: tarea.carga,
+            error: String::new(),
+        }
+    } else {
+        v1::RespuestaTarea {
+            id_tarea: tarea.id_tarea,
+            id_nodo_ejecutor: nodo.id.clone(),
+            aceptada: true,
+            completada: false,
+            resultado: Vec::new(),
+            error: String::from("tipo de tarea no soportado"),
+        }
     }
 }
 
@@ -477,5 +578,60 @@ mod tests {
 
         assert_eq!(error.kind(), io::ErrorKind::InvalidData);
         tarea.await.unwrap();
+    }
+
+    #[tokio::test]
+    async fn nodo_colaborador_ejecuta_tarea_echo() {
+        let servidor = NodoP2p::nuevo("nodo-a", "PC-A")
+            .autorizar(Vec::new())
+            .con_aceptacion_tareas(true)
+            .escuchar("127.0.0.1:0")
+            .await
+            .unwrap();
+        let cliente = NodoP2p::nuevo("nodo-b", "PC-B");
+        let tarea = v1::SolicitudTarea {
+            id_tarea: "tarea-1".into(),
+            id_nodo_origen: cliente.id().to_string(),
+            tipo: "echo".into(),
+            carga: vec![7, 8, 9],
+            cpu_requerida: 1,
+            memoria_requerida_mb: 64,
+        };
+        let respuesta = cliente
+            .enviar_tarea(servidor.direccion(), tarea)
+            .await
+            .unwrap();
+        assert_eq!(respuesta.id_tarea, "tarea-1");
+        assert!(respuesta.aceptada);
+        assert!(respuesta.completada);
+        assert_eq!(respuesta.resultado, vec![7, 8, 9]);
+        assert!(respuesta.error.is_empty());
+        servidor.detener();
+    }
+
+    #[tokio::test]
+    async fn nodo_consumidor_no_acepta_tareas() {
+        let servidor = NodoP2p::nuevo("nodo-a", "PC-A")
+            .autorizar(Vec::new())
+            .escuchar("127.0.0.1:0")
+            .await
+            .unwrap();
+        let cliente = NodoP2p::nuevo("nodo-b", "PC-B");
+        let tarea = v1::SolicitudTarea {
+            id_tarea: "tarea-2".into(),
+            id_nodo_origen: cliente.id().to_string(),
+            tipo: "echo".into(),
+            carga: vec![1],
+            cpu_requerida: 1,
+            memoria_requerida_mb: 64,
+        };
+        let respuesta = cliente
+            .enviar_tarea(servidor.direccion(), tarea)
+            .await
+            .unwrap();
+        assert!(!respuesta.aceptada);
+        assert!(!respuesta.completada);
+        assert_eq!(respuesta.error, "el nodo no acepta tareas");
+        servidor.detener();
     }
 }

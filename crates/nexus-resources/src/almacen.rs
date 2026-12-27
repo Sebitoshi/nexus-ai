@@ -13,6 +13,52 @@ use rusqlite::{params, Connection, OptionalExtension};
 use crate::limites::LimitesRecursos;
 use crate::ruta_base_datos;
 
+/// Modo de participación del nodo en la red.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ModoParticipacion {
+    /// Solo consume tareas: envía tareas a otros nodos, no ejecuta para otros.
+    Consumidor,
+    /// Solo colabora: ejecuta tareas para otros nodos, no envía las propias.
+    Colaborador,
+    /// Híbrido: puede enviar y ejecutar tareas.
+    Hibrido,
+}
+
+impl ModoParticipacion {
+    fn como_texto(self) -> &'static str {
+        match self {
+            ModoParticipacion::Consumidor => "consumidor",
+            ModoParticipacion::Colaborador => "colaborador",
+            ModoParticipacion::Hibrido => "hibrido",
+        }
+    }
+
+    fn desde_texto(texto: &str) -> Option<Self> {
+        match texto {
+            "consumidor" => Some(ModoParticipacion::Consumidor),
+            "colaborador" => Some(ModoParticipacion::Colaborador),
+            "hibrido" => Some(ModoParticipacion::Hibrido),
+            _ => None,
+        }
+    }
+
+    /// Devuelve `true` si el nodo puede enviar tareas.
+    pub fn puede_enviar_tareas(self) -> bool {
+        matches!(
+            self,
+            ModoParticipacion::Consumidor | ModoParticipacion::Hibrido
+        )
+    }
+
+    /// Devuelve `true` si el nodo puede ejecutar tareas para otros.
+    pub fn puede_ejecutar_tareas(self) -> bool {
+        matches!(
+            self,
+            ModoParticipacion::Colaborador | ModoParticipacion::Hibrido
+        )
+    }
+}
+
 /// Tipo de recurso que el propietario puede autorizar.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum TipoRecurso {
@@ -177,6 +223,10 @@ impl AlmacenAutorizaciones {
                 memoria_mb INTEGER NOT NULL,
                 almacenamiento_mb INTEGER NOT NULL,
                 max_modelos INTEGER NOT NULL
+            );
+            CREATE TABLE IF NOT EXISTS modo_participacion (
+                id INTEGER PRIMARY KEY CHECK (id = 1),
+                modo TEXT NOT NULL
             );",
         )?;
         Ok(Self { conexion })
@@ -422,6 +472,34 @@ impl AlmacenAutorizaciones {
     ) -> Resultado<Autorizacion> {
         self.guardar_limites(limites)?;
         self.otorgar(recursos)
+    }
+
+    /// Guarda el modo de participación del nodo (una sola fila, id = 1).
+    pub fn guardar_modo_participacion(&mut self, modo: ModoParticipacion) -> Resultado<()> {
+        self.conexion.execute(
+            "INSERT INTO modo_participacion (id, modo) VALUES (1, ?1)
+             ON CONFLICT(id) DO UPDATE SET modo = excluded.modo",
+            params![modo.como_texto()],
+        )?;
+        Ok(())
+    }
+
+    /// Modo de participación guardado. Si nunca se guardó, devuelve Consumidor.
+    pub fn modo_participacion(&self) -> Resultado<ModoParticipacion> {
+        let texto: Option<String> = self
+            .conexion
+            .query_row(
+                "SELECT modo FROM modo_participacion WHERE id = 1",
+                [],
+                |fila| fila.get(0),
+            )
+            .optional()?;
+        match texto {
+            Some(texto) => ModoParticipacion::desde_texto(&texto).ok_or_else(|| {
+                ErrorAlmacen::Dato(format!("modo de participación inválido: {texto}"))
+            }),
+            None => Ok(ModoParticipacion::Consumidor),
+        }
     }
 
     fn id_autorizacion_activa(&self) -> Resultado<Option<i64>> {
@@ -793,5 +871,55 @@ mod tests {
         if let Some(carpeta) = ruta.parent().and_then(|p| p.parent()) {
             let _ = std::fs::remove_dir_all(carpeta);
         }
+    }
+
+    #[test]
+    fn modo_participacion_por_defecto_es_consumidor() {
+        let almacen = AlmacenAutorizaciones::en_memoria().unwrap();
+        assert_eq!(
+            almacen.modo_participacion().unwrap(),
+            ModoParticipacion::Consumidor
+        );
+    }
+
+    #[test]
+    fn guarda_y_recupera_modo_participacion() {
+        let mut almacen = AlmacenAutorizaciones::en_memoria().unwrap();
+        almacen
+            .guardar_modo_participacion(ModoParticipacion::Hibrido)
+            .unwrap();
+        assert_eq!(
+            almacen.modo_participacion().unwrap(),
+            ModoParticipacion::Hibrido
+        );
+        // Sobrescribe.
+        almacen
+            .guardar_modo_participacion(ModoParticipacion::Colaborador)
+            .unwrap();
+        assert_eq!(
+            almacen.modo_participacion().unwrap(),
+            ModoParticipacion::Colaborador
+        );
+        assert!(ModoParticipacion::Colaborador.puede_ejecutar_tareas());
+        assert!(!ModoParticipacion::Colaborador.puede_enviar_tareas());
+    }
+
+    #[test]
+    fn modo_participacion_persiste_en_disco() {
+        let ruta = ruta_temporal("modo");
+        {
+            let mut almacen = AlmacenAutorizaciones::abrir_en(&ruta).unwrap();
+            almacen
+                .guardar_modo_participacion(ModoParticipacion::Hibrido)
+                .unwrap();
+        }
+        {
+            let almacen = AlmacenAutorizaciones::abrir_en(&ruta).unwrap();
+            assert_eq!(
+                almacen.modo_participacion().unwrap(),
+                ModoParticipacion::Hibrido
+            );
+        }
+        limpiar_temporal(&ruta);
     }
 }

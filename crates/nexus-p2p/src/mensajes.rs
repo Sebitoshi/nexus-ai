@@ -34,6 +34,10 @@ pub const MAXIMO_GPUS: usize = 16;
 pub const MAXIMO_MODELOS: usize = 256;
 /// Cantidad máxima de recursos en cada lista.
 pub const MAXIMO_RECURSOS: usize = 512;
+/// Tamaño máximo del tipo de tarea.
+pub const MAXIMO_TIPO_TAREA: usize = 64;
+/// Tamaño máximo del texto de error de una tarea.
+pub const MAXIMO_ERROR_TAREA: usize = 256;
 
 /// Escribe un mensaje con prefijo de longitud.
 pub async fn escribir_mensaje<W>(escritor: &mut W, mensaje: &proto::v1::Mensaje) -> io::Result<()>
@@ -231,6 +235,48 @@ pub fn validar_respuesta(respuesta: &proto::v1::RespuestaRecursos) -> io::Result
     Ok(())
 }
 
+/// Valida una solicitud de tarea recibida de otro nodo.
+pub fn validar_solicitud_tarea(tarea: &proto::v1::SolicitudTarea) -> io::Result<()> {
+    if tarea.id_tarea.trim().is_empty() {
+        return Err(invalido("solicitud de tarea sin id"));
+    }
+    validar_texto(&tarea.id_tarea, MAXIMO_NOMBRE, "id de tarea")?;
+    if tarea.id_nodo_origen.trim().is_empty() {
+        return Err(invalido("solicitud de tarea sin nodo de origen"));
+    }
+    validar_texto(&tarea.id_nodo_origen, MAXIMO_NOMBRE, "id de nodo de origen")?;
+    if tarea.tipo.trim().is_empty() {
+        return Err(invalido("solicitud de tarea sin tipo"));
+    }
+    validar_texto(&tarea.tipo, MAXIMO_TIPO_TAREA, "tipo de tarea")?;
+    if tarea.carga.len() > TAMANO_MAXIMO {
+        return Err(invalido("carga de tarea demasiado grande"));
+    }
+    Ok(())
+}
+
+/// Valida una respuesta de tarea recibida de otro nodo.
+pub fn validar_respuesta_tarea(respuesta: &proto::v1::RespuestaTarea) -> io::Result<()> {
+    if respuesta.id_tarea.trim().is_empty() {
+        return Err(invalido("respuesta de tarea sin id"));
+    }
+    validar_texto(&respuesta.id_tarea, MAXIMO_NOMBRE, "id de tarea")?;
+    if respuesta.id_nodo_ejecutor.trim().is_empty() {
+        return Err(invalido("respuesta de tarea sin ejecutor"));
+    }
+    validar_texto(&respuesta.id_nodo_ejecutor, MAXIMO_NOMBRE, "id de ejecutor")?;
+    if respuesta.resultado.len() > TAMANO_MAXIMO {
+        return Err(invalido("resultado de tarea demasiado grande"));
+    }
+    if respuesta.error.len() > MAXIMO_ERROR_TAREA {
+        return Err(invalido("error de tarea demasiado largo"));
+    }
+    if !respuesta.aceptada && respuesta.completada {
+        return Err(invalido("tarea no aceptada pero marcada como completada"));
+    }
+    Ok(())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -400,5 +446,63 @@ mod tests {
         let mut largo = respuesta_valida();
         largo.id_nodo = "n".repeat(MAXIMO_NOMBRE + 1);
         assert!(validar_respuesta(&largo).is_err());
+    }
+
+    #[test]
+    fn acepta_solicitud_tarea_valida() {
+        let tarea = proto::v1::SolicitudTarea {
+            id_tarea: "tarea-1".into(),
+            id_nodo_origen: "nodo-a".into(),
+            tipo: "echo".into(),
+            carga: vec![1, 2, 3],
+            cpu_requerida: 1,
+            memoria_requerida_mb: 64,
+        };
+        assert!(validar_solicitud_tarea(&tarea).is_ok());
+    }
+
+    #[test]
+    fn rechaza_solicitud_tarea_invalida() {
+        let mut tarea = proto::v1::SolicitudTarea {
+            id_tarea: "tarea-1".into(),
+            id_nodo_origen: "nodo-a".into(),
+            tipo: "echo".into(),
+            carga: Vec::new(),
+            cpu_requerida: 0,
+            memoria_requerida_mb: 0,
+        };
+        tarea.id_tarea = String::new();
+        assert!(validar_solicitud_tarea(&tarea).is_err());
+        tarea.id_tarea = "tarea-1".into();
+        tarea.tipo = String::new();
+        assert!(validar_solicitud_tarea(&tarea).is_err());
+        tarea.tipo = "t".repeat(MAXIMO_TIPO_TAREA + 1);
+        assert!(validar_solicitud_tarea(&tarea).is_err());
+    }
+
+    #[test]
+    fn acepta_respuesta_tarea_valida() {
+        let respuesta = proto::v1::RespuestaTarea {
+            id_tarea: "tarea-1".into(),
+            id_nodo_ejecutor: "nodo-b".into(),
+            aceptada: true,
+            completada: true,
+            resultado: vec![1, 2, 3],
+            error: String::new(),
+        };
+        assert!(validar_respuesta_tarea(&respuesta).is_ok());
+    }
+
+    #[test]
+    fn rechaza_respuesta_tarea_incoherente() {
+        let respuesta = proto::v1::RespuestaTarea {
+            id_tarea: "tarea-1".into(),
+            id_nodo_ejecutor: "nodo-b".into(),
+            aceptada: false,
+            completada: true,
+            resultado: Vec::new(),
+            error: String::new(),
+        };
+        assert!(validar_respuesta_tarea(&respuesta).is_err());
     }
 }
