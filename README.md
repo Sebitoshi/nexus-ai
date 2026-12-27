@@ -1,115 +1,178 @@
+<div align="center">
+
 # NEXUS AI
 
-Red P2P descentralizada en una red local (LAN) sin Internet. Comparte recursos entre equipos y ejecuta IA distribuida con modelos locales. Se integra con VS Code.
+**Red P2P descentralizada en LAN sin Internet para compartir recursos y ejecutar IA distribuida con modelos locales.**
 
-**Principio fundamental:** ningún dispositivo aporta recursos sin autorización explícita de su propietario.
+![Rust](https://img.shields.io/badge/Rust-1.101.0_stable-000000?style=flat-square&logo=rust&logoColor=white)
+![Slint](https://img.shields.io/badge/UI-Slint_1.19.1-38bdf8?style=flat-square)
+![Platform](https://img.shields.io/badge/Windows-10%2F11_x64-0284c7?style=flat-square&logo=windows&logoColor=white)
+![Offline](https://img.shields.io/badge/Red-LAN_sin_Internet-34d399?style=flat-square)
+![Storage](https://img.shields.io/badge/Persistencia-SQLite-0ea5e9?style=flat-square&logo=sqlite&logoColor=white)
+![Protobuf](https://img.shields.io/badge/Mensajes-Protocol_Buffers-64748b?style=flat-square)
 
-## Especificación (v1.0)
-| Campo | Valor |
-|---|---|
-| Lenguaje principal | Rust stable |
-| Interfaz | Slint (aplicación nativa de Windows) |
-| Plataforma inicial | Windows 10/11 de 64 bits |
-| Arquitectura | P2P descentralizada, Cargo Workspaces |
-| Inteligencia | Modelos locales con llama.cpp |
-| Red | LAN sin Internet |
-| Objetivo | Compartir recursos y ejecutar IA distribuida |
-| Integración | VS Code |
+<br>
 
-## Tecnologías
-| Área | Tecnología |
-|---|---|
-| Lenguaje | Rust stable |
-| Toolchain | MSVC (`stable-x86_64-pc-windows-msvc`) |
-| Interfaz | Slint |
-| Red y tiempo asíncrono | Tokio |
-| Red P2P | rust-libp2p |
-| Transporte | Quinn (QUIC) |
-| Cómputo paralelo local | Rayon |
-| Persistencia | SQLite |
-| Inferencia | llama.cpp |
-| Mensajes | Protocol Buffers |
-| Organización del código | Cargo Workspaces |
+> **Principio fundamental:** ningún dispositivo aporta recursos sin autorización explícita de su propietario.
 
-## Windows primero
-- La primera versión se compila, ejecuta y prueba solo en Windows 10/11 de 64 bits.
-- No se usan herramientas ni APIs exclusivas de Linux.
-- El diseño se prepara para Windows, Linux y Android, con las diferencias de sistema operativo detrás de abstracciones. Linux y Android no se desarrollan todavía.
-- No se afirma que algo es multiplataforma sin verificarlo.
+<br>
 
-## Estado
-La aplicación de escritorio ya detecta el hardware real del equipo, administra los recursos con límites conservadores, guarda el consentimiento en SQLite y comparte un resumen de capacidades con otros nodos de la LAN. Añade modos de participación (Consumidor, Colaborador, Híbrido) persistidos en SQLite y un flujo básico de tareas distribuidas (PROMPT 4) por TCP. Todavía no ejecuta modelos reales; el transporte es TCP y UDP (sin rust-libp2p ni Quinn). Ver `TODO.md` para las tareas y `AGENTS.md` para las reglas.
+<img src="docs/inicio-autorizado.png" alt="NEXUS AI — Pantalla principal con autorización" width="680" />
 
-## Recursos del equipo y detección de hardware
-En la ventana principal, el botón **Recursos del equipo** abre una pantalla con:
-- **CPU**: nombre, núcleos lógicos y físicos. Fuente: `sysinfo` (Windows).
-- **RAM**: memoria física total, disponible y en uso (no incluye memoria virtual). Fuente: `sysinfo`.
-- **GPU**: fabricante, modelo y memoria. Fuente: `Win32_VideoController` de Windows. Limitación: `AdapterRAM` es de 32 bits (puede faltar o toparse en 4 GiB) y si PowerShell falla se muestra `No disponible`.
-- **Almacenamiento**: unidades, espacio total y libre. Fuente: `sysinfo`.
-- **Modelos locales**: archivos `.gguf`, `.ggml` o `.safetensors` en carpetas configurables. Se leen de `<directorio_datos>/modelos` (en Windows `%APPDATA%\nexus-ai\modelos`) o de la variable de entorno `NEXUS_RUTAS_MODELOS` (rutas separadas por `;`). Nunca se envían rutas a otros nodos, solo el nombre del archivo, el formato y el tamaño.
-- **Supervisión**: un hilo detecta el hardware cada 5 s sin bloquear la interfaz; el estado es `Activa`, `Detenida` o `Con errores`. Si un dato no se puede detectar se muestra `No disponible`, `No soportado` o `Desconocido`; no se inventan valores.
-- **Recursos**: se distinguen los disponibles para compartir, los autorizados (vacío sin consentimiento) y los comprometidos (vacío: todavía no se ejecutan tareas).
+</div>
 
-## Configurar los límites de recursos
-En la pantalla **Recursos del equipo**, la sección **Límites de uso** tiene un control por recurso:
+---
 
-| Control | Campo en SQLite | Por defecto |
-|---|---|---|
-| CPU (%) | `cpu_porcentaje` | 25 |
-| GPU (%) | `gpu_porcentaje` | 0 |
-| RAM (MiB) | `memoria_mb` | 1024 |
-| Almacenamiento (MiB) | `almacenamiento_mb` | 0 |
-| Modelos máximos | `max_modelos` | 0 |
+## Capturas de la aplicación
 
-Pulsa **Guardar límites** para validarlos, guardarlos en SQLite y aplicarlos al alcance de la autorización activa y al nodo en marcha. La autorización general no da permiso ilimitado: siempre se aplica una política conservadora:
-- CPU: nunca más del 50 % de los núcleos lógicos.
-- GPU: nunca más del 50 %.
-- RAM: se reserva al menos 1 GiB o el 25 % del total (lo mayor) y se ofrece como máximo la mitad de la disponible.
-- Almacenamiento: por unidad se reserva al menos 1 GiB o el 10 % (lo mayor) y se ofrece como máximo la mitad de lo libre.
-- Modelos: solo se ofrecen los primeros `max_modelos` detectados.
+Todas las capturas fueron tomadas en Windows 11/10 ejecutando la compilación nativa de `nexus-ai.exe`:
 
-La casilla **Autorizo compartir los recursos de este equipo** guarda el consentimiento en `%APPDATA%\nexus-ai\nexus.db`; al abrir la aplicación se recupera, al quitarla se revoca de inmediato (se detiene el nodo y se borran los recursos autorizados) y se conserva el historial de autorizaciones. Si la base de datos no se puede abrir, la aplicación avisa y usa una base en memoria.
+| Inicio (sin permiso) | Chat local |
+| :---: | :---: |
+| ![Inicio sin autorización](docs/inicio.png) | ![Pantalla de Chat](docs/chat.png) |
 
-## Requisitos (Windows)
-- Windows 10/11 de 64 bits
-- Rust 1.101.0 stable con toolchain MSVC (`stable-x86_64-pc-windows-msvc`), instalado con `winget install Rustlang.Rustup` o desde https://rustup.rs
-- Visual Studio Community 2026 con MSVC 14.52 (componentes de C++)
-- VS Code (para la integración)
+| Recursos del equipo | Equipos en la LAN |
+| :---: | :---: |
+| ![Recursos del equipo con hardware real](docs/recursos.png) | ![Equipos en la LAN](docs/equipos.png) |
 
-Slint 1.19.1 queda fijado en `Cargo.lock`. Primera compilación verificada en Windows el 2026-12-27: pasan `cargo check`, `cargo build`, `cargo test` (2 pruebas), `cargo fmt --check` y `cargo clippy`. Solo se verificó Windows. La ventana se ejecutó y se revisó de forma manual: la casilla de autorización activa "Iniciar nodo", el estado cambia al iniciar y al detener, y al quitar la autorización el nodo se detiene.
+---
 
-## Compilar y probar
-```bash
-cargo check --workspace
-cargo test --workspace
-cargo fmt --check
-cargo clippy --workspace
+## ¿Qué es NEXUS AI?
+
+NEXUS AI conecta equipos dentro de una misma red local (LAN) **sin depender de Internet ni de la nube**, para:
+
+- Detectar de forma transparente el hardware real del equipo (CPU, RAM, GPU, almacenamiento y modelos locales).
+- Permitir que cada propietario **autorice, limite o revoque al instante** qué recursos comparte.
+- Descubrir otros nodos de la red local y consultar sus capacidades resumidas (sin exponer rutas privadas).
+- Preparar la ejecución distribuida de modelos locales (`llama.cpp`) e integración con **VS Code**.
+
+---
+
+## Estado actual
+
+- **Interfaz nativa (Slint 1.19.1)**: tema oscuro moderno (`global Tema`) con cuatro pantallas: **Inicio**, **Chat**, **Recursos del equipo** y **Equipos en la LAN**.
+- **Autorización y persistencia (SQLite)**: consentimiento explícito, historial de autorizaciones, límites configurables y **modos de participación** (`Consumidor`, `Colaborador`, `Híbrido`).
+- **Supervisión de hardware real**: detección periódica cada 5 s sin bloquear la interfaz.
+- **Red P2P (TCP + UDP)**: descubrimiento por difusión UDP (puerto `47801`), servidor TCP con Protocol Buffers (puerto `47800`) y flujo básico de tareas distribuidas (`PROMPT 4`).
+- **Pendientes**: inferencia real con `llama.cpp` (el apartado **Chat** muestra hoy el estado honesto del motor local pendiente), transporte `rust-libp2p` / Quinn (QUIC) y extensión para VS Code.
+
+Consulta [`TODO.md`](TODO.md) para las tareas pendientes y [`AGENTS.md`](AGENTS.md) para las reglas del proyecto.
+
+---
+
+## Arquitectura
+
+```mermaid
+flowchart LR
+    UI["nexus-ui (Slint)"] --> APP["nexus-app (binario nexus-ai)"]
+    APP --> RES["nexus-resources (SQLite y límites)"]
+    APP --> P2P["nexus-p2p (TCP/UDP + Protobuf)"]
+    APP --> PLAT["nexus-platform (trait Plataforma)"]
+    RES --> PLAT
+    P2P --> LAN[("Otros nodos en la LAN")]
+    APP -. pendiente .-> AI["nexus-ai (llama.cpp + Rayon)"]
+    APP -. pendiente .-> VSC["nexus-vscode (integración VS Code)"]
 ```
 
-## Uso
+### Enfoque Windows primero
+- La primera versión se compila, ejecuta y prueba solo en **Windows 10/11 de 64 bits** (MSVC).
+- Todo el código específico de sistema operativo vive detrás de abstracciones en `crates/nexus-platform` (sin `cfg(windows)` en los módulos centrales).
+- El diseño queda preparado para **Linux** y **Android**, sin desarrollarlos ni afirmarlos compatibles todavía.
+
+---
+
+## Tecnologías
+
+| Área | Tecnología | Estado |
+|---|---|---|
+| Lenguaje y toolchain | Rust 1.101.0 stable (`stable-x86_64-pc-windows-msvc`) | Activo |
+| Interfaz de escritorio | Slint 1.19.1 (tema oscuro propio) | Activo |
+| Asíncrono y red | Tokio 1.55 (TCP + UDP) | Activo |
+| Mensajes | Protocol Buffers (`prost` 0.14.6) | Activo |
+| Persistencia | SQLite (`rusqlite` 0.44, `bundled`) | Activo |
+| Detección de hardware | `sysinfo` 0.40 + `Win32_VideoController` | Activo |
+| Red P2P / transporte | `rust-libp2p` + Quinn (QUIC) | Pendiente |
+| Cómputo paralelo local | Rayon | Pendiente |
+| Inferencia local | `llama.cpp` | Pendiente |
+| Integración | VS Code | Pendiente |
+
+---
+
+## Recursos del equipo y límites conservadores
+
+La pantalla **Recursos del equipo** muestra en vivo:
+
+- **CPU**: nombre, núcleos lógicos y físicos (`sysinfo`).
+- **RAM**: memoria física total, disponible y en uso (`sysinfo`, sin memoria virtual).
+- **GPU**: fabricante, modelo y memoria (`Win32_VideoController`). *Limitación:* `AdapterRAM` es de 32 bits (puede faltar o toparse en 4 GiB) y si PowerShell falla se muestra `No disponible`.
+- **Almacenamiento**: unidades, espacio total y libre (`sysinfo`).
+- **Modelos locales**: archivos `.gguf`, `.ggml` o `.safetensors` en `%APPDATA%\nexus-ai\modelos` o en las rutas indicadas por `NEXUS_RUTAS_MODELOS` (separadas por `;`). Nunca se envían rutas privadas a otros nodos, solo nombre, formato y tamaño.
+- **Supervisión**: hilo en segundo plano cada 5 s con estados `Activa`, `Detenida` o `Con errores`. Si un dato no puede detectarse se muestra `No disponible`, `No soportado` o `Desconocido`.
+
+### Límites configurables
+
+| Control | Campo en SQLite | Valor por defecto | Política conservadora |
+|---|---|---:|---|
+| CPU (%) | `cpu_porcentaje` | `25` | Nunca más del 50 % de los núcleos lógicos |
+| GPU (%) | `gpu_porcentaje` | `0` | Nunca más del 50 % |
+| RAM (MiB) | `memoria_mb` | `1024` | Reserva ≥ 1 GiB o 25 % del total; máx. 50 % disponible |
+| Almacenamiento (MiB) | `almacenamiento_mb` | `0` | Reserva ≥ 1 GiB o 10 % por unidad; máx. 50 % libre |
+| Modelos máximos | `max_modelos` | `0` | Solo se ofrecen los primeros `max_modelos` detectados |
+
+La casilla **Autorizo compartir los recursos de este equipo** guarda el consentimiento en `%APPDATA%\nexus-ai\nexus.db`. Al reabrir la app se recupera; al desmarcarla se revoca de inmediato (detiene el nodo y vacía los recursos autorizados) manteniendo el historial. Si SQLite no abre en disco, se avisa y usa una base en memoria.
+
+---
+
+## Empezar rápido (Windows)
+
+### Requisitos
+- **Windows 10/11** de 64 bits
+- **Rust 1.101.0 stable** con toolchain MSVC (`stable-x86_64-pc-windows-msvc`) — `winget install Rustlang.Rustup` o <https://rustup.rs>
+- **Visual Studio Community 2026** con MSVC 14.52 (carga de trabajo C++)
+- **VS Code** (opcional, para la futura integración)
+
+### Compilar, probar y ejecutar
+
 ```bash
+# Verificar compilación y tipos
+cargo check --workspace --all-targets
+
+# Ejecutar pruebas automáticas (incluye UI headless)
+cargo test --workspace
+
+# Revisar formato y lints
+cargo fmt --check
+cargo clippy --workspace --all-targets
+
+# Abrir la aplicación de escritorio
 cargo run -p nexus-app
 ```
 
-La versión final debe poder instalarse y ejecutarse sin Internet después de preparar instaladores, dependencias y modelos.
+> La versión final está pensada para instalarse y ejecutarse **sin Internet** una vez preparados instaladores, dependencias y modelos locales.
 
-## Estructura del proyecto
-| Carpeta / archivo | Para qué es |
-|---|---|
-| `AGENTS.md` | Reglas generales, arquitectura y guía de orden |
-| `README.md` | Este archivo |
-| `TODO.md` | Lista de tareas pendientes |
-| `Cargo.toml` | Manifiesto del workspace (Cargo Workspaces) |
-| `Cargo.lock` | Versiones exactas de las dependencias |
-| `crates/nexus-app/` | Binario `nexus-ai`: punto de entrada y capa de aplicación |
-| `crates/nexus-ui/` | Librería `nexus_ui`: interfaz Slint (`ui/main.slint`) |
-| `crates/nexus-resources/` | Librería `nexus_resources`: autorización en SQLite, límites configurables y administrador de recursos |
-| `crates/nexus-platform/` | Librería `nexus_platform`: abstracciones por sistema operativo y detección real de hardware (Windows) |
-| `crates/nexus-p2p/` | Librería `nexus_p2p`: nodo P2P por TCP con Protocol Buffers (`proto/nexus.proto`) y descubrimiento UDP |
-| `crates/nexus-ai/` | Librería `nexus_ai_engine`: motor de IA con modelos locales |
-| `crates/nexus-vscode/` | Librería `nexus_vscode`: integración con VS Code |
+---
 
-Cada carpeta del proyecto tiene su propio `AGENTS.md` con el detalle de sus avances.
+## Estructura del workspace
+
+| Ruta | Tipo | Descripción |
+|---|---|---|
+| [`AGENTS.md`](AGENTS.md) | Doc | Reglas generales, arquitectura y bitácora |
+| [`TODO.md`](TODO.md) | Doc | Lista general de tareas |
+| [`docs/`](docs/AGENTS.md) | Assets | Capturas reales de la interfaz |
+| [`crates/nexus-app/`](crates/nexus-app/AGENTS.md) | Binario `nexus-ai` | Punto de entrada y capa de aplicación |
+| [`crates/nexus-ui/`](crates/nexus-ui/AGENTS.md) | Librería `nexus_ui` | Interfaz Slint (`ui/main.slint`) y reglas de diseño |
+| [`crates/nexus-resources/`](crates/nexus-resources/AGENTS.md) | Librería `nexus_resources` | Autorizaciones en SQLite, modos y límites |
+| [`crates/nexus-platform/`](crates/nexus-platform/AGENTS.md) | Librería `nexus_platform` | Abstracciones por SO y detección real de hardware |
+| [`crates/nexus-p2p/`](crates/nexus-p2p/AGENTS.md) | Librería `nexus_p2p` | Nodo P2P TCP/UDP y Protocol Buffers |
+| [`crates/nexus-ai/`](crates/nexus-ai/AGENTS.md) | Librería `nexus_ai_engine` | Motor de IA distribuida con modelos locales *(pendiente)* |
+| [`crates/nexus-vscode/`](crates/nexus-vscode/AGENTS.md) | Librería `nexus_vscode` | Integración con VS Code *(pendiente)* |
+
+---
 
 ## Contribuir
-Lee `AGENTS.md` antes de cambiar algo. Respeta el principio fundamental de autorización explícita. Después de cada cambio, actualiza el `AGENTS.md` de la carpeta donde trabajaste y sube el commit.
+
+1. Lee [`AGENTS.md`](AGENTS.md) y el `AGENTS.md` de la carpeta que vayas a tocar.
+2. Respeta siempre el principio de **autorización explícita del propietario**.
+3. Para cambios visuales, sigue las reglas de diseño de [`crates/nexus-ui/AGENTS.md`](crates/nexus-ui/AGENTS.md).
+4. Antes de cerrar un cambio de código ejecuta `cargo check`, `cargo test`, `cargo fmt --check` y `cargo clippy` con `--workspace`.
+5. Actualiza el `AGENTS.md` correspondiente y sube tu commit.

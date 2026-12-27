@@ -37,4 +37,4 @@ Paquete de interfaz de usuario con Slint. La ventana `MainWindow` está en `ui/m
 - [ ] Pantalla de modelos locales con detalle y selección.
 - [ ] Mostrar el historial de autorizaciones.
 - [ ] Conectar el chat con inferencia real local cuando se integre `llama.cpp` en `nexus-ai`.
-- [ ] Revisar visualmente las pantallas "Chat", "Equipos en la LAN" y "Recursos del equipo" y la pantalla principal tras el ajuste de proporciones en la ventana real.
+- [x] 2026-12-27 — Revisar visualmente las pantallas "Chat", "Equipos en la LAN", "Recursos del equipo" y la pantalla principal (con y sin autorización) en la ventana real de Windows (capturas guardadas en `docs/`).

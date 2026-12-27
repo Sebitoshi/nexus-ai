@@ -170,6 +170,7 @@ Para qué existe esta carpeta y qué responsabilidad tiene.
 | `crates/nexus-p2p/` | Librería `nexus_p2p`: nodo P2P por TCP y mensajes Protocol Buffers | `crates/nexus-p2p/AGENTS.md` |
 | `crates/nexus-ai/` | Librería `nexus_ai_engine`: motor de IA con modelos locales | `crates/nexus-ai/AGENTS.md` |
 | `crates/nexus-vscode/` | Librería `nexus_vscode`: integración con VS Code | `crates/nexus-vscode/AGENTS.md` |
+| `docs/` | Capturas reales de la aplicación para `README.md` | `docs/AGENTS.md` |
 | `.freebuff/` | Configuración del programa. No tocar. | — |
 
 El proyecto está organizado en Cargo Workspaces (`crates/`). Los comandos se ejecutan con `--workspace`.
@@ -210,6 +211,7 @@ El proyecto está organizado en Cargo Workspaces (`crates/`). Los comandos se ej
 - **2026-12-27** — Se añaden los modos de participación Consumidor, Colaborador e Híbrido en `nexus-resources` (tabla `modo_participacion` en SQLite, por defecto Consumidor) y las tareas distribuidas (PROMPT 4) en `nexus-p2p`: mensajes `SolicitudTarea` y `RespuestaTarea`, nodo colaborador/híbrido ejecuta tareas (echo) y devuelve el resultado, nodo consumidor no acepta tareas. `NodoP2p` gana `acepta_tareas`, `con_aceptacion_tareas` y `enviar_tarea`. Validación de solicitudes y respuestas de tarea en `mensajes.rs`. `cargo test --workspace` pasa 107 pruebas en Windows (30 en `nexus-app`, 33 en `nexus-resources`, 20 en `nexus-p2p`, 13 en `nexus-platform`); `cargo check`, `cargo fmt --check` y `cargo clippy --workspace --all-targets` pasan sin avisos.
 - **2026-12-27** — Rediseño moderno de la interfaz Slint (`crates/nexus-ui/ui/main.slint`): tema oscuro slate + cyan/emerald (`global Tema`, `Palette.color-scheme = ColorScheme.dark`), cabecera fija con emblema vectorial y estado en vivo, tarjetas e iconos geométricos propios, píldoras de estado compactas, `ScrollView` en las tres vistas, barra inferior fija para "Guardar límites" y propiedades booleanas de estado (`nodo_activo`, `supervision_activa`, `mensaje_error`, `nombre_equipo`) en `crates/nexus-app/src/main.rs`. Se documentan las reglas de diseño en `crates/nexus-ui/AGENTS.md` y se enlazan desde este archivo.
 - **2026-12-27** — Se agrega el apartado "Chat" en `crates/nexus-ui/ui/main.slint` (`ver_chat`, `MensajeChat`, `IconoChat`, historial con burbujas y barra inferior fija con `LineEdit` y "Enviar"), conectado en `crates/nexus-app/src/main.rs` con respuesta honesta de motor local pendiente (`llama.cpp` aún no integrado) y cubierto por una prueba nueva en `crates/nexus-app/src/pruebas_interfaz.rs` (88 pruebas totales en el workspace).
+- **2026-12-27** — Se renueva `README.md` con diseño moderno (badges, diagrama Mermaid, tablas limpias y galería de capturas reales) y se capturan en Windows las 4 pantallas (`docs/inicio.png`, `docs/inicio-autorizado.png`, `docs/chat.png`, `docs/recursos.png`, `docs/equipos.png`), creando `docs/AGENTS.md`.
 
 ## 7. Cómo se pide un cambio (para quien trabaja aquí)
 
