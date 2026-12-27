@@ -22,6 +22,7 @@ prost = "0.14"
 prost-build = "0.14"
 protoc-bin-vendored = "3"
 rusqlite = { version = "0.44", features = ["bundled"] }
+sysinfo = { version = "0.40", default-features = false, features = ["system", "disk"] }
 nexus-ui = { path = "crates/nexus-ui" }
 nexus-resources = { path = "crates/nexus-resources" }
 nexus-p2p = { path = "crates/nexus-p2p" }

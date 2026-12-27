@@ -1,32 +1,29 @@
 # AGENTS.md — carpeta crates/nexus-resources/
 
 ## Propósito
-Paquete de recursos compartidos y autorización explícita del propietario.
-Principio fundamental: ningún dispositivo aporta recursos sin autorización explícita.
-La autorización se guarda en SQLite (con fecha, alcance y retirada) dentro de la carpeta de datos del sistema.
+Paquete de recursos compartidos y autorización explícita del propietario. Principio fundamental: ningún dispositivo aporta recursos sin autorización explícita. Incluye el almacén SQLite de autorizaciones y límites, y el administrador que calcula la disponibilidad real con una política conservadora. Todavía no se ejecutan modelos ni se distribuyen tareas de IA.
 
 ## Archivos y avances
 | Archivo | Estado | Qué hace / qué avance tiene | Última actualización |
 |---|---|---|---|
-| `Cargo.toml` | Hecho | Paquete `nexus-resources`, librería `nexus_resources`. Depende de `nexus-platform` y `rusqlite` (0.44, con SQLite incluido: no hace falta instalar SQLite). | 2026-12-27 |
-| `src/lib.rs` | Hecho | `puede_compartir(permiso_explicito)` y `ruta_base_datos()` (`<directorio_datos>/nexus.db`). Reexporta el almacén. 3 pruebas. | 2026-12-27 |
-| `src/almacen.rs` | Hecho | Almacén SQLite: `AlmacenAutorizaciones` (`abrir`, `abrir_en`, `en_memoria`, `otorgar`, `otorgar_en`, `activa`, `recursos_permitidos`, `retirar`, `retirar_en`, `historial`), `Autorizacion`, `RecursoPermitido`, `TipoRecurso`, `ErrorAlmacen` y `ahora_unix()`. 6 pruebas. | 2026-12-27 |
+| `Cargo.toml` | Hecho | Depende de `nexus-platform` y `rusqlite` 0.44 (`bundled`, compila SQLite con MSVC). | 2026-12-27 |
+| `src/lib.rs` | Hecho | `puede_compartir`, `ruta_base_datos()`, módulos `almacen`, `limites` y `administrador`, y reexportes. 3 pruebas. | 2026-12-27 |
+| `src/limites.rs` | Hecho | `LimitesRecursos` (`cpu_porcentaje`, `gpu_porcentaje`, `memoria_mb`, `almacenamiento_mb`, `max_modelos`), validación, `acotar()` y constantes conservadoras. 3 pruebas. | 2026-12-27 |
+| `src/almacen.rs` | Hecho | Almacén SQLite: autorizaciones con fecha, alcance y retirada; historial; límites guardados (`guardar_limites`, `limites`, `actualizar_limites`), instantánea de límites por autorización (`limites_de_autorizacion`), `actualizar_alcance_activo` y `otorgar_con_limites`. 13 pruebas. | 2026-12-27 |
+| `src/administrador.rs` | Hecho | `AdministradorRecursos`, `InstantaneaRecursos`, `RecursoOferta`, `EstadoSupervision`, `calcular_disponibles`, `calcular_autorizados`, `detectar_cambios`, `alcance_permitido`, topes conservadores y `comprometidos` (vacío). 11 pruebas con hardware sintético claramente marcado. | 2026-12-27 |
 
 ## Decisiones
-- 2026-12-27 — La autorización se controla en un solo lugar para que ningún módulo la pueda saltar.
-- 2026-12-27 — Sin dependencias de Windows ni de Slint en este paquete; el acceso al sistema va por las abstracciones de `nexus-platform`.
-- 2026-12-27 — `ruta_base_datos()` usa `directorio_datos()` de `nexus-platform`: en Windows queda en `%APPDATA%\nexus-ai\nexus.db`.
-- 2026-12-27 — Tablas: `autorizaciones` (`id`, `otorgada_en`, `retirada_en`) y `recursos_permitidos` (`autorizacion_id`, `tipo`, `nombre`).
-- 2026-12-27 — Fechas en segundos desde 1970-01-01 (UTC), como enteros (`ahora_unix()`). `otorgar_en` y `retirar_en` reciben la fecha para pruebas deterministas.
-- 2026-12-27 — El alcance es la lista de `RecursoPermitido` con su `TipoRecurso` (CPU, GPU, memoria, disco, modelo) y su nombre.
-- 2026-12-27 — Solo hay una autorización activa a la vez: `activa()` devuelve la más reciente sin retirar. `otorgar` crea una nueva activa y `retirar` marca la fecha de retirada; el historial no se borra.
-- 2026-12-27 — `abrir()` crea la carpeta de datos si no existe y usa `ruta_base_datos()`. `en_memoria()` y `abrir_en(ruta)` sirven para pruebas.
-- 2026-12-27 — `rusqlite` usa la característica `bundled`: SQLite se compila con MSVC junto con el proyecto.
-- 2026-12-27 — 9 pruebas en este paquete (3 de `lib.rs` y 6 de `almacen.rs`), incluidas la persistencia en archivo y la retirada. Verificado en Windows el 2026-12-27.
+- 2026-12-27 — La base vive en `ruta_base_datos()` = `directorio_datos()/nexus.db`; en Windows, `%APPDATA%\nexus-ai\nexus.db`.
+- 2026-12-27 — Fechas en segundos UTC (`ahora_unix()`). Las variantes `otorgar_en` y `retirar_en` reciben la fecha para pruebas.
+- 2026-12-27 — Alcance = lista de `RecursoPermitido` (tipo CPU/GPU/memoria/disco/modelo y nombre). Solo hay una autorización activa; el historial no se borra.
+- 2026-12-27 — Tablas nuevas: `limites_recursos` (una fila, id = 1) y `limites_autorizacion` (instantánea de límites por autorización). Al otorgar se copian los límites vigentes; `actualizar_limites` actualiza también la autorización activa.
+- 2026-12-27 — Límites por defecto conservadores: CPU 25 %, GPU 0 %, RAM 1024 MiB, almacenamiento 0 MiB, modelos 0. El consentimiento general no es permiso ilimitado.
+- 2026-12-27 — Política conservadora (siempre se aplica encima del límite del usuario): CPU máximo 50 % de los núcleos lógicos (al menos 1 si el límite no es 0); GPU máximo 50 %; RAM: reserva el mayor entre 1 GiB y el 25 % del total, y nunca ofrece más de la mitad de la disponible; almacenamiento: por unidad reserva el mayor entre 1 GiB y el 10 % del total, y solo ofrece hasta la mitad de lo libre; modelos: como máximo `max_modelos`.
+- 2026-12-27 — Distinción de capacidades: hardware detectado (total), `disponibles` (lo que se podría compartir con límites y disponibilidad actual), `autorizados` (vacío sin consentimiento) y `comprometidos` (vacío: todavía no se ejecutan tareas). No se suma la RAM de varios equipos como memoria única.
+- 2026-12-27 — `AdministradorRecursos`: `fijar_autorizacion(false)` borra `autorizados` y `comprometidos` al momento y deja el cambio pendiente para la próxima supervisión; `actualizar(hardware, ahora)` procesa una detección y marca `EstadoSupervision::Activo` si hay algún dato o `ConErrores` si no hay ninguno; `detectar_cambios` avisa cambios de autorización, límites, RAM ≥ 20 % del total, GPU y recursos disponibles.
+- 2026-12-27 — Verificado en Windows el 2026-12-27: 30 pruebas en este paquete. Las pruebas con hardware simulado están marcadas como tales; las de CPU, RAM y almacenamiento usan datos reales en `nexus-platform`.
 
 ## Pendientes
-- [ ] Conectar el almacén con la casilla de la interfaz y con `puede_compartir` para que el permiso dure entre sesiones.
-- [ ] Que el propietario elija los recursos permitidos desde la interfaz.
-- [ ] Medir los recursos reales (CPU, GPU, memoria, disco, modelos) para llenar el alcance.
+- [ ] Relacionar `comprometidos` con tareas reales cuando exista inferencia distribuida (no avanzar todavía).
 - [ ] Activar `PRAGMA foreign_keys = ON` y borrar recursos asociados si se borra una autorización.
-- [ ] Guardar la fecha en formato legible al mostrarla al usuario.
+- [ ] Medir recursos reales ya hecho en `nexus-platform`; falta compartir modelos si el usuario configura carpetas.

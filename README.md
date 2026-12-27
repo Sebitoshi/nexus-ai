@@ -38,7 +38,37 @@ Red P2P descentralizada en una red local (LAN) sin Internet. Comparte recursos e
 - No se afirma que algo es multiplataforma sin verificarlo.
 
 ## Estado
-Inicio — base mínima en Rust/Slint. Ver `TODO.md` para las tareas y `AGENTS.md` para las reglas.
+La aplicación de escritorio ya detecta el hardware real del equipo, administra los recursos con límites conservadores, guarda el consentimiento en SQLite y comparte un resumen de capacidades con otros nodos de la LAN. Todavía no ejecuta modelos ni distribuye tareas de IA; el transporte es TCP y UDP (sin rust-libp2p ni Quinn). Ver `TODO.md` para las tareas y `AGENTS.md` para las reglas.
+
+## Recursos del equipo y detección de hardware
+En la ventana principal, el botón **Recursos del equipo** abre una pantalla con:
+- **CPU**: nombre, núcleos lógicos y físicos. Fuente: `sysinfo` (Windows).
+- **RAM**: memoria física total, disponible y en uso (no incluye memoria virtual). Fuente: `sysinfo`.
+- **GPU**: fabricante, modelo y memoria. Fuente: `Win32_VideoController` de Windows. Limitación: `AdapterRAM` es de 32 bits (puede faltar o toparse en 4 GiB) y si PowerShell falla se muestra `No disponible`.
+- **Almacenamiento**: unidades, espacio total y libre. Fuente: `sysinfo`.
+- **Modelos locales**: archivos `.gguf`, `.ggml` o `.safetensors` en carpetas configurables. Se leen de `<directorio_datos>/modelos` (en Windows `%APPDATA%\nexus-ai\modelos`) o de la variable de entorno `NEXUS_RUTAS_MODELOS` (rutas separadas por `;`). Nunca se envían rutas a otros nodos, solo el nombre del archivo, el formato y el tamaño.
+- **Supervisión**: un hilo detecta el hardware cada 5 s sin bloquear la interfaz; el estado es `Activa`, `Detenida` o `Con errores`. Si un dato no se puede detectar se muestra `No disponible`, `No soportado` o `Desconocido`; no se inventan valores.
+- **Recursos**: se distinguen los disponibles para compartir, los autorizados (vacío sin consentimiento) y los comprometidos (vacío: todavía no se ejecutan tareas).
+
+## Configurar los límites de recursos
+En la pantalla **Recursos del equipo**, la sección **Límites de uso** tiene un control por recurso:
+
+| Control | Campo en SQLite | Por defecto |
+|---|---|---|
+| CPU (%) | `cpu_porcentaje` | 25 |
+| GPU (%) | `gpu_porcentaje` | 0 |
+| RAM (MiB) | `memoria_mb` | 1024 |
+| Almacenamiento (MiB) | `almacenamiento_mb` | 0 |
+| Modelos máximos | `max_modelos` | 0 |
+
+Pulsa **Guardar límites** para validarlos, guardarlos en SQLite y aplicarlos al alcance de la autorización activa y al nodo en marcha. La autorización general no da permiso ilimitado: siempre se aplica una política conservadora:
+- CPU: nunca más del 50 % de los núcleos lógicos.
+- GPU: nunca más del 50 %.
+- RAM: se reserva al menos 1 GiB o el 25 % del total (lo mayor) y se ofrece como máximo la mitad de la disponible.
+- Almacenamiento: por unidad se reserva al menos 1 GiB o el 10 % (lo mayor) y se ofrece como máximo la mitad de lo libre.
+- Modelos: solo se ofrecen los primeros `max_modelos` detectados.
+
+La casilla **Autorizo compartir los recursos de este equipo** guarda el consentimiento en `%APPDATA%\nexus-ai\nexus.db`; al abrir la aplicación se recupera, al quitarla se revoca de inmediato (se detiene el nodo y se borran los recursos autorizados) y se conserva el historial de autorizaciones. Si la base de datos no se puede abrir, la aplicación avisa y usa una base en memoria.
 
 ## Requisitos (Windows)
 - Windows 10/11 de 64 bits
@@ -73,9 +103,9 @@ La versión final debe poder instalarse y ejecutarse sin Internet después de pr
 | `Cargo.lock` | Versiones exactas de las dependencias |
 | `crates/nexus-app/` | Binario `nexus-ai`: punto de entrada y capa de aplicación |
 | `crates/nexus-ui/` | Librería `nexus_ui`: interfaz Slint (`ui/main.slint`) |
-| `crates/nexus-resources/` | Librería `nexus_resources`: recursos compartidos y autorización |
-| `crates/nexus-platform/` | Librería `nexus_platform`: abstracciones por sistema operativo (implementación de Windows) |
-| `crates/nexus-p2p/` | Librería `nexus_p2p`: nodo P2P por TCP con Protocol Buffers (`proto/nexus.proto`) |
+| `crates/nexus-resources/` | Librería `nexus_resources`: autorización en SQLite, límites configurables y administrador de recursos |
+| `crates/nexus-platform/` | Librería `nexus_platform`: abstracciones por sistema operativo y detección real de hardware (Windows) |
+| `crates/nexus-p2p/` | Librería `nexus_p2p`: nodo P2P por TCP con Protocol Buffers (`proto/nexus.proto`) y descubrimiento UDP |
 | `crates/nexus-ai/` | Librería `nexus_ai_engine`: motor de IA con modelos locales |
 | `crates/nexus-vscode/` | Librería `nexus_vscode`: integración con VS Code |
 

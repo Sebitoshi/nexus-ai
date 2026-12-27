@@ -39,7 +39,13 @@ Estados: `[ ]` pendiente · `[x]` hecha · `[~]` en curso
 - [~] 2026-12-27 — Nodo P2P por TCP con saludo y consulta de recursos, y descubrimiento por difusión UDP en `crates/nexus-p2p/`; faltan rust-libp2p y Quinn
 - [x] 2026-12-27 — Definir el modelo de autorización explícita del propietario (`crates/nexus-resources/`)
 - [x] 2026-12-27 — Definir los tipos de recurso que se pueden autorizar: CPU, GPU, memoria, disco y modelo (`TipoRecurso`)
-- [ ] Medir recursos reales (CPU, GPU, memoria, disco) mediante `nexus-platform`
+- [x] 2026-12-27 — Detección real en Windows de CPU (nombre y núcleos), RAM física (total, disponible, usada), almacenamiento (unidades) y GPU (fabricante, modelo, memoria) con estados `No soportado`, `No disponible` o `Desconocido`
+- [x] 2026-12-27 — Detectar modelos locales por carpetas y formatos configurables (`NEXUS_RUTAS_MODELOS`, `gguf`/`ggml`/`safetensors`)
+- [x] 2026-12-27 — Administrador de recursos con límites configurables, política conservadora y detección de cambios importantes
+- [x] 2026-12-27 — Conectar el consentimiento de SQLite con la interfaz: recuperar al iniciar, modificar límites, revocar al momento e historial
+- [x] 2026-12-27 — Ampliar Protobuf con capacidades resumidas (`CapacidadesNodo`), recursos disponibles y autorizados; validar y limitar mensajes recibidos
+- [x] 2026-12-27 — Pantalla "Recursos del equipo" en Slint con CPU, RAM, GPU, almacenamiento, modelos, recursos y supervisión
+- [ ] Elegir las carpetas de modelos desde la interfaz (hoy por `NEXUS_RUTAS_MODELOS` o la carpeta de datos)
 - [ ] Definir cómo se reparten las tareas de IA entre nodos (Rayon para cómputo local)
 - [x] 2026-12-27 — Definir el formato de mensajes con Protocol Buffers (`crates/nexus-p2p/proto/nexus.proto`)
 - [x] 2026-12-27 — Definir los datos de SQLite: tabla `autorizaciones` (fecha de otorgamiento y de retirada) y `recursos_permitidos` (tipo y nombre)
@@ -77,6 +83,7 @@ Estados: `[ ]` pendiente · `[x]` hecha · `[~]` en curso
 - [x] 2026-12-27 — Guardar en SQLite la autorización del propietario y su alcance, con fecha y retirada (`nexus-resources/src/almacen.rs`)
 - [x] 2026-12-27 — El nodo iniciado desde la interfaz arranca con autorización aplicada y responde `autorizado = true` a otros nodos
 - [x] 2026-12-27 — Descubrimiento UDP (puerto 47801) y pantalla de equipos en la interfaz; verificado en la ventana real con un anuncio de prueba
+- [x] 2026-12-27 — Detección real de hardware y administrador de recursos con límites, consentimiento en SQLite conectado a la interfaz y capacidades en P2P; verificado en la ventana real
 - [ ] Refrescar la pantalla de equipos con un temporizador para marcar equipos `Inactivo` sin esperar otro anuncio
 - [ ] Probar el descubrimiento entre dos PC reales en la misma LAN
 - [ ] Conectar el almacén SQLite con la casilla de la interfaz para que el permiso dure entre sesiones

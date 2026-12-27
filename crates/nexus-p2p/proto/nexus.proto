@@ -1,5 +1,5 @@
 // Mensajes entre nodos de NEXUS AI (versión 1 del protocolo).
-// Regla: un nodo solo informa recursos si su propietario dio autorización explícita.
+// Regla: un nodo solo informa recursos o capacidades si su propietario dio autorización explícita.
 
 syntax = "proto3";
 
@@ -12,6 +12,12 @@ enum TipoRecurso {
   TIPO_RECURSO_MEMORIA = 3;
   TIPO_RECURSO_DISCO = 4;
   TIPO_RECURSO_MODELO = 5;
+}
+
+enum EstadoNodo {
+  ESTADO_NODO_DESCONOCIDO = 0;
+  ESTADO_NODO_DETENIDO = 1;
+  ESTADO_NODO_ACTIVO = 2;
 }
 
 message Recurso {
@@ -36,10 +42,66 @@ message SolicitudRecursos {
   string id_nodo = 1;
 }
 
+// Resumen de capacidades detectadas del equipo. No lleva rutas privadas ni
+// nombres de archivos personales: solo totales, modelos reconocidos y recursos.
+message CapacidadCpu {
+  string nombre = 1;
+  uint32 nucleos_fisicos = 2;
+  bool nucleos_fisicos_conocidos = 3;
+  uint32 nucleos_logicos = 4;
+}
+
+message CapacidadMemoria {
+  uint64 total_bytes = 1;
+  uint64 disponible_bytes = 2;
+  uint64 usada_bytes = 3;
+}
+
+message CapacidadAlmacenamiento {
+  uint32 unidades = 1;
+  uint64 total_bytes = 2;
+  uint64 disponible_bytes = 3;
+}
+
+message CapacidadGpu {
+  string fabricante = 1;
+  string modelo = 2;
+  uint64 memoria_bytes = 3;
+}
+
+message CapacidadModelo {
+  string nombre = 1;
+  string formato = 2;
+  uint64 tamano_bytes = 3;
+}
+
+message CapacidadesNodo {
+  string id_nodo = 1;
+  uint32 version_protocolo = 2;
+  EstadoNodo estado = 3;
+  bool cpu_detectada = 4;
+  CapacidadCpu cpu = 5;
+  bool memoria_detectada = 6;
+  CapacidadMemoria memoria = 7;
+  bool almacenamiento_detectado = 8;
+  CapacidadAlmacenamiento almacenamiento = 9;
+  bool gpu_detectada = 10;
+  repeated CapacidadGpu gpus = 11;
+  bool modelos_detectados = 12;
+  repeated CapacidadModelo modelos = 13;
+  repeated Recurso recursos_disponibles = 14;
+  repeated Recurso recursos_autorizados = 15;
+}
+
 message RespuestaRecursos {
   string id_nodo = 1;
   bool autorizado = 2;
+  // Recursos autorizados por el propietario (vacío si no hay autorización).
   repeated Recurso recursos = 3;
+  // Recursos que podría compartir ahora mismo respetando los límites.
+  repeated Recurso recursos_disponibles = 4;
+  // Capacidades resumidas. Solo se envía si hay autorización.
+  CapacidadesNodo capacidades = 5;
 }
 
 message Mensaje {

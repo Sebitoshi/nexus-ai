@@ -4,6 +4,7 @@
 
 use std::path::PathBuf;
 
+use crate::hardware::{ConfiguracionHardware, Detectado, Hardware};
 use crate::{Plataforma, Sistema, NOMBRE_APLICACION};
 
 /// Plataforma de reserva. Usa solo funciones estándar y variables de entorno.
@@ -27,5 +28,15 @@ impl Plataforma for Desconocido {
             .map(PathBuf::from)
             .unwrap_or_else(std::env::temp_dir)
             .join(NOMBRE_APLICACION)
+    }
+
+    fn detectar_hardware(&self, _config: &ConfiguracionHardware) -> Hardware {
+        Hardware {
+            cpu: Detectado::NoSoportado,
+            memoria: Detectado::NoSoportado,
+            almacenamiento: Detectado::NoSoportado,
+            gpu: Detectado::NoSoportado,
+            modelos: Detectado::NoSoportado,
+        }
     }
 }

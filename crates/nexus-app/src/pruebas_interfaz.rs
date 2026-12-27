@@ -8,6 +8,7 @@ use std::cell::Cell;
 use i_slint_backend_testing::ElementHandle;
 
 use crate::conectar_ventana;
+use nexus_resources::AlmacenAutorizaciones;
 use nexus_ui::{Equipo, MainWindow};
 use slint::{ModelRc, VecModel};
 
@@ -15,7 +16,10 @@ const ETIQUETA_CASILLA: &str = "Autorizo compartir los recursos de este equipo";
 const BOTON_INICIAR: &str = "Iniciar nodo";
 const BOTON_DETENER: &str = "Detener nodo";
 const BOTON_VER_EQUIPOS: &str = "Ver equipos";
+const BOTON_RECURSOS: &str = "Recursos del equipo";
+const BOTON_GUARDAR_LIMITES: &str = "Guardar límites";
 const BOTON_VOLVER: &str = "Volver";
+const TITULO_RECURSOS: &str = "Recursos del equipo";
 const TITULO_EQUIPOS: &str = "Equipos en la LAN";
 const SIN_EQUIPOS: &str = "No se encontraron equipos";
 const ESTADO_DETENIDO: &str = "Nodo detenido";
@@ -43,6 +47,15 @@ fn ventana_de_prueba() -> MainWindow {
     crate::app::usar_descubrimiento_de_prueba("127.0.0.1:0", "127.0.0.1:1");
     let window = MainWindow::new().expect("no se pudo crear MainWindow");
     conectar_ventana(&window);
+    window
+}
+
+fn ventana_de_prueba_con_almacen(almacen: AlmacenAutorizaciones) -> MainWindow {
+    iniciar_backend();
+    crate::app::usar_direccion_de_prueba(DIRECCION_PRUEBA);
+    crate::app::usar_descubrimiento_de_prueba("127.0.0.1:0", "127.0.0.1:1");
+    let window = MainWindow::new().expect("no se pudo crear MainWindow");
+    crate::conectar_ventana_con_almacen(&window, almacen);
     window
 }
 
@@ -170,4 +183,122 @@ fn ver_equipos_abre_la_pantalla_y_volver_la_cierra() {
     assert!(!window.get_ver_equipos());
     assert!(hay_texto(&window, ESTADO_DETENIDO));
     assert!(!hay_texto(&window, TITULO_EQUIPOS));
+}
+
+#[test]
+fn la_pantalla_de_recursos_muestra_hardware_autorizados_y_supervision() {
+    let window = ventana_de_prueba();
+    window.set_cpu_texto("Disponible · CPU de prueba · 8 lógicos, 4 físicos".into());
+    window.set_memoria_texto("Disponible · 16.0 GiB totales".into());
+    window.set_gpu_texto("No disponible".into());
+    window.set_almacenamiento_texto("Disponible · 1 unidad(es)".into());
+    window.set_modelos_texto("Sin modelos detectados en las carpetas configuradas".into());
+    window.set_autorizados_texto("CPU (2 nucleos)".into());
+    window.set_disponibles_texto("CPU (2 nucleos)".into());
+    window.set_estado_supervision("Activa".into());
+    window.set_ver_recursos(true);
+
+    assert!(hay_texto(&window, TITULO_RECURSOS));
+    assert!(hay_texto(&window, "CPU"));
+    assert!(hay_texto(&window, "RAM"));
+    assert!(hay_texto(&window, "GPU"));
+    assert!(hay_texto(&window, "Almacenamiento"));
+    assert!(hay_texto(&window, "Modelos locales"));
+    assert!(hay_texto(&window, "Autorizados para compartir"));
+    assert!(hay_texto(&window, "Disponibles"));
+    assert!(hay_texto(&window, "Comprometidos"));
+    assert!(hay_texto(&window, "Supervisión: Activa"));
+    assert!(hay_texto(&window, "No disponible"));
+    assert!(hay_texto(&window, "CPU (2 nucleos)"));
+    assert!(hay_texto(
+        &window,
+        "Disponible · CPU de prueba · 8 lógicos, 4 físicos"
+    ));
+}
+
+#[test]
+fn recursos_del_equipo_abre_la_pantalla_y_volver_la_cierra() {
+    let window = ventana_de_prueba();
+
+    elemento(&window, BOTON_RECURSOS).invoke_accessible_default_action();
+    assert!(window.get_ver_recursos());
+    assert!(hay_texto(&window, TITULO_RECURSOS));
+    assert!(hay_texto(&window, "Supervisión: Detenida"));
+    assert!(hay_texto(&window, "Sin datos de supervisión"));
+
+    elemento(&window, BOTON_VOLVER).invoke_accessible_default_action();
+    assert!(!window.get_ver_recursos());
+    assert!(!hay_texto(&window, "Supervisión: Detenida"));
+    assert!(hay_texto(&window, ESTADO_DETENIDO));
+}
+
+#[test]
+fn guardar_limites_desde_la_interfaz_acota_y_avisa() {
+    let window = ventana_de_prueba();
+    elemento(&window, BOTON_RECURSOS).invoke_accessible_default_action();
+
+    window.set_limite_cpu(40);
+    window.set_limite_ram_mb(2048);
+    elemento(&window, BOTON_GUARDAR_LIMITES).invoke_accessible_default_action();
+    assert_eq!(window.get_mensaje_recursos(), "Límites guardados");
+    assert_eq!(window.get_limite_cpu(), 40);
+    assert_eq!(window.get_limite_ram_mb(), 2048);
+
+    window.set_limite_cpu(500);
+    window.set_limite_gpu(300);
+    elemento(&window, BOTON_GUARDAR_LIMITES).invoke_accessible_default_action();
+    assert_eq!(window.get_mensaje_recursos(), "Límites guardados");
+    assert_eq!(window.get_limite_cpu(), 100);
+    assert_eq!(window.get_limite_gpu(), 100);
+}
+
+#[test]
+fn el_consentimiento_persiste_al_reabrir_y_se_revoca_al_quitar_la_casilla() {
+    let carpeta = std::env::temp_dir().join(format!("nexus-ui-permiso-{}", std::process::id()));
+    let ruta = carpeta.join("nexus.db");
+    {
+        let almacen = AlmacenAutorizaciones::abrir_en(&ruta).expect("abrir base");
+        let window = ventana_de_prueba_con_almacen(almacen);
+        assert_eq!(
+            elemento(&window, ETIQUETA_CASILLA).accessible_checked(),
+            Some(false)
+        );
+
+        elemento(&window, ETIQUETA_CASILLA).invoke_accessible_default_action();
+
+        assert_eq!(
+            elemento(&window, ETIQUETA_CASILLA).accessible_checked(),
+            Some(true)
+        );
+        assert_eq!(window.get_mensaje_recursos(), "Autorización guardada");
+    }
+    {
+        let almacen = AlmacenAutorizaciones::abrir_en(&ruta).expect("reabrir base");
+        assert!(crate::app::recuperar_consentimiento(&almacen));
+        let window = ventana_de_prueba_con_almacen(almacen);
+        // Al iniciar, la casilla se marca sola con el permiso recuperado.
+        assert_eq!(
+            elemento(&window, ETIQUETA_CASILLA).accessible_checked(),
+            Some(true)
+        );
+
+        elemento(&window, ETIQUETA_CASILLA).invoke_accessible_default_action();
+
+        assert_eq!(
+            elemento(&window, ETIQUETA_CASILLA).accessible_checked(),
+            Some(false)
+        );
+        assert_eq!(
+            window.get_mensaje_recursos(),
+            "Autorización retirada: no se comparten recursos"
+        );
+    }
+    {
+        let almacen = AlmacenAutorizaciones::abrir_en(&ruta).expect("reabrir base");
+        assert!(!crate::app::recuperar_consentimiento(&almacen));
+        let historial = almacen.historial().expect("historial");
+        assert_eq!(historial.len(), 1);
+        assert!(!historial[0].activa());
+    }
+    let _ = std::fs::remove_dir_all(&carpeta);
 }

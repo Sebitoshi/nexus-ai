@@ -6,9 +6,16 @@ use std::time::Duration;
 use nexus_p2p::descubrimiento::{
     abrir_socket_difusion, iniciar_descubrimiento, DESTINO_DIFUSION, ESCUCHA_DESCUBRIMIENTO,
 };
+use nexus_p2p::mensajes::VERSION_PROTOCOLO;
+use nexus_p2p::v1;
 use nexus_p2p::{Anuncio, Descubrimiento, NodoP2p, ServidorNodo};
+use nexus_platform::hardware::ConfiguracionHardware;
 use nexus_platform::nombre_equipo;
-use nexus_resources::puede_compartir;
+use nexus_resources::administrador::alcance_permitido;
+use nexus_resources::{
+    puede_compartir, AdministradorRecursos, AlmacenAutorizaciones, InstantaneaRecursos,
+    LimitesRecursos, RecursoOferta, TipoRecurso,
+};
 use tokio::runtime::Runtime;
 
 /// Dirección donde escucha el nodo en la LAN (todos los adaptadores, puerto fijo).
@@ -37,12 +44,19 @@ pub struct NodoEnEjecucion {
     runtime: Runtime,
     servidor: ServidorNodo,
     descubrimiento: Option<Descubrimiento>,
+    nodo: NodoP2p,
 }
 
 impl NodoEnEjecucion {
     /// Dirección local donde escucha el servidor.
     pub fn direccion(&self) -> SocketAddr {
         self.servidor.direccion()
+    }
+
+    /// Publica una foto nueva de recursos en el nodo en marcha (autorización, alcance
+    /// y capacidades). El servidor la usa en la siguiente consulta.
+    pub fn publicar_instantanea(&self, id_nodo: &str, instantanea: &InstantaneaRecursos) {
+        aplicar_instantanea_a_nodo(&self.nodo, id_nodo, instantanea);
     }
 
     /// Arranca el descubrimiento por difusión UDP en la LAN.
@@ -275,30 +289,403 @@ pub fn estado_inicial() -> String {
     String::from(ESTADO_DETENIDO)
 }
 
-/// Arranca el servidor P2P en la LAN solo si el propietario dio autorización explícita.
-pub fn iniciar_nodo(autorizado: bool) -> Result<NodoEnEjecucion, String> {
-    iniciar_nodo_en(autorizado, &direccion_escucha())
+/// Arranca el servidor P2P en la dirección indicada, sin foto de recursos todavía.
+#[cfg(test)]
+pub fn iniciar_nodo_en(autorizado: bool, direccion: &str) -> Result<NodoEnEjecucion, String> {
+    iniciar_nodo_con_instantanea(autorizado, None, direccion)
 }
 
-/// Igual que [`iniciar_nodo`], pero escuchando en la dirección indicada.
-pub fn iniciar_nodo_en(autorizado: bool, direccion: &str) -> Result<NodoEnEjecucion, String> {
+/// Resumen de recursos listo para mostrar en la interfaz.
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct VistaRecursos {
+    pub estado_supervision: String,
+    pub cpu: String,
+    pub memoria: String,
+    pub gpu: String,
+    pub almacenamiento: String,
+    pub modelos: String,
+    pub autorizados: String,
+    pub disponibles: String,
+    pub comprometidos: String,
+    pub cambios: String,
+}
+
+fn formatear_bytes(bytes: u64) -> String {
+    const GIB: f64 = 1024.0 * 1024.0 * 1024.0;
+    const MIB: f64 = 1024.0 * 1024.0;
+    let valor = bytes as f64;
+    if valor >= GIB {
+        format!("{:.1} GiB", valor / GIB)
+    } else if valor >= MIB {
+        format!("{:.0} MiB", valor / MIB)
+    } else {
+        format!("{bytes} B")
+    }
+}
+
+fn listar_recursos(recursos: &[RecursoOferta]) -> String {
+    if recursos.is_empty() {
+        return String::from("Ninguno");
+    }
+    recursos
+        .iter()
+        .map(|recurso| {
+            let cantidad = if recurso.cantidad.fract() == 0.0 {
+                format!("{:.0}", recurso.cantidad)
+            } else {
+                format!("{:.1}", recurso.cantidad)
+            };
+            format!("{} ({} {})", recurso.nombre, cantidad, recurso.unidad)
+        })
+        .collect::<Vec<_>>()
+        .join(" · ")
+}
+
+/// Texto de cada línea de la pantalla "Recursos del equipo".
+pub fn describir_recursos(instantanea: &InstantaneaRecursos) -> VistaRecursos {
+    let hardware = &instantanea.hardware;
+    let cpu = match &hardware.cpu {
+        nexus_platform::hardware::Detectado::Disponible(cpu) => {
+            let fisicos = match cpu.nucleos_fisicos {
+                Some(fisicos) => format!("{fisicos} físicos"),
+                None => String::from("físicos desconocidos"),
+            };
+            format!(
+                "Disponible · {} · {} lógicos, {}",
+                cpu.nombre, cpu.nucleos_logicos, fisicos
+            )
+        }
+        estado => String::from(estado.estado().como_texto()),
+    };
+    let memoria = match &hardware.memoria {
+        nexus_platform::hardware::Detectado::Disponible(memoria) => format!(
+            "Disponible · {} totales · {} disponibles · {} en uso (RAM física)",
+            formatear_bytes(memoria.total_bytes),
+            formatear_bytes(memoria.disponible_bytes),
+            formatear_bytes(memoria.usada_bytes)
+        ),
+        estado => String::from(estado.estado().como_texto()),
+    };
+    let gpu = match &hardware.gpu {
+        nexus_platform::hardware::Detectado::Disponible(gpus) => {
+            let texto = gpus
+                .iter()
+                .map(|gpu| {
+                    let memoria = gpu
+                        .memoria_bytes
+                        .map(formatear_bytes)
+                        .unwrap_or_else(|| String::from("memoria desconocida"));
+                    match &gpu.fabricante {
+                        Some(fabricante) if !fabricante.trim().is_empty() => {
+                            format!("{} ({fabricante}, {memoria})", gpu.modelo)
+                        }
+                        _ => format!("{} ({memoria})", gpu.modelo),
+                    }
+                })
+                .collect::<Vec<_>>()
+                .join(" · ");
+            format!("Disponible · {texto}")
+        }
+        estado => String::from(estado.estado().como_texto()),
+    };
+    let almacenamiento = match &hardware.almacenamiento {
+        nexus_platform::hardware::Detectado::Disponible(unidades) => {
+            let total: u64 = unidades.iter().map(|u| u.total_bytes).sum();
+            let disponible: u64 = unidades.iter().map(|u| u.disponible_bytes).sum();
+            format!(
+                "Disponible · {} unidad(es) · {} libres de {}",
+                unidades.len(),
+                formatear_bytes(disponible),
+                formatear_bytes(total)
+            )
+        }
+        estado => String::from(estado.estado().como_texto()),
+    };
+    let modelos = match &hardware.modelos {
+        nexus_platform::hardware::Detectado::Disponible(modelos) if modelos.is_empty() => {
+            String::from("Sin modelos detectados en las carpetas configuradas")
+        }
+        nexus_platform::hardware::Detectado::Disponible(modelos) => {
+            let nombres: Vec<String> = modelos
+                .iter()
+                .take(6)
+                .map(|modelo| modelo.nombre.clone())
+                .collect();
+            let extra = if modelos.len() > 6 {
+                format!(" y {} más", modelos.len() - 6)
+            } else {
+                String::new()
+            };
+            format!(
+                "Disponible · {} modelo(s): {}{}",
+                modelos.len(),
+                nombres.join(", "),
+                extra
+            )
+        }
+        estado => String::from(estado.estado().como_texto()),
+    };
+    let cambios = if instantanea.cambios.is_empty() {
+        String::from("Sin cambios recientes")
+    } else {
+        instantanea.cambios.join("; ")
+    };
+    VistaRecursos {
+        estado_supervision: instantanea.estado_supervision.como_texto().to_string(),
+        cpu,
+        memoria,
+        gpu,
+        almacenamiento,
+        modelos,
+        autorizados: listar_recursos(&instantanea.autorizados),
+        disponibles: listar_recursos(&instantanea.disponibles),
+        comprometidos: if instantanea.comprometidos.is_empty() {
+            String::from("Ninguno (todavía no se ejecutan tareas de IA)")
+        } else {
+            listar_recursos(&instantanea.comprometidos)
+        },
+        cambios,
+    }
+}
+
+/// Recupera el consentimiento guardado: `true` solo si hay autorización activa.
+pub fn recuperar_consentimiento(almacen: &AlmacenAutorizaciones) -> bool {
+    matches!(almacen.activa(), Ok(Some(autorizacion)) if autorizacion.activa())
+}
+
+/// Otorga (o actualiza) el consentimiento explícito en SQLite con los límites y el
+/// alcance calculados a partir de la última supervisión.
+pub fn otorgar_consentimiento(
+    almacen: &mut AlmacenAutorizaciones,
+    admin: &mut AdministradorRecursos,
+) -> Result<(), String> {
+    let limites = admin.limites();
+    admin.fijar_autorizacion(true);
+    let alcance = admin
+        .ultima()
+        .map(|instantanea| alcance_permitido(&instantanea.autorizados))
+        .unwrap_or_default();
+    let hay_activa = matches!(almacen.activa(), Ok(Some(_)));
+    if hay_activa {
+        almacen
+            .actualizar_limites(&limites)
+            .map_err(|error| error.to_string())?;
+        almacen
+            .actualizar_alcance_activo(alcance)
+            .map_err(|error| error.to_string())?;
+    } else {
+        almacen
+            .otorgar_con_limites(alcance, &limites)
+            .map_err(|error| error.to_string())?;
+    }
+    Ok(())
+}
+
+/// Retira el consentimiento de inmediato: borra la autorización activa en SQLite y
+/// deja el administrador sin recursos autorizados.
+pub fn revocar_consentimiento(
+    almacen: &mut AlmacenAutorizaciones,
+    admin: &mut AdministradorRecursos,
+) -> Result<bool, String> {
+    admin.fijar_autorizacion(false);
+    almacen.retirar().map_err(|error| error.to_string())
+}
+
+/// Valida, guarda y aplica límites nuevos. Si hay autorización activa, actualiza su
+/// alcance en SQLite. Devuelve `true` si hay autorización activa.
+pub fn guardar_limites_consentimiento(
+    almacen: &mut AlmacenAutorizaciones,
+    admin: &mut AdministradorRecursos,
+    limites: LimitesRecursos,
+) -> Result<bool, String> {
+    limites.validar()?;
+    almacen
+        .actualizar_limites(&limites)
+        .map_err(|error| error.to_string())?;
+    admin.fijar_limites(limites);
+    if admin.autorizado() {
+        if let Some(instantanea) = admin.ultima() {
+            let alcance = alcance_permitido(&instantanea.autorizados);
+            almacen
+                .actualizar_alcance_activo(alcance)
+                .map_err(|error| error.to_string())?;
+        }
+    }
+    Ok(admin.autorizado())
+}
+
+/// Ejecuta una supervisión con detección real de hardware y actualiza el administrador.
+pub fn supervisar_una_vez(
+    admin: &mut AdministradorRecursos,
+    config: &ConfiguracionHardware,
+    ahora: i64,
+) -> InstantaneaRecursos {
+    let hardware = nexus_platform::detectar_hardware_con(config);
+    admin.actualizar(hardware, ahora)
+}
+
+fn tipo_proto(tipo: TipoRecurso) -> v1::TipoRecurso {
+    match tipo {
+        TipoRecurso::Cpu => v1::TipoRecurso::Cpu,
+        TipoRecurso::Gpu => v1::TipoRecurso::Gpu,
+        TipoRecurso::Memoria => v1::TipoRecurso::Memoria,
+        TipoRecurso::Disco => v1::TipoRecurso::Disco,
+        TipoRecurso::Modelo => v1::TipoRecurso::Modelo,
+    }
+}
+
+fn recortar(texto: &str, maximo: usize) -> String {
+    texto.trim().chars().take(maximo).collect()
+}
+
+/// Convierte recursos a mensajes de Protocol Buffers.
+pub fn recursos_proto(recursos: &[RecursoOferta]) -> Vec<v1::Recurso> {
+    recursos
+        .iter()
+        .map(|recurso| v1::Recurso {
+            tipo: tipo_proto(recurso.tipo) as i32,
+            nombre: recortar(&recurso.nombre, 128),
+            cantidad: recurso.cantidad,
+            unidad: recortar(&recurso.unidad, 16),
+        })
+        .collect()
+}
+
+/// Construye el resumen de capacidades que se comparte con otros nodos.
+/// No incluye rutas privadas ni nombres de archivos personales.
+pub fn capacidades_proto(id_nodo: &str, instantanea: &InstantaneaRecursos) -> v1::CapacidadesNodo {
+    let hardware = &instantanea.hardware;
+    let cpu = hardware.cpu.valor();
+    let memoria = hardware.memoria.valor();
+    let almacenamiento = hardware.almacenamiento.valor();
+    let gpus = hardware.gpu.valor();
+    let modelos = hardware.modelos.valor();
+
+    let almacenamiento_proto = almacenamiento.map(|unidades| v1::CapacidadAlmacenamiento {
+        unidades: u32::try_from(unidades.len()).unwrap_or(u32::MAX),
+        total_bytes: unidades
+            .iter()
+            .fold(0u64, |suma, unidad| suma.saturating_add(unidad.total_bytes)),
+        disponible_bytes: unidades.iter().fold(0u64, |suma, unidad| {
+            suma.saturating_add(unidad.disponible_bytes)
+        }),
+    });
+
+    v1::CapacidadesNodo {
+        id_nodo: id_nodo.to_string(),
+        version_protocolo: VERSION_PROTOCOLO,
+        estado: v1::EstadoNodo::Activo as i32,
+        cpu_detectada: cpu.is_some(),
+        cpu: cpu.map(|cpu| v1::CapacidadCpu {
+            nombre: recortar(&cpu.nombre, 128),
+            nucleos_fisicos: cpu.nucleos_fisicos.unwrap_or(0),
+            nucleos_fisicos_conocidos: cpu.nucleos_fisicos.is_some(),
+            nucleos_logicos: cpu.nucleos_logicos,
+        }),
+        memoria_detectada: memoria.is_some(),
+        memoria: memoria.map(|memoria| v1::CapacidadMemoria {
+            total_bytes: memoria.total_bytes,
+            disponible_bytes: memoria.disponible_bytes,
+            usada_bytes: memoria.usada_bytes,
+        }),
+        almacenamiento_detectado: almacenamiento_proto.is_some(),
+        almacenamiento: almacenamiento_proto,
+        gpu_detectada: gpus.is_some(),
+        gpus: gpus
+            .map(|lista| {
+                lista
+                    .iter()
+                    .take(16)
+                    .map(|gpu| v1::CapacidadGpu {
+                        fabricante: gpu
+                            .fabricante
+                            .as_deref()
+                            .map(|nombre| recortar(nombre, 128))
+                            .unwrap_or_default(),
+                        modelo: recortar(&gpu.modelo, 128),
+                        memoria_bytes: gpu.memoria_bytes.unwrap_or(0),
+                    })
+                    .collect()
+            })
+            .unwrap_or_default(),
+        modelos_detectados: modelos.is_some(),
+        modelos: modelos
+            .map(|lista| {
+                lista
+                    .iter()
+                    .take(256)
+                    .map(|modelo| v1::CapacidadModelo {
+                        nombre: recortar(&modelo.nombre, 128),
+                        formato: recortar(&modelo.formato, 16),
+                        tamano_bytes: modelo.tamano_bytes,
+                    })
+                    .collect()
+            })
+            .unwrap_or_default(),
+        recursos_disponibles: recursos_proto(&instantanea.disponibles),
+        recursos_autorizados: recursos_proto(&instantanea.autorizados),
+    }
+}
+
+/// Aplica una foto de recursos a un nodo P2P: sin autorización borra todo lo compartido.
+pub fn aplicar_instantanea_a_nodo(
+    nodo: &NodoP2p,
+    id_nodo: &str,
+    instantanea: &InstantaneaRecursos,
+) {
+    if !puede_compartir(instantanea.autorizado) {
+        nodo.actualizar_compartido(false, Vec::new(), Vec::new(), None);
+        return;
+    }
+    nodo.actualizar_compartido(
+        true,
+        recursos_proto(&instantanea.autorizados),
+        recursos_proto(&instantanea.disponibles),
+        Some(capacidades_proto(id_nodo, instantanea)),
+    );
+}
+
+/// Inicia el nodo con la última foto de recursos (si existe) para compartir capacidades.
+/// Si no hay foto todavía, el nodo arranca autorizado con listas vacías y se actualiza
+/// en cuanto llega la primera supervisión.
+pub fn iniciar_nodo_con(
+    autorizado: bool,
+    instantanea: Option<&InstantaneaRecursos>,
+) -> Result<NodoEnEjecucion, String> {
+    iniciar_nodo_con_instantanea(autorizado, instantanea, &direccion_escucha())
+}
+
+/// Igual que [`iniciar_nodo_con`], escuchando en la dirección indicada.
+pub fn iniciar_nodo_con_instantanea(
+    autorizado: bool,
+    instantanea: Option<&InstantaneaRecursos>,
+    direccion: &str,
+) -> Result<NodoEnEjecucion, String> {
     if !puede_compartir(autorizado) {
         return Err(String::from(
             "No se puede iniciar: falta autorización del propietario",
         ));
     }
-
     let runtime =
         Runtime::new().map_err(|error| format!("No se pudo crear el runtime: {error}"))?;
-    let nodo = crear_nodo(true);
+    let (id_nodo, _) = identidad_nodo();
+    let nodo = match instantanea {
+        Some(instantanea) => {
+            let (_, nombre) = identidad_nodo();
+            let nodo = NodoP2p::nuevo(id_nodo.clone(), nombre);
+            aplicar_instantanea_a_nodo(&nodo, &id_nodo, instantanea);
+            nodo
+        }
+        None => crear_nodo(true),
+    };
     let servidor = runtime
-        .block_on(nodo.escuchar(direccion))
+        .block_on(nodo.clone().escuchar(direccion))
         .map_err(|error| format!("No se pudo iniciar el nodo en {direccion}: {error}"))?;
-
     Ok(NodoEnEjecucion {
         runtime,
         servidor,
         descubrimiento: None,
+        nodo,
     })
 }
 
@@ -515,5 +902,213 @@ mod tests {
         assert_eq!(recibido.0, anuncio_remoto);
         assert_eq!(recibido.1, remitente.local_addr().expect("dirección local"));
         nodo.detener();
+    }
+
+    // --- Datos sintéticos SOLO para estas pruebas unitarias (no métricas reales) ---
+
+    use nexus_platform::hardware::{
+        CpuInfo, Detectado, Hardware, MemoriaInfo, ModeloLocal, UnidadInfo,
+    };
+
+    const MIB_PRUEBA: u64 = 1024 * 1024;
+
+    fn hardware_sintetico() -> Hardware {
+        Hardware {
+            cpu: Detectado::Disponible(CpuInfo {
+                nombre: "CPU de prueba".into(),
+                nucleos_fisicos: Some(4),
+                nucleos_logicos: 8,
+            }),
+            memoria: Detectado::Disponible(MemoriaInfo {
+                total_bytes: 16 * 1024 * MIB_PRUEBA,
+                disponible_bytes: 8 * 1024 * MIB_PRUEBA,
+                usada_bytes: 8 * 1024 * MIB_PRUEBA,
+            }),
+            almacenamiento: Detectado::Disponible(vec![UnidadInfo {
+                nombre: "C:".into(),
+                punto_montaje: "C:\\".into(),
+                sistema_archivos: Some("NTFS".into()),
+                total_bytes: 500 * 1024 * MIB_PRUEBA,
+                disponible_bytes: 200 * 1024 * MIB_PRUEBA,
+                removible: false,
+            }]),
+            gpu: Detectado::NoDisponible,
+            modelos: Detectado::Disponible(vec![ModeloLocal {
+                nombre: "modelo-prueba.gguf".into(),
+                formato: "gguf".into(),
+                tamano_bytes: 10,
+            }]),
+        }
+    }
+
+    fn ruta_temporal_app(nombre: &str) -> std::path::PathBuf {
+        static CONTADOR: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
+        std::env::temp_dir()
+            .join(format!(
+                "nexus-app-{nombre}-{}-{}",
+                std::process::id(),
+                CONTADOR.fetch_add(1, std::sync::atomic::Ordering::SeqCst)
+            ))
+            .join("nexus.db")
+    }
+
+    #[test]
+    fn el_consentimiento_persiste_con_limites_y_alcance_segun_el_hardware() {
+        let ruta = ruta_temporal_app("consentimiento");
+        let limite = LimitesRecursos::nuevo(50, 20, 512, 256, 1).unwrap();
+        {
+            let mut almacen = AlmacenAutorizaciones::abrir_en(&ruta).unwrap();
+            assert!(!recuperar_consentimiento(&almacen));
+            let mut admin = AdministradorRecursos::nuevo(limite, false);
+            // Foto calculada con hardware sintético de prueba.
+            admin.actualizar(hardware_sintetico(), 1000);
+
+            otorgar_consentimiento(&mut almacen, &mut admin).unwrap();
+
+            assert!(recuperar_consentimiento(&almacen));
+            assert_eq!(almacen.limites().unwrap(), limite);
+            let alcance = almacen.recursos_permitidos().unwrap();
+            assert!(alcance.iter().any(|r| r.tipo == TipoRecurso::Cpu));
+            // El hardware sintético no tiene GPU: no se ofrece GPU.
+            assert!(alcance.iter().all(|r| r.tipo != TipoRecurso::Gpu));
+            assert!(alcance.iter().any(|r| r.tipo == TipoRecurso::Memoria));
+            assert!(alcance.iter().any(|r| r.tipo == TipoRecurso::Modelo));
+        }
+        // Simula reiniciar la aplicación: se reabre la base del disco.
+        {
+            let almacen = AlmacenAutorizaciones::abrir_en(&ruta).unwrap();
+            assert!(recuperar_consentimiento(&almacen));
+            assert_eq!(
+                almacen.limites().unwrap(),
+                LimitesRecursos::nuevo(50, 20, 512, 256, 1).unwrap()
+            );
+        }
+        limpiar_temporal_app(&ruta);
+    }
+
+    #[test]
+    fn revocar_el_consentimiento_lo_quita_de_sqlite_y_del_administrador() {
+        let ruta = ruta_temporal_app("revocar");
+        let mut almacen = AlmacenAutorizaciones::abrir_en(&ruta).unwrap();
+        let mut admin = AdministradorRecursos::nuevo(LimitesRecursos::default(), false);
+        admin.actualizar(hardware_sintetico(), 1000);
+        otorgar_consentimiento(&mut almacen, &mut admin).unwrap();
+        assert!(!admin.ultima().unwrap().autorizados.is_empty());
+
+        assert!(revocar_consentimiento(&mut almacen, &mut admin).unwrap());
+
+        assert!(!recuperar_consentimiento(&almacen));
+        assert!(admin.ultima().unwrap().autorizados.is_empty());
+        assert!(almacen.recursos_permitidos().unwrap().is_empty());
+        let historial = almacen.historial().unwrap();
+        assert_eq!(historial.len(), 1);
+        assert!(!historial[0].activa());
+        limpiar_temporal_app(&ruta);
+    }
+
+    #[test]
+    fn guardar_limites_actualiza_la_autorizacion_activa_y_rechaza_invalidos() {
+        let mut almacen = AlmacenAutorizaciones::en_memoria().unwrap();
+        let mut admin = AdministradorRecursos::nuevo(LimitesRecursos::default(), false);
+        admin.actualizar(hardware_sintetico(), 1000);
+        otorgar_consentimiento(&mut almacen, &mut admin).unwrap();
+
+        let nuevos = LimitesRecursos::nuevo(50, 0, 0, 0, 0).unwrap();
+        assert!(guardar_limites_consentimiento(&mut almacen, &mut admin, nuevos).unwrap());
+
+        assert_eq!(almacen.limites().unwrap(), nuevos);
+        // Sin RAM ni GPU ni modelos: el alcance activo solo tiene CPU.
+        let alcance = almacen.recursos_permitidos().unwrap();
+        assert_eq!(alcance.len(), 1);
+        assert_eq!(alcance[0].tipo, TipoRecurso::Cpu);
+        let activa = almacen.activa().unwrap().unwrap();
+        assert_eq!(
+            almacen.limites_de_autorizacion(activa.id).unwrap(),
+            Some(nuevos)
+        );
+
+        let invalidos = LimitesRecursos {
+            cpu_porcentaje: 200,
+            ..nuevos
+        };
+        assert!(guardar_limites_consentimiento(&mut almacen, &mut admin, invalidos).is_err());
+        assert_eq!(almacen.limites().unwrap(), nuevos);
+    }
+
+    #[test]
+    fn el_nodo_iniciado_comparte_capacidades_y_las_actualiza_en_caliente() {
+        let mut admin = AdministradorRecursos::nuevo(LimitesRecursos::default(), true);
+        let instantanea = admin.actualizar(hardware_sintetico(), 1000);
+        let nodo = iniciar_nodo_con_instantanea(true, Some(&instantanea), "127.0.0.1:0")
+            .expect("no se pudo iniciar el nodo");
+        let cliente = NodoP2p::nuevo("cliente-prueba", "PC-B");
+        let runtime = Runtime::new().expect("runtime del cliente");
+
+        let respuesta = runtime
+            .block_on(cliente.conectar(nodo.direccion()))
+            .expect("conexión correcta");
+
+        assert!(respuesta.autorizado);
+        assert_eq!(respuesta.id_nodo, identidad_nodo().0);
+        assert_eq!(respuesta.recursos, respuesta.recursos_disponibles);
+        let capacidades = respuesta.capacidades.expect("debía traer capacidades");
+        assert_eq!(capacidades.id_nodo, identidad_nodo().0);
+        assert_eq!(capacidades.version_protocolo, VERSION_PROTOCOLO);
+        assert!(capacidades.cpu_detectada);
+        assert_eq!(capacidades.cpu.unwrap().nucleos_logicos, 8);
+        assert!(capacidades.memoria_detectada);
+        assert!(!capacidades.gpu_detectada);
+        assert!(capacidades.modelos_detectados);
+        assert_eq!(capacidades.modelos.len(), 1);
+        assert_eq!(capacidades.modelos[0].nombre, "modelo-prueba.gguf");
+
+        // Retirar la autorización y publicar la foto nueva en el nodo en marcha.
+        admin.fijar_autorizacion(false);
+        let revocada = admin.recalcular(1005).expect("recalcular");
+        nodo.publicar_instantanea(&identidad_nodo().0, &revocada);
+
+        let despues = runtime
+            .block_on(cliente.conectar(nodo.direccion()))
+            .expect("conexión correcta");
+        assert!(!despues.autorizado);
+        assert!(despues.recursos.is_empty());
+        assert!(despues.recursos_disponibles.is_empty());
+        assert!(despues.capacidades.is_none());
+        nodo.detener();
+    }
+
+    #[test]
+    fn describir_recursos_muestra_estados_reales_y_limitaciones() {
+        let mut admin = AdministradorRecursos::nuevo(LimitesRecursos::default(), true);
+        let instantanea = admin.actualizar(hardware_sintetico(), 1000);
+
+        let vista = describir_recursos(&instantanea);
+
+        assert_eq!(vista.estado_supervision, "Activa");
+        assert!(vista.cpu.contains("CPU de prueba"), "cpu: {}", vista.cpu);
+        assert!(vista.cpu.contains("8 lógicos"), "cpu: {}", vista.cpu);
+        assert!(vista.memoria.contains("GiB"), "ram: {}", vista.memoria);
+        assert!(vista.memoria.contains("RAM física"));
+        assert_eq!(vista.gpu, "No disponible");
+        assert!(vista.almacenamiento.contains("1 unidad(es)"));
+        assert!(vista.modelos.contains("modelo-prueba.gguf"));
+        assert!(vista.autorizados.contains("CPU"));
+        assert!(vista.disponibles.contains("RAM"));
+        assert!(vista.comprometidos.contains("no se ejecutan tareas"));
+
+        let vacia = AdministradorRecursos::nuevo(LimitesRecursos::default(), false)
+            .actualizar(Hardware::vacio(), 1000);
+        let vista_vacia = describir_recursos(&vacia);
+        assert_eq!(vista_vacia.estado_supervision, "Con errores");
+        assert_eq!(vista_vacia.cpu, "No disponible");
+        assert_eq!(vista_vacia.gpu, "No disponible");
+        assert_eq!(vista_vacia.autorizados, "Ninguno");
+        assert_eq!(vista_vacia.disponibles, "Ninguno");
+    }
+
+    fn limpiar_temporal_app(ruta: &std::path::Path) {
+        if let Some(carpeta) = ruta.parent() {
+            let _ = std::fs::remove_dir_all(carpeta);
+        }
     }
 }

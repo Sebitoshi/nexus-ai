@@ -10,6 +10,7 @@ use std::time::{SystemTime, UNIX_EPOCH};
 
 use rusqlite::{params, Connection, OptionalExtension};
 
+use crate::limites::LimitesRecursos;
 use crate::ruta_base_datos;
 
 /// Tipo de recurso que el propietario puede autorizar.
@@ -159,6 +160,23 @@ impl AlmacenAutorizaciones {
                     REFERENCES autorizaciones(id) ON DELETE CASCADE,
                 tipo TEXT NOT NULL,
                 nombre TEXT NOT NULL
+            );
+            CREATE TABLE IF NOT EXISTS limites_recursos (
+                id INTEGER PRIMARY KEY CHECK (id = 1),
+                cpu_porcentaje INTEGER NOT NULL,
+                gpu_porcentaje INTEGER NOT NULL,
+                memoria_mb INTEGER NOT NULL,
+                almacenamiento_mb INTEGER NOT NULL,
+                max_modelos INTEGER NOT NULL
+            );
+            CREATE TABLE IF NOT EXISTS limites_autorizacion (
+                autorizacion_id INTEGER PRIMARY KEY
+                    REFERENCES autorizaciones(id) ON DELETE CASCADE,
+                cpu_porcentaje INTEGER NOT NULL,
+                gpu_porcentaje INTEGER NOT NULL,
+                memoria_mb INTEGER NOT NULL,
+                almacenamiento_mb INTEGER NOT NULL,
+                max_modelos INTEGER NOT NULL
             );",
         )?;
         Ok(Self { conexion })
@@ -175,6 +193,7 @@ impl AlmacenAutorizaciones {
         recursos: Vec<RecursoPermitido>,
         otorgada_en: i64,
     ) -> Resultado<Autorizacion> {
+        let limites = self.limites()?;
         let transaccion = self.conexion.transaction()?;
         transaccion.execute(
             "INSERT INTO autorizaciones (otorgada_en, retirada_en) VALUES (?1, NULL)",
@@ -188,6 +207,19 @@ impl AlmacenAutorizaciones {
                 params![id, recurso.tipo.como_texto(), recurso.nombre],
             )?;
         }
+        transaccion.execute(
+            "INSERT INTO limites_autorizacion (autorizacion_id, cpu_porcentaje, gpu_porcentaje,
+                memoria_mb, almacenamiento_mb, max_modelos)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
+            params![
+                id,
+                i64::from(limites.cpu_porcentaje),
+                i64::from(limites.gpu_porcentaje),
+                limite_a_i64(limites.memoria_mb)?,
+                limite_a_i64(limites.almacenamiento_mb)?,
+                i64::from(limites.max_modelos)
+            ],
+        )?;
         transaccion.commit()?;
         Ok(Autorizacion {
             id,
@@ -278,6 +310,181 @@ impl AlmacenAutorizaciones {
         Ok(autorizaciones)
     }
 
+    /// Guarda los límites configurados por el propietario.
+    pub fn guardar_limites(&mut self, limites: &LimitesRecursos) -> Resultado<()> {
+        limites.validar().map_err(ErrorAlmacen::Dato)?;
+        self.escribir_limites(limites)
+    }
+
+    /// Límites guardados. Si nunca se guardaron, devuelve los límites conservadores por defecto.
+    pub fn limites(&self) -> Resultado<LimitesRecursos> {
+        let fila = self
+            .conexion
+            .query_row(
+                "SELECT cpu_porcentaje, gpu_porcentaje, memoria_mb, almacenamiento_mb, max_modelos
+                 FROM limites_recursos WHERE id = 1",
+                [],
+                |fila| {
+                    Ok((
+                        fila.get::<_, i64>(0)?,
+                        fila.get::<_, i64>(1)?,
+                        fila.get::<_, i64>(2)?,
+                        fila.get::<_, i64>(3)?,
+                        fila.get::<_, i64>(4)?,
+                    ))
+                },
+            )
+            .optional()?;
+        match fila {
+            Some((cpu, gpu, memoria, almacenamiento, modelos)) => {
+                limites_desde_fila(cpu, gpu, memoria, almacenamiento, modelos)
+            }
+            None => Ok(LimitesRecursos::default()),
+        }
+    }
+
+    /// Guarda los límites y, si hay autorización activa, actualiza su instantánea de límites.
+    /// Devuelve `true` si había una autorización activa.
+    pub fn actualizar_limites(&mut self, limites: &LimitesRecursos) -> Resultado<bool> {
+        limites.validar().map_err(ErrorAlmacen::Dato)?;
+        self.escribir_limites(limites)?;
+        let Some(id) = self.id_autorizacion_activa()? else {
+            return Ok(false);
+        };
+        self.escribir_limites_autorizacion(id, limites)?;
+        Ok(true)
+    }
+
+    /// Límites guardados con una autorización concreta (instantánea histórica).
+    pub fn limites_de_autorizacion(
+        &self,
+        autorizacion_id: i64,
+    ) -> Resultado<Option<LimitesRecursos>> {
+        let fila = self
+            .conexion
+            .query_row(
+                "SELECT cpu_porcentaje, gpu_porcentaje, memoria_mb, almacenamiento_mb, max_modelos
+                 FROM limites_autorizacion WHERE autorizacion_id = ?1",
+                params![autorizacion_id],
+                |fila| {
+                    Ok((
+                        fila.get::<_, i64>(0)?,
+                        fila.get::<_, i64>(1)?,
+                        fila.get::<_, i64>(2)?,
+                        fila.get::<_, i64>(3)?,
+                        fila.get::<_, i64>(4)?,
+                    ))
+                },
+            )
+            .optional()?;
+        match fila {
+            Some((cpu, gpu, memoria, almacenamiento, modelos)) => Ok(Some(limites_desde_fila(
+                cpu,
+                gpu,
+                memoria,
+                almacenamiento,
+                modelos,
+            )?)),
+            None => Ok(None),
+        }
+    }
+
+    /// Reemplaza el alcance (recursos permitidos) de la autorización activa.
+    /// Devuelve `true` si había una autorización activa.
+    pub fn actualizar_alcance_activo(
+        &mut self,
+        recursos: Vec<RecursoPermitido>,
+    ) -> Resultado<bool> {
+        let Some(id) = self.id_autorizacion_activa()? else {
+            return Ok(false);
+        };
+        let transaccion = self.conexion.transaction()?;
+        transaccion.execute(
+            "DELETE FROM recursos_permitidos WHERE autorizacion_id = ?1",
+            params![id],
+        )?;
+        for recurso in &recursos {
+            transaccion.execute(
+                "INSERT INTO recursos_permitidos (autorizacion_id, tipo, nombre)
+                 VALUES (?1, ?2, ?3)",
+                params![id, recurso.tipo.como_texto(), recurso.nombre],
+            )?;
+        }
+        transaccion.commit()?;
+        Ok(true)
+    }
+
+    /// Otorga una autorización con límites propios y los guarda como límites actuales.
+    pub fn otorgar_con_limites(
+        &mut self,
+        recursos: Vec<RecursoPermitido>,
+        limites: &LimitesRecursos,
+    ) -> Resultado<Autorizacion> {
+        self.guardar_limites(limites)?;
+        self.otorgar(recursos)
+    }
+
+    fn id_autorizacion_activa(&self) -> Resultado<Option<i64>> {
+        Ok(self
+            .conexion
+            .query_row(
+                "SELECT id FROM autorizaciones WHERE retirada_en IS NULL
+                 ORDER BY id DESC LIMIT 1",
+                [],
+                |fila| fila.get::<_, i64>(0),
+            )
+            .optional()?)
+    }
+
+    fn escribir_limites(&self, limites: &LimitesRecursos) -> Resultado<()> {
+        self.conexion.execute(
+            "INSERT INTO limites_recursos (id, cpu_porcentaje, gpu_porcentaje,
+                memoria_mb, almacenamiento_mb, max_modelos)
+             VALUES (1, ?1, ?2, ?3, ?4, ?5)
+             ON CONFLICT(id) DO UPDATE SET
+                cpu_porcentaje = excluded.cpu_porcentaje,
+                gpu_porcentaje = excluded.gpu_porcentaje,
+                memoria_mb = excluded.memoria_mb,
+                almacenamiento_mb = excluded.almacenamiento_mb,
+                max_modelos = excluded.max_modelos",
+            params![
+                i64::from(limites.cpu_porcentaje),
+                i64::from(limites.gpu_porcentaje),
+                limite_a_i64(limites.memoria_mb)?,
+                limite_a_i64(limites.almacenamiento_mb)?,
+                i64::from(limites.max_modelos)
+            ],
+        )?;
+        Ok(())
+    }
+
+    fn escribir_limites_autorizacion(
+        &self,
+        autorizacion_id: i64,
+        limites: &LimitesRecursos,
+    ) -> Resultado<()> {
+        self.conexion.execute(
+            "INSERT INTO limites_autorizacion (autorizacion_id, cpu_porcentaje, gpu_porcentaje,
+                memoria_mb, almacenamiento_mb, max_modelos)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6)
+             ON CONFLICT(autorizacion_id) DO UPDATE SET
+                cpu_porcentaje = excluded.cpu_porcentaje,
+                gpu_porcentaje = excluded.gpu_porcentaje,
+                memoria_mb = excluded.memoria_mb,
+                almacenamiento_mb = excluded.almacenamiento_mb,
+                max_modelos = excluded.max_modelos",
+            params![
+                autorizacion_id,
+                i64::from(limites.cpu_porcentaje),
+                i64::from(limites.gpu_porcentaje),
+                limite_a_i64(limites.memoria_mb)?,
+                limite_a_i64(limites.almacenamiento_mb)?,
+                i64::from(limites.max_modelos)
+            ],
+        )?;
+        Ok(())
+    }
+
     fn recursos_de(&self, autorizacion_id: i64) -> Resultado<Vec<RecursoPermitido>> {
         let mut sentencia = self.conexion.prepare(
             "SELECT tipo, nombre FROM recursos_permitidos
@@ -296,6 +503,42 @@ impl AlmacenAutorizaciones {
         }
         Ok(recursos)
     }
+}
+
+fn limites_desde_fila(
+    cpu: i64,
+    gpu: i64,
+    memoria: i64,
+    almacenamiento: i64,
+    modelos: i64,
+) -> Resultado<LimitesRecursos> {
+    let cpu = u8::try_from(cpu)
+        .map_err(|_| ErrorAlmacen::Dato(format!("límite de CPU inválido: {cpu}")))?;
+    let gpu = u8::try_from(gpu)
+        .map_err(|_| ErrorAlmacen::Dato(format!("límite de GPU inválido: {gpu}")))?;
+    let memoria_mb = u64::try_from(memoria)
+        .map_err(|_| ErrorAlmacen::Dato(format!("límite de memoria inválido: {memoria}")))?;
+    let almacenamiento_mb = u64::try_from(almacenamiento).map_err(|_| {
+        ErrorAlmacen::Dato(format!(
+            "límite de almacenamiento inválido: {almacenamiento}"
+        ))
+    })?;
+    let max_modelos = u32::try_from(modelos)
+        .map_err(|_| ErrorAlmacen::Dato(format!("límite de modelos inválido: {modelos}")))?;
+    let limites = LimitesRecursos {
+        cpu_porcentaje: cpu,
+        gpu_porcentaje: gpu,
+        memoria_mb,
+        almacenamiento_mb,
+        max_modelos,
+    };
+    limites.validar().map_err(ErrorAlmacen::Dato)?;
+    Ok(limites)
+}
+
+fn limite_a_i64(valor: u64) -> Resultado<i64> {
+    i64::try_from(valor)
+        .map_err(|_| ErrorAlmacen::Dato(format!("límite demasiado grande: {valor}")))
 }
 
 #[cfg(test)]
@@ -409,5 +652,146 @@ mod tests {
             assert_eq!(activa.recursos, recursos);
         }
         let _ = std::fs::remove_dir_all(&carpeta);
+    }
+
+    #[test]
+    fn limites_por_defecto_si_nunca_se_guardaron() {
+        let almacen = AlmacenAutorizaciones::en_memoria().unwrap();
+        assert_eq!(almacen.limites().unwrap(), LimitesRecursos::default());
+    }
+
+    #[test]
+    fn guarda_y_recupera_limites_tras_reabrir() {
+        let ruta = ruta_temporal("limites");
+        let limites = LimitesRecursos::nuevo(50, 25, 2048, 4096, 2).unwrap();
+        {
+            let mut almacen = AlmacenAutorizaciones::abrir_en(&ruta).unwrap();
+            almacen.guardar_limites(&limites).unwrap();
+        }
+        {
+            let almacen = AlmacenAutorizaciones::abrir_en(&ruta).unwrap();
+            assert_eq!(almacen.limites().unwrap(), limites);
+        }
+        limpiar_temporal(&ruta);
+    }
+
+    #[test]
+    fn otorgar_con_limites_guarda_instantanea_y_alcance() {
+        let mut almacen = AlmacenAutorizaciones::en_memoria().unwrap();
+        let limites = LimitesRecursos::nuevo(40, 10, 2048, 1024, 1).unwrap();
+        let alcance = vec![
+            recurso(TipoRecurso::Cpu, "CPU"),
+            recurso(TipoRecurso::Memoria, "RAM"),
+        ];
+
+        let otorgada = almacen
+            .otorgar_con_limites(alcance.clone(), &limites)
+            .unwrap();
+
+        assert_eq!(almacen.limites().unwrap(), limites);
+        assert_eq!(almacen.recursos_permitidos().unwrap(), alcance);
+        assert_eq!(
+            almacen.limites_de_autorizacion(otorgada.id).unwrap(),
+            Some(limites)
+        );
+    }
+
+    #[test]
+    fn actualizar_limites_y_alcance_solo_tocan_la_autorizacion_activa() {
+        let mut almacen = AlmacenAutorizaciones::en_memoria().unwrap();
+        let primera = almacen
+            .otorgar_en(vec![recurso(TipoRecurso::Cpu, "CPU")], 1000)
+            .unwrap();
+        assert!(almacen.retirar_en(1100).unwrap());
+        let segunda = almacen
+            .otorgar_con_limites(
+                vec![recurso(TipoRecurso::Cpu, "CPU")],
+                &LimitesRecursos::nuevo(25, 0, 1024, 0, 0).unwrap(),
+            )
+            .unwrap();
+
+        let nuevos = LimitesRecursos::nuevo(50, 5, 512, 2048, 3).unwrap();
+        assert!(almacen.actualizar_limites(&nuevos).unwrap());
+        let nuevo_alcance = vec![recurso(TipoRecurso::Memoria, "RAM")];
+        assert!(almacen
+            .actualizar_alcance_activo(nuevo_alcance.clone())
+            .unwrap());
+
+        assert_eq!(almacen.limites().unwrap(), nuevos);
+        assert_eq!(
+            almacen.limites_de_autorizacion(segunda.id).unwrap(),
+            Some(nuevos)
+        );
+        assert_eq!(almacen.recursos_permitidos().unwrap(), nuevo_alcance);
+        // El historial conserva intacta la autorización retirada.
+        let historial = almacen.historial().unwrap();
+        assert_eq!(historial.len(), 2);
+        let vieja = historial.iter().find(|a| a.id == primera.id).unwrap();
+        assert_eq!(vieja.recursos, vec![recurso(TipoRecurso::Cpu, "CPU")]);
+        assert_eq!(
+            almacen.limites_de_autorizacion(primera.id).unwrap(),
+            Some(LimitesRecursos::default())
+        );
+
+        assert!(almacen.retirar().unwrap());
+        assert!(!almacen.actualizar_limites(&nuevos).unwrap());
+        assert!(!almacen.actualizar_alcance_activo(Vec::new()).unwrap());
+    }
+
+    #[test]
+    fn rechaza_limites_invalidos_y_no_pisa_los_guardados() {
+        let mut almacen = AlmacenAutorizaciones::en_memoria().unwrap();
+        let validos = LimitesRecursos::nuevo(30, 0, 1024, 0, 0).unwrap();
+        almacen.guardar_limites(&validos).unwrap();
+        let invalidos = LimitesRecursos {
+            cpu_porcentaje: 200,
+            ..validos
+        };
+
+        assert!(matches!(
+            almacen.guardar_limites(&invalidos),
+            Err(ErrorAlmacen::Dato(_))
+        ));
+        assert_eq!(almacen.limites().unwrap(), validos);
+    }
+
+    #[test]
+    fn limites_corruptos_en_disco_dan_error_sin_panico() {
+        let ruta = ruta_temporal("corruptos");
+        {
+            let _ = AlmacenAutorizaciones::abrir_en(&ruta).unwrap();
+        }
+        {
+            let conexion = Connection::open(&ruta).unwrap();
+            conexion
+                .execute(
+                    "INSERT INTO limites_recursos (id, cpu_porcentaje, gpu_porcentaje,
+                        memoria_mb, almacenamiento_mb, max_modelos)
+                     VALUES (1, 500, 0, 0, 0, 0)",
+                    [],
+                )
+                .unwrap();
+        }
+        let almacen = AlmacenAutorizaciones::abrir_en(&ruta).unwrap();
+        assert!(matches!(almacen.limites(), Err(ErrorAlmacen::Dato(_))));
+        limpiar_temporal(&ruta);
+    }
+
+    fn ruta_temporal(nombre: &str) -> std::path::PathBuf {
+        static CONTADOR: AtomicU32 = AtomicU32::new(0);
+        std::env::temp_dir()
+            .join(format!(
+                "nexus-resources-{nombre}-{}-{}",
+                std::process::id(),
+                CONTADOR.fetch_add(1, Ordering::SeqCst)
+            ))
+            .join("datos")
+            .join("nexus.db")
+    }
+
+    fn limpiar_temporal(ruta: &std::path::Path) {
+        if let Some(carpeta) = ruta.parent().and_then(|p| p.parent()) {
+            let _ = std::fs::remove_dir_all(carpeta);
+        }
     }
 }

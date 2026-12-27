@@ -1,4 +1,4 @@
-import { Button, CheckBox, VerticalBox } from "std-widgets.slint";
+import { Button, CheckBox, SpinBox, VerticalBox } from "std-widgets.slint";
 
 export struct Equipo {
     nombre: string,
@@ -9,19 +9,42 @@ export struct Equipo {
 
 export component MainWindow inherits Window {
     title: "NEXUS AI";
-    width: 520px;
-    height: 380px;
+    width: 600px;
+    height: 620px;
 
     in-out property <string> estado: "Nodo detenido";
     in-out property <bool> autorizado: false;
     in-out property <bool> ver_equipos: false;
+    in-out property <bool> ver_recursos: false;
     in-out property <[Equipo]> equipos;
+
+    // Recursos del equipo
+    in-out property <string> estado_supervision: "Detenida";
+    in-out property <string> cpu_texto: "Sin datos de supervisión";
+    in-out property <string> memoria_texto: "Sin datos de supervisión";
+    in-out property <string> gpu_texto: "Sin datos de supervisión";
+    in-out property <string> almacenamiento_texto: "Sin datos de supervisión";
+    in-out property <string> modelos_texto: "Sin datos de supervisión";
+    in-out property <string> autorizados_texto: "Ninguno";
+    in-out property <string> disponibles_texto: "Sin datos de supervisión";
+    in-out property <string> comprometidos_texto: "Ninguno (todavía no se ejecutan tareas de IA)";
+    in-out property <string> mensaje_recursos: "";
+
+    // Límites configurables
+    in-out property <int> limite_cpu: 25;
+    in-out property <int> limite_gpu: 0;
+    in-out property <int> limite_ram_mb: 1024;
+    in-out property <int> limite_almacenamiento_mb: 0;
+    in-out property <int> limite_modelos: 0;
 
     callback iniciar();
     callback detener();
     callback cambiar_vista();
+    callback cambiar_recursos();
+    callback guardar_limites();
+    callback cambio_autorizacion();
 
-    if !root.ver_equipos: VerticalBox {
+    if !root.ver_equipos && !root.ver_recursos: VerticalBox {
         padding: 16px;
         spacing: 12px;
         alignment: center;
@@ -39,6 +62,7 @@ export component MainWindow inherits Window {
                 if (!root.autorizado) {
                     root.detener();
                 }
+                root.cambio_autorizacion();
             }
         }
 
@@ -63,9 +87,19 @@ export component MainWindow inherits Window {
             horizontal-alignment: center;
         }
 
-        Button {
-            text: "Ver equipos";
-            clicked => { root.cambiar_vista(); }
+        HorizontalLayout {
+            spacing: 8px;
+            alignment: center;
+
+            Button {
+                text: "Recursos del equipo";
+                clicked => { root.cambiar_recursos(); }
+            }
+
+            Button {
+                text: "Ver equipos";
+                clicked => { root.cambiar_vista(); }
+            }
         }
     }
 
@@ -106,6 +140,169 @@ export component MainWindow inherits Window {
         Button {
             text: "Volver";
             clicked => { root.cambiar_vista(); }
+        }
+    }
+
+    if root.ver_recursos: VerticalBox {
+        padding: 16px;
+        spacing: 8px;
+
+        Text {
+            text: "Recursos del equipo";
+            font-size: 18px;
+            horizontal-alignment: center;
+        }
+
+        Text {
+            text: "Supervisión: " + root.estado_supervision;
+            font-size: 12px;
+            horizontal-alignment: center;
+        }
+
+        HorizontalLayout {
+            spacing: 8px;
+
+            Text { text: "CPU"; font-size: 12px; width: 150px; }
+            Text { text: root.cpu_texto; font-size: 12px; horizontal-stretch: 1; wrap: word-wrap; }
+        }
+
+        HorizontalLayout {
+            spacing: 8px;
+
+            Text { text: "RAM"; font-size: 12px; width: 150px; }
+            Text { text: root.memoria_texto; font-size: 12px; horizontal-stretch: 1; wrap: word-wrap; }
+        }
+
+        HorizontalLayout {
+            spacing: 8px;
+
+            Text { text: "GPU"; font-size: 12px; width: 150px; }
+            Text { text: root.gpu_texto; font-size: 12px; horizontal-stretch: 1; wrap: word-wrap; }
+        }
+
+        HorizontalLayout {
+            spacing: 8px;
+
+            Text { text: "Almacenamiento"; font-size: 12px; width: 150px; }
+            Text { text: root.almacenamiento_texto; font-size: 12px; horizontal-stretch: 1; wrap: word-wrap; }
+        }
+
+        HorizontalLayout {
+            spacing: 8px;
+
+            Text { text: "Modelos locales"; font-size: 12px; width: 150px; }
+            Text { text: root.modelos_texto; font-size: 12px; horizontal-stretch: 1; wrap: word-wrap; }
+        }
+
+        HorizontalLayout {
+            spacing: 8px;
+
+            Text { text: "Autorizados para compartir"; font-size: 12px; width: 150px; }
+            Text { text: root.autorizados_texto; font-size: 12px; horizontal-stretch: 1; wrap: word-wrap; }
+        }
+
+        HorizontalLayout {
+            spacing: 8px;
+
+            Text { text: "Disponibles"; font-size: 12px; width: 150px; }
+            Text { text: root.disponibles_texto; font-size: 12px; horizontal-stretch: 1; wrap: word-wrap; }
+        }
+
+        HorizontalLayout {
+            spacing: 8px;
+
+            Text { text: "Comprometidos"; font-size: 12px; width: 150px; }
+            Text { text: root.comprometidos_texto; font-size: 12px; horizontal-stretch: 1; wrap: word-wrap; }
+        }
+
+        Text {
+            text: "Límites de uso";
+            font-size: 13px;
+            font-weight: 600;
+        }
+
+        HorizontalLayout {
+            spacing: 8px;
+
+            Text { text: "CPU (%)"; font-size: 12px; width: 150px; }
+            SpinBox {
+                minimum: 0;
+                maximum: 100;
+                value: root.limite_cpu;
+                edited(valor) => { root.limite_cpu = valor; }
+            }
+        }
+
+        HorizontalLayout {
+            spacing: 8px;
+
+            Text { text: "GPU (%)"; font-size: 12px; width: 150px; }
+            SpinBox {
+                minimum: 0;
+                maximum: 100;
+                value: root.limite_gpu;
+                edited(valor) => { root.limite_gpu = valor; }
+            }
+        }
+
+        HorizontalLayout {
+            spacing: 8px;
+
+            Text { text: "RAM (MiB)"; font-size: 12px; width: 150px; }
+            SpinBox {
+                minimum: 0;
+                maximum: 1048576;
+                step-size: 256;
+                value: root.limite_ram_mb;
+                edited(valor) => { root.limite_ram_mb = valor; }
+            }
+        }
+
+        HorizontalLayout {
+            spacing: 8px;
+
+            Text { text: "Almacenamiento (MiB)"; font-size: 12px; width: 150px; }
+            SpinBox {
+                minimum: 0;
+                maximum: 1048576;
+                step-size: 1024;
+                value: root.limite_almacenamiento_mb;
+                edited(valor) => { root.limite_almacenamiento_mb = valor; }
+            }
+        }
+
+        HorizontalLayout {
+            spacing: 8px;
+
+            Text { text: "Modelos máximos"; font-size: 12px; width: 150px; }
+            SpinBox {
+                minimum: 0;
+                maximum: 256;
+                value: root.limite_modelos;
+                edited(valor) => { root.limite_modelos = valor; }
+            }
+        }
+
+        HorizontalLayout {
+            spacing: 8px;
+            alignment: center;
+
+            Button {
+                text: "Guardar límites";
+                clicked => { root.guardar_limites(); }
+            }
+
+            Button {
+                text: "Volver";
+                clicked => { root.cambiar_recursos(); }
+            }
+        }
+
+        Text {
+            text: root.mensaje_recursos;
+            font-size: 12px;
+            horizontal-alignment: center;
+            wrap: word-wrap;
         }
     }
 }

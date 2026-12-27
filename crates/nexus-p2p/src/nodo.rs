@@ -1,24 +1,36 @@
 //! Nodo P2P de la primera versión: saludo y consulta de recursos por TCP en la LAN.
 //!
-//! Principio fundamental: el nodo solo informa recursos si su propietario dio
-//! autorización explícita. Sin autorización, responde `autorizado = false` y sin recursos.
+//! Principio fundamental: el nodo solo informa recursos o capacidades si su propietario
+//! dio autorización explícita. Sin autorización, responde `autorizado = false`, sin
+//! recursos y sin capacidades.
 
 use std::io;
 use std::net::SocketAddr;
-use std::sync::Arc;
+use std::sync::{Arc, RwLock};
 
 use tokio::net::{TcpListener, TcpStream};
 use tokio::task::JoinHandle;
 
-use crate::mensajes::{escribir_mensaje, leer_mensaje, proto::v1, VERSION_PROTOCOLO};
+use crate::mensajes::{
+    escribir_mensaje, leer_mensaje, proto::v1, validar_respuesta, VERSION_PROTOCOLO,
+};
 
-/// Nodo P2P. No comparte recursos hasta que se llama a [`NodoP2p::autorizar`].
+/// Lo que el nodo comparte en cada momento. Se puede actualizar en caliente.
+#[derive(Debug, Default)]
+struct EstadoCompartido {
+    autorizado: bool,
+    recursos: Vec<v1::Recurso>,
+    recursos_disponibles: Vec<v1::Recurso>,
+    capacidades: Option<v1::CapacidadesNodo>,
+}
+
+/// Nodo P2P. No comparte recursos hasta que se autoriza (`autorizar` o
+/// `actualizar_compartido` con `autorizado = true`).
 #[derive(Debug, Clone)]
 pub struct NodoP2p {
     id: String,
     nombre_equipo: String,
-    autorizado: bool,
-    recursos: Vec<v1::Recurso>,
+    estado: Arc<RwLock<EstadoCompartido>>,
 }
 
 impl NodoP2p {
@@ -27,16 +39,50 @@ impl NodoP2p {
         Self {
             id: id.into(),
             nombre_equipo: nombre_equipo.into(),
-            autorizado: false,
-            recursos: Vec::new(),
+            estado: Arc::new(RwLock::new(EstadoCompartido::default())),
         }
     }
 
     /// El propietario autoriza compartir los recursos indicados.
-    pub fn autorizar(mut self, recursos: Vec<v1::Recurso>) -> Self {
-        self.autorizado = true;
-        self.recursos = recursos;
+    pub fn autorizar(self, recursos: Vec<v1::Recurso>) -> Self {
+        self.actualizar_compartido(true, recursos, Vec::new(), None);
         self
+    }
+
+    /// Adjunta las capacidades resumidas que se informarán a otros nodos cuando el
+    /// nodo esté autorizado. No incluye rutas privadas.
+    pub fn con_capacidades(
+        self,
+        capacidades: v1::CapacidadesNodo,
+        recursos_disponibles: Vec<v1::Recurso>,
+    ) -> Self {
+        {
+            let mut estado = escribir_estado(&self.estado);
+            estado.capacidades = Some(capacidades);
+            estado.recursos_disponibles = recursos_disponibles;
+        }
+        self
+    }
+
+    /// Actualiza en caliente lo que comparte el nodo (autorización, recursos y capacidades).
+    ///
+    /// Si `autorizado` es `false`, borra todo lo compartido de inmediato.
+    pub fn actualizar_compartido(
+        &self,
+        autorizado: bool,
+        recursos: Vec<v1::Recurso>,
+        recursos_disponibles: Vec<v1::Recurso>,
+        capacidades: Option<v1::CapacidadesNodo>,
+    ) {
+        let mut estado = escribir_estado(&self.estado);
+        if autorizado {
+            estado.autorizado = true;
+            estado.recursos = recursos;
+            estado.recursos_disponibles = recursos_disponibles;
+            estado.capacidades = capacidades;
+        } else {
+            *estado = EstadoCompartido::default();
+        }
     }
 
     /// Identificador del nodo.
@@ -51,7 +97,7 @@ impl NodoP2p {
 
     /// Devuelve `true` solo si el propietario autorizó compartir recursos.
     pub fn autorizado(&self) -> bool {
-        self.autorizado
+        leer_estado(&self.estado).autorizado
     }
 
     /// Escucha conexiones en la dirección indicada y atiende a cada nodo.
@@ -73,7 +119,9 @@ impl NodoP2p {
         })
     }
 
-    /// Se conecta a otro nodo, intercambia saludos y pide sus recursos.
+    /// Se conecta a otro nodo, intercambia saludos y pide sus recursos y capacidades.
+    ///
+    /// Valida la respuesta recibida (tamaños, coherencia y versión).
     pub async fn conectar(&self, direccion: SocketAddr) -> io::Result<v1::RespuestaRecursos> {
         let mut flujo = TcpStream::connect(direccion).await?;
 
@@ -111,7 +159,10 @@ impl NodoP2p {
 
         let recibido = leer_mensaje(&mut flujo).await?;
         match recibido.contenido {
-            Some(v1::mensaje::Contenido::RespuestaRecursos(respuesta)) => Ok(respuesta),
+            Some(v1::mensaje::Contenido::RespuestaRecursos(respuesta)) => {
+                validar_respuesta(&respuesta)?;
+                Ok(respuesta)
+            }
             _ => Err(io::Error::new(
                 io::ErrorKind::InvalidData,
                 "se esperaba una respuesta de recursos",
@@ -126,6 +177,22 @@ impl NodoP2p {
             nombre_equipo: self.nombre_equipo.clone(),
         }
     }
+}
+
+fn leer_estado(
+    estado: &RwLock<EstadoCompartido>,
+) -> std::sync::RwLockReadGuard<'_, EstadoCompartido> {
+    estado
+        .read()
+        .unwrap_or_else(|envenenado| envenenado.into_inner())
+}
+
+fn escribir_estado(
+    estado: &RwLock<EstadoCompartido>,
+) -> std::sync::RwLockWriteGuard<'_, EstadoCompartido> {
+    estado
+        .write()
+        .unwrap_or_else(|envenenado| envenenado.into_inner())
 }
 
 async fn atender_conexion(nodo: Arc<NodoP2p>, mut flujo: TcpStream) -> io::Result<()> {
@@ -155,26 +222,43 @@ async fn atender_conexion(nodo: Arc<NodoP2p>, mut flujo: TcpStream) -> io::Resul
     let solicitud = leer_mensaje(&mut flujo).await?;
     match solicitud.contenido {
         Some(v1::mensaje::Contenido::SolicitudRecursos(_)) => {
-            let recursos = if nodo.autorizado {
-                nodo.recursos.clone()
-            } else {
-                Vec::new()
+            let respuesta = construir_respuesta(&nodo);
+            let mensaje = v1::Mensaje {
+                contenido: Some(v1::mensaje::Contenido::RespuestaRecursos(respuesta)),
             };
-            let respuesta = v1::Mensaje {
-                contenido: Some(v1::mensaje::Contenido::RespuestaRecursos(
-                    v1::RespuestaRecursos {
-                        id_nodo: nodo.id.clone(),
-                        autorizado: nodo.autorizado,
-                        recursos,
-                    },
-                )),
-            };
-            escribir_mensaje(&mut flujo, &respuesta).await
+            escribir_mensaje(&mut flujo, &mensaje).await
         }
         _ => Err(io::Error::new(
             io::ErrorKind::InvalidData,
             "se esperaba una solicitud de recursos",
         )),
+    }
+}
+
+fn construir_respuesta(nodo: &NodoP2p) -> v1::RespuestaRecursos {
+    let estado = leer_estado(&nodo.estado);
+    if !estado.autorizado {
+        return v1::RespuestaRecursos {
+            id_nodo: nodo.id.clone(),
+            autorizado: false,
+            recursos: Vec::new(),
+            recursos_disponibles: Vec::new(),
+            capacidades: None,
+        };
+    }
+    let capacidades = estado.capacidades.clone().map(|mut capacidades| {
+        capacidades.id_nodo = nodo.id.clone();
+        capacidades.version_protocolo = VERSION_PROTOCOLO;
+        capacidades.recursos_disponibles = estado.recursos_disponibles.clone();
+        capacidades.recursos_autorizados = estado.recursos.clone();
+        capacidades
+    });
+    v1::RespuestaRecursos {
+        id_nodo: nodo.id.clone(),
+        autorizado: true,
+        recursos: estado.recursos.clone(),
+        recursos_disponibles: estado.recursos_disponibles.clone(),
+        capacidades,
     }
 }
 
@@ -203,15 +287,55 @@ impl Drop for ServidorNodo {
 
 #[cfg(test)]
 mod tests {
+    use tokio::net::TcpListener;
+
     use super::*;
 
     fn recurso_cpu() -> v1::Recurso {
         v1::Recurso {
             tipo: v1::TipoRecurso::Cpu as i32,
             nombre: "CPU".into(),
-            cantidad: 8.0,
+            cantidad: 2.0,
             unidad: "nucleos".into(),
         }
+    }
+
+    fn recursos_de_prueba() -> (Vec<v1::Recurso>, Vec<v1::Recurso>, v1::CapacidadesNodo) {
+        let autorizados = vec![recurso_cpu()];
+        let disponibles = vec![
+            recurso_cpu(),
+            v1::Recurso {
+                tipo: v1::TipoRecurso::Memoria as i32,
+                nombre: "RAM".into(),
+                cantidad: 1024.0,
+                unidad: "MiB".into(),
+            },
+        ];
+        let capacidades = v1::CapacidadesNodo {
+            id_nodo: "otro".into(),
+            version_protocolo: VERSION_PROTOCOLO,
+            estado: v1::EstadoNodo::Activo as i32,
+            cpu_detectada: true,
+            cpu: Some(v1::CapacidadCpu {
+                nombre: "CPU de prueba".into(),
+                nucleos_fisicos: 4,
+                nucleos_fisicos_conocidos: true,
+                nucleos_logicos: 8,
+            }),
+            memoria_detectada: true,
+            memoria: Some(v1::CapacidadMemoria {
+                total_bytes: 16_000,
+                disponible_bytes: 8_000,
+                usada_bytes: 8_000,
+            }),
+            almacenamiento_detectado: false,
+            gpu_detectada: false,
+            modelos_detectados: false,
+            recursos_disponibles: Vec::new(),
+            recursos_autorizados: Vec::new(),
+            ..Default::default()
+        };
+        (autorizados, disponibles, capacidades)
     }
 
     #[tokio::test]
@@ -227,6 +351,8 @@ mod tests {
         assert_eq!(respuesta.id_nodo, "nodo-a");
         assert!(!respuesta.autorizado);
         assert!(respuesta.recursos.is_empty());
+        assert!(respuesta.recursos_disponibles.is_empty());
+        assert!(respuesta.capacidades.is_none());
     }
 
     #[tokio::test]
@@ -244,5 +370,112 @@ mod tests {
         assert_eq!(respuesta.recursos.len(), 1);
         assert_eq!(respuesta.recursos[0].nombre, "CPU");
         servidor.detener();
+    }
+
+    #[tokio::test]
+    async fn nodo_autorizado_envia_capacidades_resumidas() {
+        let (autorizados, disponibles, capacidades) = recursos_de_prueba();
+        let servidor = NodoP2p::nuevo("nodo-a", "PC-A")
+            .autorizar(autorizados.clone())
+            .con_capacidades(capacidades.clone(), disponibles.clone())
+            .escuchar("127.0.0.1:0")
+            .await
+            .unwrap();
+        let cliente = NodoP2p::nuevo("nodo-b", "PC-B");
+
+        let respuesta = cliente.conectar(servidor.direccion()).await.unwrap();
+
+        assert!(respuesta.autorizado);
+        assert_eq!(respuesta.recursos, autorizados);
+        assert_eq!(respuesta.recursos_disponibles, disponibles);
+        let caps = respuesta.capacidades.expect("debía traer capacidades");
+        assert_eq!(caps.id_nodo, "nodo-a");
+        assert_eq!(caps.version_protocolo, VERSION_PROTOCOLO);
+        assert_eq!(caps.estado, v1::EstadoNodo::Activo as i32);
+        assert!(caps.cpu_detectada);
+        assert_eq!(caps.cpu.unwrap().nucleos_logicos, 8);
+        assert_eq!(caps.memoria.unwrap().disponible_bytes, 8_000);
+        assert!(!caps.gpu_detectada);
+        assert_eq!(caps.recursos_disponibles, disponibles);
+        assert_eq!(caps.recursos_autorizados, autorizados);
+        servidor.detener();
+    }
+
+    #[tokio::test]
+    async fn actualizar_compartido_cambia_lo_que_se_informa() {
+        let (autorizados, disponibles, capacidades) = recursos_de_prueba();
+        let servidor = NodoP2p::nuevo("nodo-a", "PC-A")
+            .autorizar(autorizados)
+            .con_capacidades(capacidades, disponibles)
+            .escuchar("127.0.0.1:0")
+            .await
+            .unwrap();
+        let direccion = servidor.direccion();
+        let cliente = NodoP2p::nuevo("nodo-b", "PC-B");
+
+        let primera = cliente.conectar(direccion).await.unwrap();
+        assert!(primera.autorizado);
+        assert!(primera.capacidades.is_some());
+
+        // Retirar la autorización en caliente: la siguiente consulta ya no ve nada.
+        let en_memoria = NodoP2p::nuevo("nodo-a", "PC-A");
+        en_memoria.actualizar_compartido(false, Vec::new(), Vec::new(), None);
+        assert!(!en_memoria.autorizado());
+
+        // El servidor real comparte el mismo estado que su manejador original.
+        let manejador = NodoP2p::nuevo("nodo-a", "PC-A");
+        let servidor2 = manejador
+            .clone()
+            .autorizar(vec![recurso_cpu()])
+            .escuchar("127.0.0.1:0")
+            .await
+            .unwrap();
+        let antes = cliente.conectar(servidor2.direccion()).await.unwrap();
+        assert!(antes.autorizado);
+        manejador.actualizar_compartido(false, Vec::new(), Vec::new(), None);
+        let despues = cliente.conectar(servidor2.direccion()).await.unwrap();
+        assert!(!despues.autorizado);
+        assert!(despues.recursos.is_empty());
+        assert!(despues.capacidades.is_none());
+        servidor.detener();
+        servidor2.detener();
+    }
+
+    #[tokio::test]
+    async fn conectar_rechaza_respuesta_invalida() {
+        let escucha = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let direccion = escucha.local_addr().unwrap();
+        let tarea = tokio::spawn(async move {
+            let (mut flujo, _) = escucha.accept().await.unwrap();
+            let _ = leer_mensaje(&mut flujo).await.unwrap();
+            let saludo = v1::Mensaje {
+                contenido: Some(v1::mensaje::Contenido::Saludo(v1::Saludo {
+                    version_protocolo: VERSION_PROTOCOLO,
+                    id_nodo: "nodo-a".into(),
+                    nombre_equipo: "PC-A".into(),
+                })),
+            };
+            escribir_mensaje(&mut flujo, &saludo).await.unwrap();
+            let _ = leer_mensaje(&mut flujo).await.unwrap();
+            // Respuesta inválida: dice no estar autorizado pero manda recursos.
+            let mala = v1::Mensaje {
+                contenido: Some(v1::mensaje::Contenido::RespuestaRecursos(
+                    v1::RespuestaRecursos {
+                        id_nodo: "nodo-a".into(),
+                        autorizado: false,
+                        recursos: vec![recurso_cpu()],
+                        recursos_disponibles: Vec::new(),
+                        capacidades: None,
+                    },
+                )),
+            };
+            escribir_mensaje(&mut flujo, &mala).await.unwrap();
+        });
+
+        let cliente = NodoP2p::nuevo("nodo-b", "PC-B");
+        let error = cliente.conectar(direccion).await.unwrap_err();
+
+        assert_eq!(error.kind(), io::ErrorKind::InvalidData);
+        tarea.await.unwrap();
     }
 }

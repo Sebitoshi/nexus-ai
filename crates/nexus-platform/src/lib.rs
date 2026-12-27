@@ -8,12 +8,14 @@
 //! con su propia implementación de [`Plataforma`] y habrá que verificarlos.
 
 mod desconocido;
+pub mod hardware;
 #[cfg(windows)]
 mod windows;
 
 use std::path::PathBuf;
 
 pub use desconocido::Desconocido;
+pub use hardware::{ConfiguracionHardware, Detectado, EstadoDeteccion, Hardware};
 
 /// Sistema operativo reconocido por el módulo de plataforma.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -40,6 +42,10 @@ pub trait Plataforma: Send + Sync {
 
     /// Carpeta donde la aplicación guarda sus datos.
     fn directorio_datos(&self) -> PathBuf;
+
+    /// Detecta el hardware y los modelos locales. No inventa datos: cada dato
+    /// no detectado vuelve con un estado (`NoSoportado`, `NoDisponible` o `Desconocido`).
+    fn detectar_hardware(&self, config: &ConfiguracionHardware) -> Hardware;
 }
 
 /// Nombre de la carpeta de datos de la aplicación.
@@ -80,6 +86,16 @@ pub fn directorio_datos() -> PathBuf {
     plataforma_actual().directorio_datos()
 }
 
+/// Detecta el hardware del equipo actual con la configuración por defecto.
+pub fn detectar_hardware() -> Hardware {
+    detectar_hardware_con(&ConfiguracionHardware::por_defecto())
+}
+
+/// Detecta el hardware del equipo actual con rutas y formatos de modelos propios.
+pub fn detectar_hardware_con(config: &ConfiguracionHardware) -> Hardware {
+    plataforma_actual().detectar_hardware(config)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -111,5 +127,13 @@ mod tests {
         assert_eq!(plataforma.sistema(), Sistema::Desconocido);
         assert!(!plataforma.nombre_equipo().trim().is_empty());
         assert!(plataforma.directorio_datos().ends_with(NOMBRE_APLICACION));
+    }
+
+    #[test]
+    fn la_plataforma_de_reserva_no_inventa_hardware() {
+        let hardware = Desconocido.detectar_hardware(&ConfiguracionHardware::por_defecto());
+        assert_eq!(hardware.cpu, hardware::Detectado::NoSoportado);
+        assert_eq!(hardware.memoria, hardware::Detectado::NoSoportado);
+        assert_eq!(hardware.gpu, hardware::Detectado::NoSoportado);
     }
 }

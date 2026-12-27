@@ -1,27 +1,27 @@
 # AGENTS.md — carpeta crates/nexus-platform/
 
 ## Propósito
-Paquete de plataforma: abstracciones para todo el código específico de cada sistema operativo. Los módulos centrales (`nexus-app`, `nexus-p2p`, `nexus-ai`, `nexus-resources`, `nexus-vscode`) usan estas abstracciones y no llevan dependencias ni `cfg(windows)` propios.
+Paquete de abstracciones del sistema operativo (`Plataforma`) y detección real de hardware (CPU, RAM física, almacenamiento, GPU y modelos locales). Los paquetes centrales no llevan código de Windows: piden estos datos por este paquete. Solo Windows está implementado; Linux y Android quedan reservados.
 
 ## Archivos y avances
 | Archivo | Estado | Qué hace / qué avance tiene | Última actualización |
 |---|---|---|---|
-| `Cargo.toml` | Hecho | Paquete `nexus-platform`, librería `nexus_platform`, sin dependencias. | 2026-12-27 |
-| `src/lib.rs` | Hecho | Enum `Sistema` (Windows, Linux, Android, Desconocido), trait `Plataforma` (`sistema`, `nombre_equipo`, `directorio_datos`) y funciones `plataforma_actual`, `sistema_actual`, `nombre_equipo`, `directorio_datos`. 4 pruebas. | 2026-12-27 |
-| `src/windows.rs` | Hecho | Implementación `Windows` (solo se compila en Windows): `COMPUTERNAME` y carpeta `%APPDATA%\nexus-ai` (o `%LOCALAPPDATA%`, o carpeta temporal). | 2026-12-27 |
-| `src/desconocido.rs` | Hecho | Implementación de reserva `Desconocido` para sistemas sin soporte y como base de pruebas. | 2026-12-27 |
+| `Cargo.toml` | Hecho | Paquete `nexus-platform`, librería `nexus_platform`. Depende de `sysinfo` 0.40 (features `system` y `disk`). | 2026-12-27 |
+| `src/lib.rs` | Hecho | Trait `Plataforma` (`sistema`, `nombre_equipo`, `directorio_datos`, `detectar_hardware`), `Sistema`, `plataforma_actual()`, `nombre_equipo()`, `directorio_datos()`, `detectar_hardware()` y `detectar_hardware_con(config)`. 6 pruebas. | 2026-12-27 |
+| `src/hardware.rs` | Hecho | Tipos de detección: `Detectado<T>` (`Disponible`, `NoSoportado`, `NoDisponible`, `Desconocido`), `EstadoDeteccion`, `CpuInfo`, `MemoriaInfo`, `UnidadInfo`, `GpuInfo`, `ModeloLocal`, `Hardware`, `ConfiguracionHardware` y `detectar_modelos()`. 3 pruebas. | 2026-12-27 |
+| `src/windows.rs` | Hecho | Implementación de Windows: CPU y RAM con `sysinfo`, unidades con `sysinfo`, GPU con `Win32_VideoController` vía PowerShell/CIM (en caché) y modelos con `detectar_modelos`. 5 pruebas con hardware real. | 2026-12-27 |
+| `src/desconocido.rs` | Hecho | Implementación de reserva: datos de entorno y hardware `NoSoportado`. | 2026-12-27 |
 
 ## Decisiones
-- 2026-12-27 — Todo el código dependiente del sistema operativo va detrás del trait `Plataforma`. Los módulos centrales piden los datos por estas funciones.
-- 2026-12-27 — Solo Windows está implementado y verificado. Linux y Android tienen variantes reservadas en `Sistema`, pero su implementación se hará más adelante y habrá que verificarla.
-- 2026-12-27 — Las implementaciones por sistema se eligen con `#[cfg]` en `lib.rs`. El paquete no depende de ninguna librería externa.
-- 2026-12-27 — Si el equipo no informa su nombre, se usa `"equipo-desconocido"`; nunca se deja vacío.
-- 2026-12-27 — La implementación de reserva se puede usar en pruebas y en sistemas no soportados.
-- 2026-12-27 — Verificado en Windows el 2026-12-27: 4 pruebas pasan y `cargo check`, `cargo fmt --check` y `cargo clippy --workspace --all-targets` pasan.
+- 2026-12-27 — Sin datos inventados: si algo no se detecta vuelve con estado explícito (`NoSoportado`, `NoDisponible` o `Desconocido`).
+- 2026-12-27 — **CPU**: `sysinfo` da nombre comercial, núcleos lógicos y (si el sistema lo informa) núcleos físicos. Se detecta una vez y se guarda en caché porque no cambia mientras corre la app.
+- 2026-12-27 — **RAM**: `sysinfo` da total, disponible y usada en bytes. Es memoria física; no incluye memoria virtual ni archivo de paginación. Se refresca en cada detección.
+- 2026-12-27 — **Almacenamiento**: `sysinfo` lista las unidades montadas con nombre, punto de montaje, sistema de archivos, total, disponible y si son removibles. Se refresca en cada detección.
+- 2026-12-27 — **GPU**: `Win32_VideoController` (nombre, fabricante `AdapterCompatibility`, memoria `AdapterRAM`) mediante PowerShell con `CREATE_NO_WINDOW`. Límite conocido: `AdapterRAM` es de 32 bits, puede venir vacío o toparse en 4 GiB; si PowerShell falla o no devuelve adaptadores, el resultado es `NoDisponible`. Se detecta una vez y se guarda en caché.
+- 2026-12-27 — **Modelos locales**: se buscan archivos con extensiones configurables (`gguf`, `ggml`, `safetensors` por defecto) en carpetas configurables (`ConfiguracionHardware`). Por defecto se usa la variable de entorno `NEXUS_RUTAS_MODELOS` (rutas separadas por `;`) o `<directorio_datos>/modelos`. Se recorre un máximo de 2 niveles y se listan hasta 256 modelos. `ModeloLocal` solo guarda nombre de archivo, formato y tamaño (sin ruta). Si ninguna carpeta existe: `NoDisponible`.
+- 2026-12-27 — Verificado en Windows el 2026-12-27: 13 pruebas pasan (incluidas CPU, memoria, almacenamiento y GPU con datos reales del equipo). En la ventana real se vio: AMD Ryzen 5 5600GT (12 lógicos, 6 físicos), 15.4 GiB de RAM, AMD Radeon(TM) Graphics (512 MiB) y 1 unidad de 301.4 GiB.
 
 ## Pendientes
-- [ ] Crear `src/linux.rs` con `XDG_DATA_HOME`/`/etc/hostname` y verificarlo en Linux.
-- [ ] Crear `src/android.rs` y verificarlo en Android.
-- [x] 2026-12-27 — Usar `directorio_datos()` en `nexus-resources` (ruta de la base SQLite).
-- [x] 2026-12-27 — Usar `nombre_equipo()` en `nexus-app` al crear el nodo.
-- [ ] Agregar a `Plataforma` los datos de CPU, GPU, memoria y disco cuando exista `nexus-resources`.
+- [ ] Implementar y verificar Linux y Android (reservados).
+- [ ] Mejorar la memoria de GPU en Windows (por ejemplo con DXGI) porque `AdapterRAM` se limita a 4 GiB.
+- [ ] Detectar cambios de GPU sin reiniciar (hoy está en caché).
