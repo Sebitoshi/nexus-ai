@@ -1,8 +1,61 @@
 //! Capa de aplicación: conecta la interfaz con el nodo P2P, los recursos y el motor de IA.
 
-use nexus_p2p::NodoP2p;
+use std::net::SocketAddr;
+
+use nexus_p2p::{NodoP2p, ServidorNodo};
 use nexus_platform::nombre_equipo;
 use nexus_resources::puede_compartir;
+use tokio::runtime::Runtime;
+
+/// Dirección donde escucha el nodo en la LAN (todos los adaptadores, puerto fijo).
+pub const DIRECCION_ESCUCHA: &str = "0.0.0.0:47800";
+
+/// Mensaje de estado cuando el nodo está detenido.
+pub const ESTADO_DETENIDO: &str = "Nodo detenido";
+
+/// Inicio del mensaje de estado cuando el nodo está iniciado.
+pub const ESTADO_INICIADO: &str = "Nodo iniciado: compartiendo recursos autorizados";
+
+/// Nodo P2P en ejecución: runtime de Tokio y servidor escuchando.
+pub struct NodoEnEjecucion {
+    runtime: Runtime,
+    servidor: ServidorNodo,
+}
+
+impl NodoEnEjecucion {
+    /// Dirección local donde escucha el servidor.
+    pub fn direccion(&self) -> SocketAddr {
+        self.servidor.direccion()
+    }
+
+    /// Apaga el servidor y el runtime de Tokio.
+    pub fn detener(self) {
+        self.servidor.detener();
+        drop(self.runtime);
+    }
+}
+
+#[cfg(test)]
+thread_local! {
+    static DIRECCION_DE_PRUEBA: std::cell::RefCell<Option<String>> =
+        const { std::cell::RefCell::new(None) };
+}
+
+/// En pruebas de interfaz, hace que el nodo escuche en otra dirección (por ejemplo `127.0.0.1:0`).
+#[cfg(test)]
+pub fn usar_direccion_de_prueba(direccion: &str) {
+    DIRECCION_DE_PRUEBA.with(|actual| *actual.borrow_mut() = Some(direccion.to_string()));
+}
+
+fn direccion_escucha() -> String {
+    #[cfg(test)]
+    {
+        if let Some(direccion) = DIRECCION_DE_PRUEBA.with(|actual| actual.borrow().clone()) {
+            return direccion;
+        }
+    }
+    String::from(DIRECCION_ESCUCHA)
+}
 
 /// Identidad del nodo local: identificador y nombre real del equipo.
 ///
@@ -35,23 +88,42 @@ pub fn crear_nodo() -> NodoP2p {
     NodoP2p::nuevo(id, nombre)
 }
 
+/// Mensaje de estado para un nodo iniciado, con su dirección real.
+pub fn mensaje_iniciado(direccion: SocketAddr) -> String {
+    format!("{ESTADO_INICIADO} en {direccion}")
+}
+
 /// Mensaje que se muestra al abrir la aplicación.
-pub fn estado_inicial() -> &'static str {
-    "Nodo detenido"
+pub fn estado_inicial() -> String {
+    String::from(ESTADO_DETENIDO)
 }
 
-/// Inicia el nodo solo si el propietario dio autorización explícita.
-pub fn iniciar_nodo(autorizado: bool) -> &'static str {
-    if puede_compartir(autorizado) {
-        "Nodo iniciado: compartiendo recursos autorizados"
-    } else {
-        "No se puede iniciar: falta autorización del propietario"
+/// Arranca el servidor P2P en la LAN solo si el propietario dio autorización explícita.
+pub fn iniciar_nodo(autorizado: bool) -> Result<NodoEnEjecucion, String> {
+    iniciar_nodo_en(autorizado, &direccion_escucha())
+}
+
+/// Igual que [`iniciar_nodo`], pero escuchando en la dirección indicada.
+pub fn iniciar_nodo_en(autorizado: bool, direccion: &str) -> Result<NodoEnEjecucion, String> {
+    if !puede_compartir(autorizado) {
+        return Err(String::from(
+            "No se puede iniciar: falta autorización del propietario",
+        ));
     }
+
+    let runtime =
+        Runtime::new().map_err(|error| format!("No se pudo crear el runtime: {error}"))?;
+    let nodo = crear_nodo();
+    let servidor = runtime
+        .block_on(nodo.escuchar(direccion))
+        .map_err(|error| format!("No se pudo iniciar el nodo en {direccion}: {error}"))?;
+
+    Ok(NodoEnEjecucion { runtime, servidor })
 }
 
-/// Detiene el nodo y deja de compartir recursos.
-pub fn detener_nodo() -> &'static str {
-    "Nodo detenido"
+/// Mensaje de estado cuando el nodo está detenido.
+pub fn detener_nodo() -> String {
+    String::from(ESTADO_DETENIDO)
 }
 
 #[cfg(test)]
@@ -60,28 +132,47 @@ mod tests {
 
     #[test]
     fn estado_inicial_es_detenido() {
-        assert_eq!(estado_inicial(), "Nodo detenido");
+        assert_eq!(estado_inicial(), ESTADO_DETENIDO);
     }
 
     #[test]
-    fn iniciar_con_autorizacion_inicia_el_nodo() {
-        assert_eq!(
-            iniciar_nodo(true),
-            "Nodo iniciado: compartiendo recursos autorizados"
-        );
+    fn iniciar_sin_autorizacion_es_rechazado_sin_abrir_puerto() {
+        let resultado = iniciar_nodo_en(false, "127.0.0.1:0");
+        match resultado {
+            Ok(_) => panic!("No debía iniciar el nodo sin autorización"),
+            Err(mensaje) => assert_eq!(
+                mensaje,
+                "No se puede iniciar: falta autorización del propietario"
+            ),
+        }
     }
 
     #[test]
-    fn iniciar_sin_autorizacion_es_rechazado() {
-        assert_eq!(
-            iniciar_nodo(false),
-            "No se puede iniciar: falta autorización del propietario"
-        );
+    fn iniciar_con_autorizacion_abre_el_servidor() {
+        let nodo = iniciar_nodo_en(true, "127.0.0.1:0").expect("no se pudo iniciar el nodo");
+
+        assert!(nodo.direccion().ip().is_loopback());
+        assert_ne!(nodo.direccion().port(), 0);
+        assert!(mensaje_iniciado(nodo.direccion()).starts_with(ESTADO_INICIADO));
+
+        nodo.detener();
     }
 
     #[test]
-    fn detener_deja_el_nodo_detenido() {
-        assert_eq!(detener_nodo(), "Nodo detenido");
+    fn detener_libera_el_puerto() {
+        let nodo = iniciar_nodo_en(true, "127.0.0.1:0").expect("no se pudo iniciar el nodo");
+        let direccion = nodo.direccion().to_string();
+
+        nodo.detener();
+
+        let otro = iniciar_nodo_en(true, &direccion).expect("el puerto quedó libre");
+        assert_eq!(otro.direccion().to_string(), direccion);
+        otro.detener();
+    }
+
+    #[test]
+    fn detener_deja_el_estado_detenido() {
+        assert_eq!(detener_nodo(), ESTADO_DETENIDO);
     }
 
     #[test]

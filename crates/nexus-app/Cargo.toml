@@ -14,6 +14,7 @@ nexus-ui.workspace = true
 nexus-resources.workspace = true
 nexus-p2p.workspace = true
 nexus-platform.workspace = true
+tokio.workspace = true
 
 [dev-dependencies]
 # Debe coincidir con la versión exacta de Slint para usar el backend de pruebas.

@@ -179,6 +179,7 @@ async fn atender_conexion(nodo: Arc<NodoP2p>, mut flujo: TcpStream) -> io::Resul
 }
 
 /// Servidor del nodo mientras escucha conexiones. Al soltarlo, se detiene.
+#[derive(Debug)]
 pub struct ServidorNodo {
     direccion: SocketAddr,
     tarea: JoinHandle<()>,

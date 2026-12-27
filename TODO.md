@@ -50,8 +50,8 @@ Estados: `[ ]` pendiente · `[x]` hecha · `[~]` en curso
 - [x] 2026-12-27 — Compilar por primera vez en Windows (`cargo build` genera `target/debug/nexus-ai.exe`)
 - [x] 2026-12-27 — Ejecutar la ventana por primera vez (`cargo run`) y revisarla: casilla, botones y texto de estado funcionan; se corrigió que el nodo no se detenía al quitar la autorización
 - [x] 2026-12-27 — Agregar Tokio 1.55 y Protocol Buffers (`prost` 0.14.6) al workspace y usarlos en `nexus-p2p`
-- [ ] Agregar el runtime de Tokio a la aplicación (`nexus-app`)
-- [~] 2026-12-27 — `nexus-app` crea el objeto `NodoP2p` al iniciar con el nombre del equipo (`nexus-platform`); falta abrir el servidor y mostrar el estado real
+- [x] 2026-12-27 — Agregar Tokio a la aplicación (`nexus-app`)
+- [x] 2026-12-27 — Conectar `nexus-app` con el nodo P2P real: "Iniciar nodo" abre el servidor en `0.0.0.0:47800`, "Detener nodo" y la retirada de autorización lo apagan y el estado muestra la dirección real
 - [x] 2026-12-27 — Usar `nexus-platform` en `nexus-app` (`nombre_equipo()`) y en `nexus-resources` (`directorio_datos()` para `nexus.db`)
 
 ## Pruebas y entrega
@@ -71,3 +71,4 @@ Estados: `[ ]` pendiente · `[x]` hecha · `[~]` en curso
 - [x] 2026-12-27 — Módulo de plataforma `nexus-platform` con abstracciones por sistema operativo, con 4 pruebas
 - [x] 2026-12-27 — Pruebas automáticas de la interfaz (iniciar, detener y retirada de autorización) con el backend de pruebas de Slint
 - [x] 2026-12-27 — Integrar `nexus-platform` en `nexus-app` y `nexus-resources`
+- [x] 2026-12-27 — Integrar `nexus-app` con el nodo P2P real, con Tokio y estado real en la interfaz

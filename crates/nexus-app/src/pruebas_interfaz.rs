@@ -15,6 +15,7 @@ const BOTON_INICIAR: &str = "Iniciar nodo";
 const BOTON_DETENER: &str = "Detener nodo";
 const ESTADO_DETENIDO: &str = "Nodo detenido";
 const ESTADO_INICIADO: &str = "Nodo iniciado: compartiendo recursos autorizados";
+const DIRECCION_PRUEBA: &str = "127.0.0.1:0";
 
 thread_local! {
     static BACKEND_INICIADO: Cell<bool> = const { Cell::new(false) };
@@ -32,9 +33,15 @@ fn iniciar_backend() {
 
 fn ventana_de_prueba() -> MainWindow {
     iniciar_backend();
+    // El nodo escucha en loopback con puerto libre para no usar la red real ni un puerto fijo.
+    crate::app::usar_direccion_de_prueba(DIRECCION_PRUEBA);
     let window = MainWindow::new().expect("no se pudo crear MainWindow");
     conectar_ventana(&window);
     window
+}
+
+fn estado_iniciado(window: &MainWindow) -> bool {
+    window.get_estado().starts_with(ESTADO_INICIADO)
 }
 
 fn elemento(window: &MainWindow, etiqueta: &str) -> ElementHandle {
@@ -77,7 +84,7 @@ fn marcar_autorizacion_habilita_iniciar_y_detener_cambia_el_estado() {
     );
 
     elemento(&window, BOTON_INICIAR).invoke_accessible_default_action();
-    assert_eq!(window.get_estado(), ESTADO_INICIADO);
+    assert!(estado_iniciado(&window), "estado: {}", window.get_estado());
 
     elemento(&window, BOTON_DETENER).invoke_accessible_default_action();
     assert_eq!(window.get_estado(), ESTADO_DETENIDO);
@@ -89,7 +96,7 @@ fn quitar_autorizacion_con_el_nodo_iniciado_lo_detiene() {
 
     elemento(&window, ETIQUETA_CASILLA).invoke_accessible_default_action();
     elemento(&window, BOTON_INICIAR).invoke_accessible_default_action();
-    assert_eq!(window.get_estado(), ESTADO_INICIADO);
+    assert!(estado_iniciado(&window), "estado: {}", window.get_estado());
 
     elemento(&window, ETIQUETA_CASILLA).invoke_accessible_default_action();
 
@@ -116,5 +123,5 @@ fn volver_a_marcar_la_autorizacion_permite_iniciar_otra_vez() {
     elemento(&window, ETIQUETA_CASILLA).invoke_accessible_default_action();
     elemento(&window, BOTON_INICIAR).invoke_accessible_default_action();
 
-    assert_eq!(window.get_estado(), ESTADO_INICIADO);
+    assert!(estado_iniciado(&window), "estado: {}", window.get_estado());
 }

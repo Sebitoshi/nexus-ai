@@ -11,7 +11,7 @@ Paquete del nodo P2P para la red local (LAN sin Internet): mensajes con Protocol
 | `proto/nexus.proto` | Hecho | Mensajes `Saludo`, `Latido`, `SolicitudRecursos`, `RespuestaRecursos`, `Recurso`, `TipoRecurso` y `Mensaje` (paquete `nexus.v1`). | 2026-12-27 |
 | `src/lib.rs` | Hecho | Expone `mensajes`, `nodo`, los tipos de `v1`, `NodoP2p` y `ServidorNodo`. | 2026-12-27 |
 | `src/mensajes.rs` | Hecho | Codifica y lee mensajes por TCP con prefijo de longitud de 4 bytes big-endian y límite de 1 MiB. Prueba de ida y vuelta. | 2026-12-27 |
-| `src/nodo.rs` | Hecho | `NodoP2p` con `nuevo`, `autorizar`, `id`, `nombre_equipo`, `escuchar` y `conectar`. `ServidorNodo` con `direccion` y `detener`. 2 pruebas. | 2026-12-27 |
+| `src/nodo.rs` | Hecho | `NodoP2p` con `nuevo`, `autorizar`, `id`, `nombre_equipo`, `escuchar` y `conectar`. `ServidorNodo` con `direccion` y `detener` (implementa `Debug`). 2 pruebas. | 2026-12-27 |
 
 ## Decisiones
 - 2026-12-27 — Versión 1 del protocolo (`VERSION_PROTOCOLO = 1`): el nodo que se conecta envía `Saludo`, recibe el `Saludo` del otro, envía `SolicitudRecursos` y recibe `RespuestaRecursos`.
