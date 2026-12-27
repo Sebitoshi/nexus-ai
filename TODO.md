@@ -36,7 +36,7 @@ Estados: `[ ]` pendiente · `[x]` hecha · `[~]` en curso
 
 ## Diseño de la arquitectura
 - [~] 2026-12-27 — Módulo de plataforma en `crates/nexus-platform` con el trait `Plataforma` y la implementación de Windows; faltan `linux.rs` y `android.rs` y verificarlos
-- [~] 2026-12-27 — Nodo P2P por TCP con saludo y consulta de recursos en `crates/nexus-p2p/`; falta el descubrimiento en la LAN, rust-libp2p y Quinn
+- [~] 2026-12-27 — Nodo P2P por TCP con saludo y consulta de recursos, y descubrimiento por difusión UDP en `crates/nexus-p2p/`; faltan rust-libp2p y Quinn
 - [x] 2026-12-27 — Definir el modelo de autorización explícita del propietario (`crates/nexus-resources/`)
 - [x] 2026-12-27 — Definir los tipos de recurso que se pueden autorizar: CPU, GPU, memoria, disco y modelo (`TipoRecurso`)
 - [ ] Medir recursos reales (CPU, GPU, memoria, disco) mediante `nexus-platform`
@@ -54,6 +54,7 @@ Estados: `[ ]` pendiente · `[x]` hecha · `[~]` en curso
 - [x] 2026-12-27 — Agregar Tokio a la aplicación (`nexus-app`)
 - [x] 2026-12-27 — Conectar `nexus-app` con el nodo P2P real: "Iniciar nodo" abre el servidor en `0.0.0.0:47800`, "Detener nodo" y la retirada de autorización lo apagan y el estado muestra la dirección real
 - [x] 2026-12-27 — Usar `nexus-platform` en `nexus-app` (`nombre_equipo()`) y en `nexus-resources` (`directorio_datos()` para `nexus.db`)
+- [x] 2026-12-27 — Descubrimiento de nodos en la LAN con difusión UDP (`nexus-p2p`) y pantalla "Equipos en la LAN" con nombre, dirección y estado (`Equipo`, `Activo`/`Inactivo`)
 
 ## Pruebas y entrega
 - [x] 2026-12-27 — Agregar la primera prueba de `resources::puede_compartir` (2 pruebas)
@@ -75,4 +76,7 @@ Estados: `[ ]` pendiente · `[x]` hecha · `[~]` en curso
 - [x] 2026-12-27 — Integrar `nexus-app` con el nodo P2P real, con Tokio y estado real en la interfaz
 - [x] 2026-12-27 — Guardar en SQLite la autorización del propietario y su alcance, con fecha y retirada (`nexus-resources/src/almacen.rs`)
 - [x] 2026-12-27 — El nodo iniciado desde la interfaz arranca con autorización aplicada y responde `autorizado = true` a otros nodos
+- [x] 2026-12-27 — Descubrimiento UDP (puerto 47801) y pantalla de equipos en la interfaz; verificado en la ventana real con un anuncio de prueba
+- [ ] Refrescar la pantalla de equipos con un temporizador para marcar equipos `Inactivo` sin esperar otro anuncio
+- [ ] Probar el descubrimiento entre dos PC reales en la misma LAN
 - [ ] Conectar el almacén SQLite con la casilla de la interfaz para que el permiso dure entre sesiones

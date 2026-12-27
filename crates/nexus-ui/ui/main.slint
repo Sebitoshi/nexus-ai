@@ -1,17 +1,27 @@
 import { Button, CheckBox, VerticalBox } from "std-widgets.slint";
 
+export struct Equipo {
+    nombre: string,
+    id: string,
+    direccion: string,
+    estado: string,
+}
+
 export component MainWindow inherits Window {
     title: "NEXUS AI";
     width: 520px;
-    height: 300px;
+    height: 380px;
 
     in-out property <string> estado: "Nodo detenido";
     in-out property <bool> autorizado: false;
+    in-out property <bool> ver_equipos: false;
+    in-out property <[Equipo]> equipos;
 
     callback iniciar();
     callback detener();
+    callback cambiar_vista();
 
-    VerticalBox {
+    if !root.ver_equipos: VerticalBox {
         padding: 16px;
         spacing: 12px;
         alignment: center;
@@ -51,6 +61,51 @@ export component MainWindow inherits Window {
         Text {
             text: root.estado;
             horizontal-alignment: center;
+        }
+
+        Button {
+            text: "Ver equipos";
+            clicked => { root.cambiar_vista(); }
+        }
+    }
+
+    if root.ver_equipos: VerticalBox {
+        padding: 16px;
+        spacing: 12px;
+
+        Text {
+            text: "Equipos en la LAN";
+            font-size: 18px;
+            horizontal-alignment: center;
+        }
+
+        if root.equipos.length == 0: Text {
+            text: "No se encontraron equipos";
+            horizontal-alignment: center;
+        }
+
+        for equipo in root.equipos: VerticalBox {
+            spacing: 2px;
+
+            Text {
+                text: equipo.nombre;
+                font-size: 15px;
+            }
+
+            Text {
+                text: equipo.direccion;
+                font-size: 12px;
+            }
+
+            Text {
+                text: equipo.estado;
+                font-size: 12px;
+            }
+        }
+
+        Button {
+            text: "Volver";
+            clicked => { root.cambiar_vista(); }
         }
     }
 }

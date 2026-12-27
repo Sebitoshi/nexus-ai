@@ -50,3 +50,11 @@ message Mensaje {
     RespuestaRecursos respuesta_recursos = 4;
   }
 }
+
+// Anuncio de descubrimiento que se envía por difusión UDP en la LAN.
+message Anuncio {
+  uint32 version_protocolo = 1;
+  string id_nodo = 2;
+  string nombre_equipo = 3;
+  uint32 puerto = 4;
+}
