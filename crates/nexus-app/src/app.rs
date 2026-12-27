@@ -20,3 +20,34 @@ pub fn iniciar_nodo(autorizado: bool) -> &'static str {
 pub fn detener_nodo() -> &'static str {
     "Nodo detenido"
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn estado_inicial_es_detenido() {
+        assert_eq!(estado_inicial(), "Nodo detenido");
+    }
+
+    #[test]
+    fn iniciar_con_autorizacion_inicia_el_nodo() {
+        assert_eq!(
+            iniciar_nodo(true),
+            "Nodo iniciado: compartiendo recursos autorizados"
+        );
+    }
+
+    #[test]
+    fn iniciar_sin_autorizacion_es_rechazado() {
+        assert_eq!(
+            iniciar_nodo(false),
+            "No se puede iniciar: falta autorización del propietario"
+        );
+    }
+
+    #[test]
+    fn detener_deja_el_nodo_detenido() {
+        assert_eq!(detener_nodo(), "Nodo detenido");
+    }
+}

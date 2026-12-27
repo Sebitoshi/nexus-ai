@@ -22,6 +22,7 @@ Paquetes del workspace de Cargo. El manifiesto raíz define los miembros, la ver
 - 2026-12-27 — Comandos del workspace: `cargo check --workspace`, `cargo test --workspace`, `cargo fmt --check`, `cargo clippy --workspace`.
 - 2026-12-27 — Dependencias compartidas nuevas: `tokio` 1.55, `prost` 0.14.6, `prost-build` 0.14.6 y `protoc-bin-vendored` 3.3.0 (incluye `protoc`, no hace falta instalarlo).
 - 2026-12-27 — `nexus-platform` concentra el código específico de cada sistema operativo. Los módulos centrales no usan `cfg(windows)` ni dependencias de Windows.
+- 2026-12-27 — Pruebas de interfaz en `nexus-app` con `i-slint-backend-testing = "=1.19.1"` (solo `dev-dependency`) y `with_debug_info(true)` en `nexus-ui/build.rs`. Si se actualiza Slint, actualizar también la versión exacta de esa dependencia.
 
 ## Pendientes
 - [ ] Conectar `nexus-p2p`, `nexus-ai` y `nexus-vscode` a `nexus-app`.

@@ -2,12 +2,15 @@
 //! Red P2P descentralizada en LAN sin Internet para compartir recursos y ejecutar IA distribuida.
 
 mod app;
+#[cfg(test)]
+mod pruebas_interfaz;
 
 use nexus_ui::MainWindow;
 use slint::ComponentHandle;
 
-fn main() -> Result<(), slint::PlatformError> {
-    let window = MainWindow::new()?;
+/// Conecta la ventana con la capa de aplicación.
+/// La usan `main` y las pruebas de interfaz.
+fn conectar_ventana(window: &MainWindow) {
     window.set_estado(app::estado_inicial().into());
 
     let weak = window.as_weak();
@@ -24,6 +27,10 @@ fn main() -> Result<(), slint::PlatformError> {
             window.set_estado(app::detener_nodo().into());
         }
     });
+}
 
+fn main() -> Result<(), slint::PlatformError> {
+    let window = MainWindow::new()?;
+    conectar_ventana(&window);
     window.run()
 }

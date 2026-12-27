@@ -56,6 +56,7 @@ Estados: `[ ]` pendiente · `[x]` hecha · `[~]` en curso
 ## Pruebas y entrega
 - [x] 2026-12-27 — Agregar la primera prueba de `resources::puede_compartir` (2 pruebas)
 - [x] 2026-12-27 — Pasar `cargo check`, `cargo build`, `cargo test`, `cargo fmt --check` y `cargo clippy` en Windows
+- [x] 2026-12-27 — Agregar pruebas automáticas de la lógica de la interfaz (4 headless en `nexus-app` y 4 de `app`)
 - [ ] Preparar instalador de Windows
 - [ ] Probar la instalación y el uso sin Internet
 - [ ] (Se agregarán más tareas cuando avance el diseño.)
@@ -67,3 +68,4 @@ Estados: `[ ]` pendiente · `[x]` hecha · `[~]` en curso
 - [x] 2026-12-27 — Decisiones de arquitectura Windows primero actualizadas
 - [x] 2026-12-27 — Primera versión del nodo P2P con Tokio y Protocol Buffers, con 3 pruebas
 - [x] 2026-12-27 — Módulo de plataforma `nexus-platform` con abstracciones por sistema operativo, con 4 pruebas
+- [x] 2026-12-27 — Pruebas automáticas de la interfaz (iniciar, detener y retirada de autorización) con el backend de pruebas de Slint
