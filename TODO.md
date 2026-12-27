@@ -74,4 +74,5 @@ Estados: `[ ]` pendiente · `[x]` hecha · `[~]` en curso
 - [x] 2026-12-27 — Integrar `nexus-platform` en `nexus-app` y `nexus-resources`
 - [x] 2026-12-27 — Integrar `nexus-app` con el nodo P2P real, con Tokio y estado real en la interfaz
 - [x] 2026-12-27 — Guardar en SQLite la autorización del propietario y su alcance, con fecha y retirada (`nexus-resources/src/almacen.rs`)
+- [x] 2026-12-27 — El nodo iniciado desde la interfaz arranca con autorización aplicada y responde `autorizado = true` a otros nodos
 - [ ] Conectar el almacén SQLite con la casilla de la interfaz para que el permiso dure entre sesiones

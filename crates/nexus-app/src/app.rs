@@ -83,9 +83,17 @@ pub fn identidad_nodo() -> (String, String) {
 }
 
 /// Crea el nodo P2P de este equipo con su nombre real.
-pub fn crear_nodo() -> NodoP2p {
+///
+/// Solo queda autorizado a compartir recursos si `autorizado` es `true`.
+pub fn crear_nodo(autorizado: bool) -> NodoP2p {
     let (id, nombre) = identidad_nodo();
-    NodoP2p::nuevo(id, nombre)
+    let nodo = NodoP2p::nuevo(id, nombre);
+    if puede_compartir(autorizado) {
+        // Todavía no se miden recursos reales; se autoriza el nodo con lista vacía.
+        nodo.autorizar(Vec::new())
+    } else {
+        nodo
+    }
 }
 
 /// Mensaje de estado para un nodo iniciado, con su dirección real.
@@ -113,7 +121,7 @@ pub fn iniciar_nodo_en(autorizado: bool, direccion: &str) -> Result<NodoEnEjecuc
 
     let runtime =
         Runtime::new().map_err(|error| format!("No se pudo crear el runtime: {error}"))?;
-    let nodo = crear_nodo();
+    let nodo = crear_nodo(true);
     let servidor = runtime
         .block_on(nodo.escuchar(direccion))
         .map_err(|error| format!("No se pudo iniciar el nodo en {direccion}: {error}"))?;
@@ -185,9 +193,31 @@ mod tests {
 
     #[test]
     fn el_nodo_se_crea_con_la_identidad_local() {
-        let nodo = crear_nodo();
+        let nodo = crear_nodo(true);
         let (id, nombre) = identidad_nodo();
         assert_eq!(nodo.id(), id);
         assert_eq!(nodo.nombre_equipo(), nombre);
+    }
+
+    #[test]
+    fn crear_nodo_solo_autoriza_con_permiso() {
+        assert!(crear_nodo(true).autorizado());
+        assert!(!crear_nodo(false).autorizado());
+    }
+
+    #[test]
+    fn el_servidor_iniciado_responde_autorizado_a_otro_nodo() {
+        let nodo = iniciar_nodo_en(true, "127.0.0.1:0").expect("no se pudo iniciar el nodo");
+        let direccion = nodo.direccion();
+        let cliente = NodoP2p::nuevo("cliente-prueba", "PC-B");
+        let runtime = Runtime::new().expect("no se pudo crear el runtime del cliente");
+
+        let respuesta = runtime
+            .block_on(cliente.conectar(direccion))
+            .expect("no se pudo conectar al nodo");
+
+        assert_eq!(respuesta.id_nodo, identidad_nodo().0);
+        assert!(respuesta.autorizado);
+        nodo.detener();
     }
 }
