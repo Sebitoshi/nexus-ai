@@ -14,9 +14,10 @@ Interfaz de usuario con Slint. La ventana principal está en `main.slint` y se c
 - 2026-12-27 — El texto de estado y la autorización son propiedades de la ventana; `main.rs` los actualiza.
 - 2026-12-27 — Interfaz completa en Rust + Slint, como aplicación nativa de Windows.
 - 2026-12-27 — Verificar la compilación de Slint con MSVC antes de afirmar compatibilidad.
+- 2026-12-27 — Verificado: Slint 1.19.1 compila con MSVC en Windows y genera el binario.
 
 ## Pendientes
 - [ ] Agregar pantalla de equipos de la LAN.
 - [ ] Agregar pantalla de recursos compartidos y modelos locales.
 - [ ] Mostrar el estado real del nodo.
-- [ ] Verificar la compilación de Slint con la toolchain MSVC en Windows.
+- [x] 2026-12-27 — Verificar la compilación de Slint con la toolchain MSVC en Windows.

@@ -12,10 +12,10 @@ Estados: `[ ]` pendiente · `[x]` hecha · `[~]` en curso
 - [x] 2026-12-27 — Definir la regla Windows primero y el diseño preparado para Linux y Android
 
 ## Entorno de Windows
-- [ ] Instalar Rust stable con toolchain MSVC en el equipo (no está instalado)
-- [ ] Verificar los targets de Rust instalados (`rustup target list --installed`)
-- [ ] Verificar Visual Studio Build Tools (C++ MSVC)
-- [ ] Fijar versiones de Rust, Slint y las demás dependencias después de la primera compilación
+- [x] 2026-12-27 — Instalar Rust stable con toolchain MSVC (`rustc 1.101.0`, `stable-x86_64-pc-windows-msvc`)
+- [x] 2026-12-27 — Verificar los targets de Rust instalados: `x86_64-pc-windows-msvc`
+- [x] 2026-12-27 — Verificar Visual Studio Community 2026 y MSVC 14.52
+- [x] 2026-12-27 — Slint 1.19.1 fijado en `Cargo.lock`; las demás dependencias se fijarán al añadirlas
 
 ## Base del repositorio
 - [x] Crear `AGENTS.md` en la raíz con reglas y orden
@@ -28,7 +28,7 @@ Estados: `[ ]` pendiente · `[x]` hecha · `[~]` en curso
 - [ ] Reorganizar el proyecto en Cargo Workspaces
 
 ## Compatibilidad (verificar en Windows)
-- [ ] Compilación de Slint con MSVC
+- [x] 2026-12-27 — Compilación de Slint 1.19.1 con MSVC
 - [ ] Compilación de llama.cpp con MSVC
 - [ ] Dependencias nativas de rust-libp2p y Quinn
 - [ ] Uso de APIs de Windows solo a través de abstracciones
@@ -47,12 +47,13 @@ Estados: `[ ]` pendiente · `[x]` hecha · `[~]` en curso
 - [x] 2026-12-27 — Crear la estructura de carpetas (interfaz, nodo P2P, motor de IA, integración VS Code)
 - [x] 2026-12-27 — Crear la aplicación base en Rust con Slint
 - [x] 2026-12-27 — Crear un `AGENTS.md` por cada carpeta nueva
-- [ ] Compilar y ejecutar la aplicación por primera vez (`cargo run`) en Windows
+- [x] 2026-12-27 — Compilar por primera vez en Windows (`cargo build` genera `target/debug/nexus-ai.exe`)
+- [ ] Ejecutar la ventana por primera vez (`cargo run`) y revisarla
 - [ ] Agregar el runtime de Tokio a la aplicación
 
 ## Pruebas y entrega
-- [ ] Agregar la primera prueba de `resources::puede_compartir`
-- [ ] Pasar `cargo check`, `cargo test`, `cargo fmt --check` y `cargo clippy` en Windows
+- [x] 2026-12-27 — Agregar la primera prueba de `resources::puede_compartir` (2 pruebas)
+- [x] 2026-12-27 — Pasar `cargo check`, `cargo build`, `cargo test`, `cargo fmt --check` y `cargo clippy` en Windows
 - [ ] Preparar instalador de Windows
 - [ ] Probar la instalación y el uso sin Internet
 - [ ] (Se agregarán más tareas cuando avance el diseño.)

@@ -10,10 +10,11 @@ Léelo antes de tocar cualquier archivo. Cada carpeta tiene su propio `AGENTS.md
 | Nombre del proyecto | NEXUS AI |
 | Descripción | Red P2P descentralizada en una red local (LAN) sin Internet. Comparte recursos entre equipos y ejecuta IA distribuida con modelos locales. Se integra con VS Code. |
 | Versión de la especificación | 1.0 |
-| Estado | Inicio — base mínima en Rust/Slint; arquitectura Windows-first definida |
+| Estado | Base mínima compilada y probada en Windows (`cargo check`, `build`, `test`, `fmt --check`, `clippy` pasan) |
 | Fecha de inicio | 2026-12-27 |
 | Plataforma inicial | Windows 10/11 de 64 bits (terminal en Git Bash) |
-| Toolchain | Rust stable, MSVC toolchain |
+| Toolchain | Rust 1.101.0 stable, MSVC (`stable-x86_64-pc-windows-msvc`), Visual Studio Community 2026 (MSVC 14.52) |
+| Versiones de dependencias | Slint 1.19.1 (fijada en `Cargo.lock`) |
 | Repositorio remoto | `https://github.com/Sebitoshi/nexus-ai.git` |
 | Ruta local | `C:\Users\Areiza\.config\freebuff-desktop\local-projects\802d0bfd-465e-460e-b620-f01fc03a3625` |
 | Idioma de trabajo | Español |
@@ -178,6 +179,7 @@ La reorganización en Cargo Workspaces está pendiente (ver `TODO.md`).
 | `README.md` | Presentación, especificación y uso |
 | `TODO.md` | Lista general de tareas |
 | `Cargo.toml` | Manifiesto de Rust: nombre, versión y dependencias (`slint`) |
+| `Cargo.lock` | Versiones exactas de las dependencias (se sube al repositorio) |
 | `build.rs` | Compila `src/ui/main.slint` antes de construir |
 | `.gitignore` | Excluye `target/`, `.env` y `.freebuff/` |
 
@@ -191,6 +193,8 @@ La reorganización en Cargo Workspaces está pendiente (ver `TODO.md`).
 - **2026-12-27** — Se agrega la regla de Git en `AGENTS.md`: un commit por cada bloque de cambios y `git push` solo si el usuario lo pide.
 - **2026-12-27** — Se conecta el remoto `origin` (GitHub) y se sube la rama `main`. Desde ahora cada cambio se confirma y se sube.
 - **2026-12-27** — Se actualizan las decisiones de arquitectura y desarrollo a Windows primero: Rust stable con MSVC, Slint, Tokio, rust-libp2p, Quinn, Rayon, SQLite, llama.cpp, Protocol Buffers y Cargo Workspaces. Diseño preparado para Linux y Android, sin desarrollarlos todavía.
+- **2026-12-27** — Se instala Rust 1.101.0 (`stable-x86_64-pc-windows-msvc`) con `winget install Rustlang.Rustup`. Se verifican los targets instalados (`x86_64-pc-windows-msvc`) y MSVC 14.52.
+- **2026-12-27** — Primera compilación y pruebas en Windows: `cargo check`, `cargo build`, `cargo test` (2 pruebas de `resources::puede_compartir`), `cargo fmt --check` y `cargo clippy` pasan. Slint 1.19.1 compila con MSVC y se genera `target/debug/nexus-ai.exe`. Solo se probó Windows.
 
 ## 7. Cómo se pide un cambio (para quien trabaja aquí)
 

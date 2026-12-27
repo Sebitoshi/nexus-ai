@@ -42,11 +42,11 @@ Inicio — base mínima en Rust/Slint. Ver `TODO.md` para las tareas y `AGENTS.m
 
 ## Requisitos (Windows)
 - Windows 10/11 de 64 bits
-- Rust stable con toolchain MSVC (instalar con `winget install Rustlang.Rustup` o desde https://rustup.rs)
-- Visual Studio Build Tools (componentes de C++ de MSVC)
+- Rust 1.101.0 stable con toolchain MSVC (`stable-x86_64-pc-windows-msvc`), instalado con `winget install Rustlang.Rustup` o desde https://rustup.rs
+- Visual Studio Community 2026 con MSVC 14.52 (componentes de C++)
 - VS Code (para la integración)
 
-Las versiones exactas se fijarán después de la primera compilación.
+Slint 1.19.1 queda fijado en `Cargo.lock`. Primera compilación verificada en Windows el 2026-12-27: pasan `cargo check`, `cargo build`, `cargo test` (2 pruebas), `cargo fmt --check` y `cargo clippy`. Solo se verificó Windows.
 
 ## Compilar y probar
 ```bash
