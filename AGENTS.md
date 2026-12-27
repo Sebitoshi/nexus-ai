@@ -195,6 +195,7 @@ La reorganización en Cargo Workspaces está pendiente (ver `TODO.md`).
 - **2026-12-27** — Se actualizan las decisiones de arquitectura y desarrollo a Windows primero: Rust stable con MSVC, Slint, Tokio, rust-libp2p, Quinn, Rayon, SQLite, llama.cpp, Protocol Buffers y Cargo Workspaces. Diseño preparado para Linux y Android, sin desarrollarlos todavía.
 - **2026-12-27** — Se instala Rust 1.101.0 (`stable-x86_64-pc-windows-msvc`) con `winget install Rustlang.Rustup`. Se verifican los targets instalados (`x86_64-pc-windows-msvc`) y MSVC 14.52.
 - **2026-12-27** — Primera compilación y pruebas en Windows: `cargo check`, `cargo build`, `cargo test` (2 pruebas de `resources::puede_compartir`), `cargo fmt --check` y `cargo clippy` pasan. Slint 1.19.1 compila con MSVC y se genera `target/debug/nexus-ai.exe`. Solo se probó Windows.
+- **2026-12-27** — Se ejecuta la ventana con `cargo run` y se revisa en Windows: casilla de autorización, botones y texto de estado funcionan. Corrección: al quitar la autorización con el nodo iniciado, el nodo no se detenía; se agregó `changed autorizado` en `src/ui/main.slint` para llamar a `detener()`. Revisado de nuevo y confirmado. La revisión de la interfaz fue manual, sin pruebas automáticas de UI.
 
 ## 7. Cómo se pide un cambio (para quien trabaja aquí)
 

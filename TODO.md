@@ -48,7 +48,7 @@ Estados: `[ ]` pendiente · `[x]` hecha · `[~]` en curso
 - [x] 2026-12-27 — Crear la aplicación base en Rust con Slint
 - [x] 2026-12-27 — Crear un `AGENTS.md` por cada carpeta nueva
 - [x] 2026-12-27 — Compilar por primera vez en Windows (`cargo build` genera `target/debug/nexus-ai.exe`)
-- [ ] Ejecutar la ventana por primera vez (`cargo run`) y revisarla
+- [x] 2026-12-27 — Ejecutar la ventana por primera vez (`cargo run`) y revisarla: casilla, botones y texto de estado funcionan; se corrigió que el nodo no se detenía al quitar la autorización
 - [ ] Agregar el runtime de Tokio a la aplicación
 
 ## Pruebas y entrega

@@ -46,7 +46,7 @@ Inicio — base mínima en Rust/Slint. Ver `TODO.md` para las tareas y `AGENTS.m
 - Visual Studio Community 2026 con MSVC 14.52 (componentes de C++)
 - VS Code (para la integración)
 
-Slint 1.19.1 queda fijado en `Cargo.lock`. Primera compilación verificada en Windows el 2026-12-27: pasan `cargo check`, `cargo build`, `cargo test` (2 pruebas), `cargo fmt --check` y `cargo clippy`. Solo se verificó Windows.
+Slint 1.19.1 queda fijado en `Cargo.lock`. Primera compilación verificada en Windows el 2026-12-27: pasan `cargo check`, `cargo build`, `cargo test` (2 pruebas), `cargo fmt --check` y `cargo clippy`. Solo se verificó Windows. La ventana se ejecutó y se revisó de forma manual: la casilla de autorización activa "Iniciar nodo", el estado cambia al iniciar y al detener, y al quitar la autorización el nodo se detiene.
 
 ## Compilar y probar
 ```bash
