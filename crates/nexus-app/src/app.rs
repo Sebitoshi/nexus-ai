@@ -14,7 +14,7 @@ use nexus_platform::nombre_equipo;
 use nexus_resources::administrador::alcance_permitido;
 use nexus_resources::{
     puede_compartir, AdministradorRecursos, AlmacenAutorizaciones, InstantaneaRecursos,
-    LimitesRecursos, RecursoOferta, TipoRecurso,
+    LimitesRecursos, ModoParticipacion, RecursoOferta, TipoRecurso,
 };
 use tokio::runtime::Runtime;
 
@@ -292,7 +292,7 @@ pub fn estado_inicial() -> String {
 /// Arranca el servidor P2P en la dirección indicada, sin foto de recursos todavía.
 #[cfg(test)]
 pub fn iniciar_nodo_en(autorizado: bool, direccion: &str) -> Result<NodoEnEjecucion, String> {
-    iniciar_nodo_con_instantanea(autorizado, None, direccion)
+    iniciar_nodo_con_instantanea(autorizado, None, false, direccion)
 }
 
 /// Resumen de recursos listo para mostrar en la interfaz.
@@ -451,6 +451,18 @@ pub fn describir_recursos(instantanea: &InstantaneaRecursos) -> VistaRecursos {
 /// Recupera el consentimiento guardado: `true` solo si hay autorización activa.
 pub fn recuperar_consentimiento(almacen: &AlmacenAutorizaciones) -> bool {
     matches!(almacen.activa(), Ok(Some(autorizacion)) if autorizacion.activa())
+}
+
+/// Recupera el modo de participación guardado (Consumidor por defecto).
+pub fn recuperar_modo_participacion(almacen: &AlmacenAutorizaciones) -> ModoParticipacion {
+    almacen
+        .modo_participacion()
+        .unwrap_or(ModoParticipacion::Consumidor)
+}
+
+/// Indica si el nodo debe aceptar ejecutar tareas para otros según el modo guardado.
+pub fn acepta_tareas_segun_modo(almacen: &AlmacenAutorizaciones) -> bool {
+    recuperar_modo_participacion(almacen).puede_ejecutar_tareas()
 }
 
 /// Otorga (o actualiza) el consentimiento explícito en SQLite con los límites y el
@@ -647,18 +659,21 @@ pub fn aplicar_instantanea_a_nodo(
 
 /// Inicia el nodo con la última foto de recursos (si existe) para compartir capacidades.
 /// Si no hay foto todavía, el nodo arranca autorizado con listas vacías y se actualiza
-/// en cuanto llega la primera supervisión.
+/// en cuanto llega la primera supervisión. `acepta_tareas` indica si el nodo ejecuta
+/// tareas para otros (colaborador o híbrido).
 pub fn iniciar_nodo_con(
     autorizado: bool,
     instantanea: Option<&InstantaneaRecursos>,
+    acepta_tareas: bool,
 ) -> Result<NodoEnEjecucion, String> {
-    iniciar_nodo_con_instantanea(autorizado, instantanea, &direccion_escucha())
+    iniciar_nodo_con_instantanea(autorizado, instantanea, acepta_tareas, &direccion_escucha())
 }
 
 /// Igual que [`iniciar_nodo_con`], escuchando en la dirección indicada.
 pub fn iniciar_nodo_con_instantanea(
     autorizado: bool,
     instantanea: Option<&InstantaneaRecursos>,
+    acepta_tareas: bool,
     direccion: &str,
 ) -> Result<NodoEnEjecucion, String> {
     if !puede_compartir(autorizado) {
@@ -669,7 +684,7 @@ pub fn iniciar_nodo_con_instantanea(
     let runtime =
         Runtime::new().map_err(|error| format!("No se pudo crear el runtime: {error}"))?;
     let (id_nodo, _) = identidad_nodo();
-    let nodo = match instantanea {
+    let mut nodo = match instantanea {
         Some(instantanea) => {
             let (_, nombre) = identidad_nodo();
             let nodo = NodoP2p::nuevo(id_nodo.clone(), nombre);
@@ -678,6 +693,7 @@ pub fn iniciar_nodo_con_instantanea(
         }
         None => crear_nodo(true),
     };
+    nodo.acepta_tareas = acepta_tareas;
     let servidor = runtime
         .block_on(nodo.clone().escuchar(direccion))
         .map_err(|error| format!("No se pudo iniciar el nodo en {direccion}: {error}"))?;
@@ -1039,7 +1055,7 @@ mod tests {
     fn el_nodo_iniciado_comparte_capacidades_y_las_actualiza_en_caliente() {
         let mut admin = AdministradorRecursos::nuevo(LimitesRecursos::default(), true);
         let instantanea = admin.actualizar(hardware_sintetico(), 1000);
-        let nodo = iniciar_nodo_con_instantanea(true, Some(&instantanea), "127.0.0.1:0")
+        let nodo = iniciar_nodo_con_instantanea(true, Some(&instantanea), true, "127.0.0.1:0")
             .expect("no se pudo iniciar el nodo");
         let cliente = NodoP2p::nuevo("cliente-prueba", "PC-B");
         let runtime = Runtime::new().expect("runtime del cliente");

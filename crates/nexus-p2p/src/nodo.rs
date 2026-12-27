@@ -324,6 +324,26 @@ fn construir_respuesta_tarea(nodo: &NodoP2p, tarea: v1::SolicitudTarea) -> v1::R
             resultado: tarea.carga,
             error: String::new(),
         }
+    } else if tarea.tipo == "contar" {
+        let cantidad = tarea.carga.len() as u64;
+        v1::RespuestaTarea {
+            id_tarea: tarea.id_tarea,
+            id_nodo_ejecutor: nodo.id.clone(),
+            aceptada: true,
+            completada: true,
+            resultado: cantidad.to_le_bytes().to_vec(),
+            error: String::new(),
+        }
+    } else if tarea.tipo == "mayusculas" {
+        let resultado: Vec<u8> = tarea.carga.iter().map(|b| b.to_ascii_uppercase()).collect();
+        v1::RespuestaTarea {
+            id_tarea: tarea.id_tarea,
+            id_nodo_ejecutor: nodo.id.clone(),
+            aceptada: true,
+            completada: true,
+            resultado,
+            error: String::new(),
+        }
     } else {
         v1::RespuestaTarea {
             id_tarea: tarea.id_tarea,

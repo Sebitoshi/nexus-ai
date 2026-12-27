@@ -174,7 +174,8 @@ pub(crate) fn conectar_ventana_con_almacen(
             return; // El nodo ya está iniciado.
         }
         let instantanea = guard.admin.ultima().cloned();
-        match app::iniciar_nodo_con(window.get_autorizado(), instantanea.as_ref()) {
+        let acepta_tareas = app::acepta_tareas_segun_modo(&guard.almacen);
+        match app::iniciar_nodo_con(window.get_autorizado(), instantanea.as_ref(), acepta_tareas) {
             Ok(mut en_ejecucion) => {
                 let mut mensaje = app::mensaje_iniciado(en_ejecucion.direccion());
                 guard.equipos.limpiar();
