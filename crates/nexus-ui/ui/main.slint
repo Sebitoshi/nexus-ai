@@ -1,4 +1,4 @@
-import { Button, CheckBox, SpinBox, VerticalBox } from "std-widgets.slint";
+import { CheckBox, Palette, ScrollView, SpinBox } from "std-widgets.slint";
 
 export struct Equipo {
     nombre: string,
@@ -7,12 +7,563 @@ export struct Equipo {
     estado: string,
 }
 
+/// Tokens del sistema de diseño oscuro de NEXUS AI.
+/// No usar colores sueltos fuera de este bloque.
+global Tema {
+    // Superficies (slate oscuro en capas, sin negro puro)
+    out property <color> fondo: #0b0f17;
+    out property <color> cabecera: #0f1522;
+    out property <color> superficie: #121826;
+    out property <color> superficie_alt: #182132;
+    out property <color> superficie_hover: #1e293b;
+    out property <color> superficie_activa: #243247;
+
+    // Bordes sutiles de 1px
+    out property <color> borde: #243044;
+    out property <color> borde_suave: #1c2638;
+    out property <color> borde_fuerte: #33445f;
+    out property <color> borde_acento: #0ea5e966;
+
+    // Marca y acento principal (cyan eléctrico / sky)
+    out property <color> acento: #38bdf8;
+    out property <color> acento_hover: #7dd3fc;
+    out property <color> acento_fondo: #0c4a6e55;
+    out property <color> primario: #0284c7;
+    out property <color> primario_hover: #0ea5e9;
+    out property <color> primario_activo: #0369a1;
+    out property <color> deshabilitado_fondo: #1e293b;
+    out property <color> deshabilitado_texto: #64748b;
+
+    // Semántica de estados
+    out property <color> exito: #34d399;
+    out property <color> exito_fondo: #064e3b66;
+    out property <color> exito_borde: #10b98166;
+    out property <color> aviso: #fbbf24;
+    out property <color> aviso_fondo: #78350f44;
+    out property <color> aviso_borde: #f59e0b55;
+    out property <color> peligro: #f87171;
+    out property <color> peligro_fondo: #7f1d1d44;
+    out property <color> peligro_hover: #991b1b66;
+    out property <color> peligro_borde: #ef444466;
+    out property <color> neutro_punto: #64748b;
+    out property <color> neutro_fondo: #1e293b99;
+
+    // Texto (alto contraste)
+    out property <color> texto: #f1f5f9;
+    out property <color> texto_secundario: #94a3b8;
+    out property <color> texto_tenue: #64748b;
+    out property <color> texto_sobre_primario: #f8fafc;
+
+    // Radios
+    out property <length> radio_sm: 8px;
+    out property <length> radio_md: 12px;
+    out property <length> radio_lg: 16px;
+    out property <length> radio_pildora: 999px;
+
+    // Espaciados (múltiplos de 4px)
+    out property <length> espacio_xs: 4px;
+    out property <length> espacio_sm: 8px;
+    out property <length> espacio_md: 12px;
+    out property <length> espacio_lg: 16px;
+    out property <length> espacio_xl: 20px;
+}
+
+/// Emblema geométrico de red P2P (triángulo de nodos conectados).
+component LogoNexus inherits Rectangle {
+    width: 36px;
+    height: 36px;
+    border-radius: Tema.radio_sm;
+    background: Tema.acento_fondo;
+    border-width: 1px;
+    border-color: Tema.borde_acento;
+
+    Path {
+        x: 6px;
+        y: 6px;
+        width: 24px;
+        height: 24px;
+        stroke: Tema.acento;
+        stroke-width: 1.6px;
+        commands: "M 12 4 L 4 19 M 12 4 L 20 19 M 4 19 L 20 19";
+    }
+
+    Rectangle { x: 15px; y: 7px; width: 6px; height: 6px; border-radius: 3px; background: Tema.acento; }
+    Rectangle { x: 7px; y: 22px; width: 6px; height: 6px; border-radius: 3px; background: Tema.exito; }
+    Rectangle { x: 23px; y: 22px; width: 6px; height: 6px; border-radius: 3px; background: Tema.acento_hover; }
+}
+
+/// Icono geométrico de chip/CPU.
+component IconoCpu inherits Rectangle {
+    width: 36px;
+    height: 36px;
+    border-radius: Tema.radio_sm;
+    background: Tema.acento_fondo;
+    border-width: 1px;
+    border-color: Tema.borde_acento;
+
+    // Pines verticales
+    Rectangle { x: 12px; y: 7px; width: 2px; height: 4px; background: Tema.acento; border-radius: 1px; }
+    Rectangle { x: 17px; y: 7px; width: 2px; height: 4px; background: Tema.acento; border-radius: 1px; }
+    Rectangle { x: 22px; y: 7px; width: 2px; height: 4px; background: Tema.acento; border-radius: 1px; }
+    Rectangle { x: 12px; y: 25px; width: 2px; height: 4px; background: Tema.acento; border-radius: 1px; }
+    Rectangle { x: 17px; y: 25px; width: 2px; height: 4px; background: Tema.acento; border-radius: 1px; }
+    Rectangle { x: 22px; y: 25px; width: 2px; height: 4px; background: Tema.acento; border-radius: 1px; }
+    // Pines horizontales
+    Rectangle { x: 7px; y: 12px; width: 4px; height: 2px; background: Tema.acento; border-radius: 1px; }
+    Rectangle { x: 7px; y: 17px; width: 4px; height: 2px; background: Tema.acento; border-radius: 1px; }
+    Rectangle { x: 7px; y: 22px; width: 4px; height: 2px; background: Tema.acento; border-radius: 1px; }
+    Rectangle { x: 25px; y: 12px; width: 4px; height: 2px; background: Tema.acento; border-radius: 1px; }
+    Rectangle { x: 25px; y: 17px; width: 4px; height: 2px; background: Tema.acento; border-radius: 1px; }
+    Rectangle { x: 25px; y: 22px; width: 4px; height: 2px; background: Tema.acento; border-radius: 1px; }
+    // Cuerpo
+    Rectangle {
+        x: 11px;
+        y: 11px;
+        width: 14px;
+        height: 14px;
+        border-radius: 3px;
+        background: Tema.superficie;
+        border-width: 1.5px;
+        border-color: Tema.acento;
+
+        Rectangle {
+            x: 4px;
+            y: 4px;
+            width: 6px;
+            height: 6px;
+            border-radius: 1.5px;
+            background: Tema.acento;
+        }
+    }
+}
+
+/// Icono geométrico de red / equipos LAN.
+component IconoRed inherits Rectangle {
+    in property <color> color_icono: Tema.exito;
+    in property <color> color_fondo: Tema.exito_fondo;
+    in property <color> color_borde: Tema.exito_borde;
+
+    width: 36px;
+    height: 36px;
+    border-radius: Tema.radio_sm;
+    background: root.color_fondo;
+    border-width: 1px;
+    border-color: root.color_borde;
+
+    Rectangle {
+        x: 9px;
+        y: 10px;
+        width: 18px;
+        height: 12px;
+        border-radius: 2px;
+        background: transparent;
+        border-width: 1.6px;
+        border-color: root.color_icono;
+    }
+    Rectangle {
+        x: 17px;
+        y: 22px;
+        width: 2px;
+        height: 3px;
+        background: root.color_icono;
+    }
+    Rectangle {
+        x: 12px;
+        y: 25px;
+        width: 12px;
+        height: 2px;
+        border-radius: 1px;
+        background: root.color_icono;
+    }
+}
+
+/// Píldora de estado con punto de color y texto (nunca comunica solo con color).
+component InsigniaEstado inherits Rectangle {
+    in property <string> texto;
+    in property <color> color_punto: Tema.neutro_punto;
+    in property <color> color_texto: Tema.texto_secundario;
+    in property <color> color_fondo: Tema.neutro_fondo;
+    in property <color> color_borde: Tema.borde;
+
+    horizontal-stretch: 0;
+    vertical-stretch: 0;
+    width: contenido.preferred-width;
+    height: 26px;
+    border-radius: Tema.radio_pildora;
+    background: root.color_fondo;
+    border-width: 1px;
+    border-color: root.color_borde;
+
+    contenido := HorizontalLayout {
+        padding-left: 10px;
+        padding-right: 12px;
+        spacing: 6px;
+        alignment: center;
+
+        Rectangle {
+            width: 7px;
+            height: 7px;
+            y: (parent.height - self.height) / 2;
+            border-radius: 4px;
+            background: root.color_punto;
+        }
+
+        Text {
+            text: root.texto;
+            font-size: 11px;
+            font-weight: 600;
+            color: root.color_texto;
+            vertical-alignment: center;
+        }
+    }
+}
+
+/// Botón principal de acción (CTA).
+component BotonPrimario inherits Rectangle {
+    in property <string> texto;
+    in property <bool> habilitado: true;
+    callback pulsado();
+
+    height: 38px;
+    min-width: 124px;
+    border-radius: Tema.radio_sm;
+    background: !root.habilitado ? Tema.deshabilitado_fondo
+        : area.pressed ? Tema.primario_activo
+        : area.has-hover ? Tema.primario_hover
+        : Tema.primario;
+    border-width: 1px;
+    border-color: !root.habilitado ? Tema.borde : transparent;
+
+    accessible-role: button;
+    accessible-label: root.texto;
+    accessible-enabled: root.habilitado;
+    accessible-action-default => {
+        if (root.habilitado) {
+            root.pulsado();
+        }
+    }
+
+    HorizontalLayout {
+        padding-left: 16px;
+        padding-right: 16px;
+        alignment: center;
+
+        Text {
+            text: root.texto;
+            font-size: 13px;
+            font-weight: 600;
+            color: root.habilitado ? Tema.texto_sobre_primario : Tema.deshabilitado_texto;
+            vertical-alignment: center;
+            horizontal-alignment: center;
+        }
+    }
+
+    area := TouchArea {
+        enabled: root.habilitado;
+        mouse-cursor: root.habilitado ? pointer : not-allowed;
+        clicked => { root.pulsado(); }
+    }
+}
+
+/// Botón secundario o de retorno.
+component BotonSecundario inherits Rectangle {
+    in property <string> texto;
+    in property <bool> habilitado: true;
+    in property <bool> compacto: false;
+    callback pulsado();
+
+    height: root.compacto ? 32px : 38px;
+    min-width: root.compacto ? 72px : 112px;
+    border-radius: Tema.radio_sm;
+    background: !root.habilitado ? Tema.deshabilitado_fondo
+        : area.pressed ? Tema.superficie_activa
+        : area.has-hover ? Tema.superficie_hover
+        : Tema.superficie_alt;
+    border-width: 1px;
+    border-color: area.has-hover && root.habilitado ? Tema.borde_fuerte : Tema.borde;
+
+    accessible-role: button;
+    accessible-label: root.texto;
+    accessible-enabled: root.habilitado;
+    accessible-action-default => {
+        if (root.habilitado) {
+            root.pulsado();
+        }
+    }
+
+    HorizontalLayout {
+        padding-left: root.compacto ? 12px : 16px;
+        padding-right: root.compacto ? 12px : 16px;
+        alignment: center;
+
+        Text {
+            text: root.texto;
+            font-size: root.compacto ? 12px : 13px;
+            font-weight: 600;
+            color: root.habilitado ? Tema.texto : Tema.deshabilitado_texto;
+            vertical-alignment: center;
+            horizontal-alignment: center;
+        }
+    }
+
+    area := TouchArea {
+        enabled: root.habilitado;
+        mouse-cursor: root.habilitado ? pointer : not-allowed;
+        clicked => { root.pulsado(); }
+    }
+}
+
+/// Botón para detener o acciones destructivas controladas.
+component BotonPeligro inherits Rectangle {
+    in property <string> texto;
+    in property <bool> resaltado: false;
+    in property <bool> habilitado: true;
+    callback pulsado();
+
+    height: 38px;
+    min-width: 124px;
+    border-radius: Tema.radio_sm;
+    background: root.resaltado
+        ? (area.pressed ? Tema.peligro_fondo : area.has-hover ? Tema.peligro_hover : Tema.peligro_fondo)
+        : (area.pressed ? Tema.superficie_activa : area.has-hover ? Tema.superficie_hover : Tema.superficie_alt);
+    border-width: 1px;
+    border-color: root.resaltado ? Tema.peligro_borde : (area.has-hover ? Tema.borde_fuerte : Tema.borde);
+
+    accessible-role: button;
+    accessible-label: root.texto;
+    accessible-enabled: root.habilitado;
+    accessible-action-default => {
+        if (root.habilitado) {
+            root.pulsado();
+        }
+    }
+
+    HorizontalLayout {
+        padding-left: 16px;
+        padding-right: 16px;
+        alignment: center;
+
+        Text {
+            text: root.texto;
+            font-size: 13px;
+            font-weight: 600;
+            color: root.resaltado ? Tema.peligro : Tema.texto_secundario;
+            vertical-alignment: center;
+            horizontal-alignment: center;
+        }
+    }
+
+    area := TouchArea {
+        enabled: root.habilitado;
+        mouse-cursor: root.habilitado ? pointer : not-allowed;
+        clicked => { root.pulsado(); }
+    }
+}
+
+/// Tarjeta contenedora estándar.
+component Tarjeta inherits Rectangle {
+    in property <color> color_borde: Tema.borde;
+    in property <length> radio: Tema.radio_md;
+
+    vertical-stretch: 0;
+    background: Tema.superficie;
+    border-width: 1px;
+    border-color: root.color_borde;
+    border-radius: root.radio;
+}
+
+/// Tarjeta interactiva de navegación (accesible como botón).
+component TarjetaNavegacion inherits Rectangle {
+    in property <string> titulo;
+    in property <string> subtitulo;
+    in property <bool> usar_icono_red: false;
+    callback pulsado();
+
+    vertical-stretch: 0;
+    height: 74px;
+    border-radius: Tema.radio_md;
+    background: area.pressed ? Tema.superficie_activa
+        : area.has-hover ? Tema.superficie_hover
+        : Tema.superficie;
+    border-width: 1px;
+    border-color: area.has-hover ? Tema.borde_fuerte : Tema.borde;
+
+    accessible-role: button;
+    accessible-label: root.titulo;
+    accessible-enabled: true;
+    accessible-action-default => { root.pulsado(); }
+
+    HorizontalLayout {
+        padding-left: Tema.espacio_lg;
+        padding-right: Tema.espacio_lg;
+        spacing: Tema.espacio_md;
+
+        if !root.usar_icono_red: IconoCpu {
+            y: (parent.height - self.height) / 2;
+        }
+        if root.usar_icono_red: IconoRed {
+            y: (parent.height - self.height) / 2;
+        }
+
+        VerticalLayout {
+            horizontal-stretch: 1;
+            spacing: 2px;
+            alignment: center;
+
+            Text {
+                text: root.titulo;
+                font-size: 14px;
+                font-weight: 600;
+                color: Tema.texto;
+                wrap: word-wrap;
+            }
+
+            Text {
+                text: root.subtitulo;
+                font-size: 12px;
+                color: Tema.texto_secundario;
+                wrap: word-wrap;
+            }
+        }
+
+        Text {
+            horizontal-stretch: 0;
+            width: 14px;
+            text: "›";
+            font-size: 22px;
+            font-weight: 500;
+            color: area.has-hover ? Tema.acento : Tema.texto_tenue;
+            horizontal-alignment: right;
+            vertical-alignment: center;
+        }
+    }
+
+    area := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { root.pulsado(); }
+    }
+}
+
+/// Fila de dato clave/valor dentro de la pantalla de recursos.
+component FilaRecurso inherits VerticalLayout {
+    in property <string> etiqueta;
+    in property <string> valor;
+    in property <color> color_punto: Tema.acento;
+    in property <bool> separador: true;
+
+    spacing: 0px;
+
+    HorizontalLayout {
+        padding-top: 6px;
+        padding-bottom: 6px;
+        spacing: Tema.espacio_md;
+
+        HorizontalLayout {
+            width: 175px;
+            spacing: Tema.espacio_sm;
+            alignment: start;
+
+            Rectangle {
+                width: 6px;
+                height: 6px;
+                y: (parent.height - self.height) / 2;
+                border-radius: 3px;
+                background: root.color_punto;
+            }
+
+            Text {
+                text: root.etiqueta;
+                font-size: 12px;
+                font-weight: 500;
+                color: Tema.texto_secundario;
+                vertical-alignment: center;
+                wrap: word-wrap;
+            }
+        }
+
+        Text {
+            text: root.valor;
+            font-size: 12px;
+            color: Tema.texto;
+            horizontal-stretch: 1;
+            wrap: word-wrap;
+            vertical-alignment: center;
+        }
+    }
+
+    if root.separador: Rectangle {
+        height: 1px;
+        background: Tema.borde_suave;
+    }
+}
+
+/// Fila de límite editable con etiqueta, descripción breve y SpinBox.
+component FilaLimite inherits HorizontalLayout {
+    in property <string> etiqueta;
+    in property <string> ayuda;
+    in property <int> minimo: 0;
+    in property <int> maximo: 100;
+    in property <int> paso: 1;
+    in-out property <int> valor;
+    callback editado(int);
+
+    spacing: Tema.espacio_md;
+    padding-top: 4px;
+    padding-bottom: 4px;
+
+    VerticalLayout {
+        horizontal-stretch: 1;
+        spacing: 1px;
+        alignment: center;
+
+        Text {
+            text: root.etiqueta;
+            font-size: 13px;
+            font-weight: 500;
+            color: Tema.texto;
+        }
+
+        Text {
+            text: root.ayuda;
+            font-size: 11px;
+            color: Tema.texto_tenue;
+        }
+    }
+
+    SpinBox {
+        width: 136px;
+        minimum: root.minimo;
+        maximum: root.maximo;
+        step-size: root.paso;
+        value: root.valor;
+        edited(nuevo) => { root.editado(nuevo); }
+    }
+}
+
+/// Etiqueta de sección en mayúsculas (eyebrow).
+component EtiquetaSeccion inherits Text {
+    font-size: 11px;
+    font-weight: 700;
+    color: Tema.texto_tenue;
+    letter-spacing: 0.8px;
+}
+
 export component MainWindow inherits Window {
     title: "NEXUS AI";
-    width: 600px;
-    height: 620px;
+    preferred-width: 760px;
+    preferred-height: 760px;
+    min-width: 620px;
+    min-height: 600px;
+    background: Tema.fondo;
+    default-font-size: 13px;
 
+    init => {
+        Palette.color-scheme = ColorScheme.dark;
+    }
+
+    in-out property <string> nombre_equipo: "Equipo local";
     in-out property <string> estado: "Nodo detenido";
+    in-out property <bool> nodo_activo: false;
     in-out property <bool> autorizado: false;
     in-out property <bool> ver_equipos: false;
     in-out property <bool> ver_recursos: false;
@@ -20,6 +571,7 @@ export component MainWindow inherits Window {
 
     // Recursos del equipo
     in-out property <string> estado_supervision: "Detenida";
+    in-out property <bool> supervision_activa: false;
     in-out property <string> cpu_texto: "Sin datos de supervisión";
     in-out property <string> memoria_texto: "Sin datos de supervisión";
     in-out property <string> gpu_texto: "Sin datos de supervisión";
@@ -29,6 +581,7 @@ export component MainWindow inherits Window {
     in-out property <string> disponibles_texto: "Sin datos de supervisión";
     in-out property <string> comprometidos_texto: "Ninguno (todavía no se ejecutan tareas de IA)";
     in-out property <string> mensaje_recursos: "";
+    in-out property <bool> mensaje_error: false;
 
     // Límites configurables
     in-out property <int> limite_cpu: 25;
@@ -44,265 +597,652 @@ export component MainWindow inherits Window {
     callback guardar_limites();
     callback cambio_autorizacion();
 
-    if !root.ver_equipos && !root.ver_recursos: VerticalBox {
-        padding: 16px;
-        spacing: 12px;
-        alignment: center;
+    VerticalLayout {
+        spacing: 0px;
 
-        Text {
-            text: "NEXUS AI — red local sin Internet";
-            font-size: 18px;
-            horizontal-alignment: center;
-        }
+        // Cabecera persistente con marca y estado en vivo
+        Rectangle {
+            height: 64px;
+            background: Tema.cabecera;
 
-        CheckBox {
-            text: "Autorizo compartir los recursos de este equipo";
-            checked <=> root.autorizado;
-            toggled => {
-                if (!root.autorizado) {
-                    root.detener();
+            HorizontalLayout {
+                padding-left: Tema.espacio_xl;
+                padding-right: Tema.espacio_xl;
+                spacing: Tema.espacio_md;
+
+                LogoNexus {
+                    y: (parent.height - self.height) / 2;
                 }
-                root.cambio_autorizacion();
+
+                VerticalLayout {
+                    horizontal-stretch: 1;
+                    spacing: 1px;
+                    alignment: center;
+
+                    Text {
+                        text: "NEXUS AI";
+                        font-size: 16px;
+                        font-weight: 700;
+                        color: Tema.texto;
+                        letter-spacing: 0.4px;
+                    }
+
+                    Text {
+                        text: "Red local sin Internet";
+                        font-size: 11px;
+                        color: Tema.texto_secundario;
+                    }
+                }
+
+                InsigniaEstado {
+                    y: (parent.height - self.height) / 2;
+                    texto: root.nodo_activo ? "En línea" : "Detenido";
+                    color_punto: root.nodo_activo ? Tema.exito : Tema.neutro_punto;
+                    color_texto: root.nodo_activo ? Tema.exito : Tema.texto_secundario;
+                    color_fondo: root.nodo_activo ? Tema.exito_fondo : Tema.neutro_fondo;
+                    color_borde: root.nodo_activo ? Tema.exito_borde : Tema.borde;
+                }
+            }
+
+            Rectangle {
+                y: parent.height - 1px;
+                height: 1px;
+                width: parent.width;
+                background: Tema.borde;
             }
         }
 
-        HorizontalLayout {
-            spacing: 8px;
-            alignment: center;
+        // Vista 1: Resumen principal del nodo
+        if !root.ver_equipos && !root.ver_recursos: ScrollView {
+            vertical-stretch: 1;
 
-            Button {
-                text: "Iniciar nodo";
-                enabled: root.autorizado;
-                clicked => { root.iniciar(); }
+            VerticalLayout {
+                padding: Tema.espacio_xl;
+                spacing: Tema.espacio_lg;
+                alignment: start;
+
+                // Tarjeta hero del nodo local
+                Tarjeta {
+                    vertical-stretch: 0;
+                    radio: Tema.radio_lg;
+                    color_borde: root.nodo_activo ? Tema.exito_borde
+                        : root.autorizado ? Tema.borde_acento
+                        : Tema.borde;
+
+                    VerticalLayout {
+                        padding: Tema.espacio_xl;
+                        spacing: Tema.espacio_md;
+                        alignment: start;
+
+                        // Identidad y permiso
+                        HorizontalLayout {
+                            spacing: Tema.espacio_md;
+
+                            VerticalLayout {
+                                horizontal-stretch: 1;
+                                spacing: 2px;
+                                alignment: center;
+
+                                EtiquetaSeccion {
+                                    text: "NODO LOCAL";
+                                    color: Tema.acento;
+                                }
+
+                                Text {
+                                    text: root.nombre_equipo;
+                                    font-size: 22px;
+                                    font-weight: 700;
+                                    color: Tema.texto;
+                                    wrap: word-wrap;
+                                }
+                            }
+
+                            InsigniaEstado {
+                                y: (parent.height - self.height) / 2;
+                                texto: root.autorizado ? "Autorizado" : "Sin permiso";
+                                color_punto: root.autorizado ? Tema.exito : Tema.aviso;
+                                color_texto: root.autorizado ? Tema.exito : Tema.aviso;
+                                color_fondo: root.autorizado ? Tema.exito_fondo : Tema.aviso_fondo;
+                                color_borde: root.autorizado ? Tema.exito_borde : Tema.aviso_borde;
+                            }
+                        }
+
+                        // Estado detallado del servidor P2P
+                        Rectangle {
+                            vertical-stretch: 0;
+                            border-radius: Tema.radio_sm;
+                            background: Tema.superficie_alt;
+                            border-width: 1px;
+                            border-color: Tema.borde_suave;
+
+                            HorizontalLayout {
+                                padding-left: Tema.espacio_md;
+                                padding-right: Tema.espacio_md;
+                                padding-top: 10px;
+                                padding-bottom: 10px;
+                                spacing: Tema.espacio_sm;
+
+                                Rectangle {
+                                    width: 8px;
+                                    height: 8px;
+                                    y: (parent.height - self.height) / 2;
+                                    border-radius: 4px;
+                                    background: root.nodo_activo ? Tema.exito : Tema.neutro_punto;
+                                }
+
+                                Text {
+                                    text: root.estado;
+                                    font-size: 13px;
+                                    color: root.nodo_activo ? Tema.texto : Tema.texto_secundario;
+                                    horizontal-stretch: 1;
+                                    wrap: word-wrap;
+                                    vertical-alignment: center;
+                                }
+                            }
+                        }
+
+                        // Bloque de consentimiento explícito del propietario
+                        Rectangle {
+                            vertical-stretch: 0;
+                            border-radius: Tema.radio_sm;
+                            background: root.autorizado ? Tema.acento_fondo : Tema.aviso_fondo;
+                            border-width: 1px;
+                            border-color: root.autorizado ? Tema.borde_acento : Tema.aviso_borde;
+
+                            VerticalLayout {
+                                padding: Tema.espacio_md;
+                                spacing: 4px;
+                                alignment: start;
+
+                                CheckBox {
+                                    vertical-stretch: 0;
+                                    text: "Autorizo compartir los recursos de este equipo";
+                                    checked <=> root.autorizado;
+                                    toggled => {
+                                        if (!root.autorizado) {
+                                            root.detener();
+                                        }
+                                        root.cambio_autorizacion();
+                                    }
+                                }
+
+                                Text {
+                                    text: "Ningún dispositivo aporta CPU, GPU, RAM, disco ni modelos sin tu permiso explícito.";
+                                    font-size: 11px;
+                                    color: Tema.texto_secundario;
+                                    wrap: word-wrap;
+                                }
+                            }
+                        }
+
+                        // Acciones del nodo
+                        HorizontalLayout {
+                            padding-top: 4px;
+                            spacing: Tema.espacio_md;
+
+                            BotonPrimario {
+                                horizontal-stretch: 1;
+                                texto: "Iniciar nodo";
+                                habilitado: root.autorizado;
+                                pulsado => { root.iniciar(); }
+                            }
+
+                            BotonPeligro {
+                                horizontal-stretch: 1;
+                                texto: "Detener nodo";
+                                resaltado: root.nodo_activo;
+                                pulsado => { root.detener(); }
+                            }
+                        }
+                    }
+                }
+
+                // Resumen rápido en dos indicadores
+                HorizontalLayout {
+                    vertical-stretch: 0;
+                    spacing: Tema.espacio_md;
+
+                    Tarjeta {
+                        horizontal-stretch: 1;
+                        height: 82px;
+
+                        VerticalLayout {
+                            padding-left: Tema.espacio_lg;
+                            padding-right: Tema.espacio_lg;
+                            spacing: 6px;
+                            alignment: center;
+
+                            EtiquetaSeccion { text: "SUPERVISIÓN"; }
+
+                            HorizontalLayout {
+                                spacing: Tema.espacio_sm;
+                                alignment: start;
+
+                                Rectangle {
+                                    width: 8px;
+                                    height: 8px;
+                                    y: (parent.height - self.height) / 2;
+                                    border-radius: 4px;
+                                    background: root.supervision_activa ? Tema.exito : Tema.neutro_punto;
+                                }
+
+                                Text {
+                                    text: root.estado_supervision;
+                                    font-size: 16px;
+                                    font-weight: 700;
+                                    color: Tema.texto;
+                                    vertical-alignment: center;
+                                }
+                            }
+                        }
+                    }
+
+                    Tarjeta {
+                        horizontal-stretch: 1;
+                        height: 82px;
+
+                        VerticalLayout {
+                            padding-left: Tema.espacio_lg;
+                            padding-right: Tema.espacio_lg;
+                            spacing: 6px;
+                            alignment: center;
+
+                            EtiquetaSeccion { text: "EQUIPOS EN LAN"; }
+
+                            Text {
+                                text: root.equipos.length == 1
+                                    ? "1 encontrado"
+                                    : root.equipos.length + " encontrados";
+                                font-size: 16px;
+                                font-weight: 700;
+                                color: Tema.texto;
+                            }
+                        }
+                    }
+                }
+
+                // Navegación principal hacia las subpantallas
+                VerticalLayout {
+                    vertical-stretch: 0;
+                    spacing: Tema.espacio_sm;
+                    alignment: start;
+
+                    EtiquetaSeccion { text: "GESTIÓN DEL EQUIPO Y LA RED"; }
+
+                    HorizontalLayout {
+                        spacing: Tema.espacio_md;
+
+                        TarjetaNavegacion {
+                            horizontal-stretch: 1;
+                            titulo: "Recursos del equipo";
+                            subtitulo: "Hardware, disponibilidad y límites";
+                            pulsado => { root.cambiar_recursos(); }
+                        }
+
+                        TarjetaNavegacion {
+                            horizontal-stretch: 1;
+                            titulo: "Ver equipos";
+                            subtitulo: "Nodos descubiertos en tu LAN";
+                            usar_icono_red: true;
+                            pulsado => { root.cambiar_vista(); }
+                        }
+                    }
+                }
+            }
+        }
+
+        // Vista 2: Equipos descubiertos en la LAN
+        if root.ver_equipos: VerticalLayout {
+            vertical-stretch: 1;
+            padding: Tema.espacio_xl;
+            spacing: Tema.espacio_lg;
+
+            // Barra superior de la subpantalla
+            HorizontalLayout {
+                spacing: Tema.espacio_md;
+
+                BotonSecundario {
+                    compacto: true;
+                    texto: "Volver";
+                    pulsado => { root.cambiar_vista(); }
+                }
+
+                Text {
+                    text: "Equipos en la LAN";
+                    font-size: 18px;
+                    font-weight: 700;
+                    color: Tema.texto;
+                    horizontal-stretch: 1;
+                    vertical-alignment: center;
+                }
+
+                InsigniaEstado {
+                    y: (parent.height - self.height) / 2;
+                    texto: root.equipos.length == 1
+                        ? "1 equipo"
+                        : root.equipos.length + " equipos";
+                    color_punto: root.equipos.length > 0 ? Tema.acento : Tema.neutro_punto;
+                    color_texto: root.equipos.length > 0 ? Tema.acento : Tema.texto_secundario;
+                    color_fondo: root.equipos.length > 0 ? Tema.acento_fondo : Tema.neutro_fondo;
+                    color_borde: root.equipos.length > 0 ? Tema.borde_acento : Tema.borde;
+                }
             }
 
-            Button {
-                text: "Detener nodo";
-                clicked => { root.detener(); }
+            ScrollView {
+                vertical-stretch: 1;
+
+                VerticalLayout {
+                    spacing: Tema.espacio_md;
+                    alignment: start;
+
+                    if root.equipos.length == 0: Tarjeta {
+                        radio: Tema.radio_lg;
+
+                        VerticalLayout {
+                            padding: 36px;
+                            spacing: Tema.espacio_sm;
+                            alignment: center;
+
+                            HorizontalLayout {
+                                alignment: center;
+                                IconoRed {
+                                    color_icono: Tema.texto_tenue;
+                                    color_fondo: Tema.superficie_alt;
+                                    color_borde: Tema.borde;
+                                }
+                            }
+
+                            Text {
+                                text: "No se encontraron equipos";
+                                font-size: 15px;
+                                font-weight: 600;
+                                color: Tema.texto;
+                                horizontal-alignment: center;
+                            }
+
+                            Text {
+                                text: "Inicia el nodo para descubrir otros equipos de NEXUS AI en tu red local.";
+                                font-size: 12px;
+                                color: Tema.texto_secundario;
+                                horizontal-alignment: center;
+                                wrap: word-wrap;
+                            }
+                        }
+                    }
+
+                    for equipo in root.equipos: Tarjeta {
+                        HorizontalLayout {
+                            padding: Tema.espacio_lg;
+                            spacing: Tema.espacio_md;
+
+                            IconoRed {
+                                y: (parent.height - self.height) / 2;
+                                color_icono: equipo.estado == "Activo" ? Tema.exito : Tema.texto_tenue;
+                                color_fondo: equipo.estado == "Activo" ? Tema.exito_fondo : Tema.superficie_alt;
+                                color_borde: equipo.estado == "Activo" ? Tema.exito_borde : Tema.borde;
+                            }
+
+                            VerticalLayout {
+                                horizontal-stretch: 1;
+                                spacing: 2px;
+                                alignment: center;
+
+                                Text {
+                                    text: equipo.nombre;
+                                    font-size: 14px;
+                                    font-weight: 600;
+                                    color: Tema.texto;
+                                }
+
+                                Text {
+                                    text: equipo.direccion;
+                                    font-size: 12px;
+                                    color: Tema.texto_secundario;
+                                }
+
+                                if equipo.id != "": Text {
+                                    text: equipo.id;
+                                    font-size: 11px;
+                                    color: Tema.texto_tenue;
+                                }
+                            }
+
+                            InsigniaEstado {
+                                y: (parent.height - self.height) / 2;
+                                texto: equipo.estado;
+                                color_punto: equipo.estado == "Activo" ? Tema.exito : Tema.neutro_punto;
+                                color_texto: equipo.estado == "Activo" ? Tema.exito : Tema.texto_secundario;
+                                color_fondo: equipo.estado == "Activo" ? Tema.exito_fondo : Tema.neutro_fondo;
+                                color_borde: equipo.estado == "Activo" ? Tema.exito_borde : Tema.borde;
+                            }
+                        }
+                    }
+                }
             }
         }
 
-        Text {
-            text: root.estado;
-            horizontal-alignment: center;
-        }
+        // Vista 3: Recursos del equipo y límites
+        if root.ver_recursos: VerticalLayout {
+            vertical-stretch: 1;
+            padding: Tema.espacio_lg;
+            spacing: Tema.espacio_md;
 
-        HorizontalLayout {
-            spacing: 8px;
-            alignment: center;
+            // Barra superior de la subpantalla
+            HorizontalLayout {
+                spacing: Tema.espacio_md;
 
-            Button {
-                text: "Recursos del equipo";
-                clicked => { root.cambiar_recursos(); }
+                BotonSecundario {
+                    compacto: true;
+                    texto: "Volver";
+                    pulsado => { root.cambiar_recursos(); }
+                }
+
+                Text {
+                    text: "Recursos del equipo";
+                    font-size: 18px;
+                    font-weight: 700;
+                    color: Tema.texto;
+                    horizontal-stretch: 1;
+                    vertical-alignment: center;
+                }
+
+                InsigniaEstado {
+                    y: (parent.height - self.height) / 2;
+                    texto: "Supervisión: " + root.estado_supervision;
+                    color_punto: root.supervision_activa ? Tema.exito : Tema.neutro_punto;
+                    color_texto: root.supervision_activa ? Tema.exito : Tema.texto_secundario;
+                    color_fondo: root.supervision_activa ? Tema.exito_fondo : Tema.neutro_fondo;
+                    color_borde: root.supervision_activa ? Tema.exito_borde : Tema.borde;
+                }
             }
 
-            Button {
-                text: "Ver equipos";
-                clicked => { root.cambiar_vista(); }
-            }
-        }
-    }
+            ScrollView {
+                vertical-stretch: 1;
 
-    if root.ver_equipos: VerticalBox {
-        padding: 16px;
-        spacing: 12px;
+                VerticalLayout {
+                    spacing: Tema.espacio_md;
+                    padding-right: 6px;
+                    alignment: start;
 
-        Text {
-            text: "Equipos en la LAN";
-            font-size: 18px;
-            horizontal-alignment: center;
-        }
+                    // Hardware detectado
+                    Tarjeta {
+                        VerticalLayout {
+                            padding: 14px;
+                            spacing: Tema.espacio_xs;
 
-        if root.equipos.length == 0: Text {
-            text: "No se encontraron equipos";
-            horizontal-alignment: center;
-        }
+                            EtiquetaSeccion { text: "HARDWARE DETECTADO"; }
 
-        for equipo in root.equipos: VerticalBox {
-            spacing: 2px;
+                            FilaRecurso {
+                                etiqueta: "CPU";
+                                valor: root.cpu_texto;
+                                color_punto: Tema.acento;
+                            }
+                            FilaRecurso {
+                                etiqueta: "RAM";
+                                valor: root.memoria_texto;
+                                color_punto: Tema.acento;
+                            }
+                            FilaRecurso {
+                                etiqueta: "GPU";
+                                valor: root.gpu_texto;
+                                color_punto: Tema.acento;
+                            }
+                            FilaRecurso {
+                                etiqueta: "Almacenamiento";
+                                valor: root.almacenamiento_texto;
+                                color_punto: Tema.acento;
+                            }
+                            FilaRecurso {
+                                etiqueta: "Modelos locales";
+                                valor: root.modelos_texto;
+                                color_punto: Tema.aviso;
+                                separador: false;
+                            }
+                        }
+                    }
 
-            Text {
-                text: equipo.nombre;
-                font-size: 15px;
-            }
+                    // Resumen de compartición
+                    Tarjeta {
+                        VerticalLayout {
+                            padding: 14px;
+                            spacing: Tema.espacio_xs;
 
-            Text {
-                text: equipo.direccion;
-                font-size: 12px;
-            }
+                            EtiquetaSeccion { text: "COMPARTICIÓN DE RECURSOS"; }
 
-            Text {
-                text: equipo.estado;
-                font-size: 12px;
-            }
-        }
+                            FilaRecurso {
+                                etiqueta: "Autorizados para compartir";
+                                valor: root.autorizados_texto;
+                                color_punto: root.autorizado ? Tema.exito : Tema.neutro_punto;
+                            }
+                            FilaRecurso {
+                                etiqueta: "Disponibles";
+                                valor: root.disponibles_texto;
+                                color_punto: Tema.acento;
+                            }
+                            FilaRecurso {
+                                etiqueta: "Comprometidos";
+                                valor: root.comprometidos_texto;
+                                color_punto: Tema.neutro_punto;
+                                separador: false;
+                            }
+                        }
+                    }
 
-        Button {
-            text: "Volver";
-            clicked => { root.cambiar_vista(); }
-        }
-    }
+                    // Límites de uso editables
+                    Tarjeta {
+                        VerticalLayout {
+                            padding: 14px;
+                            spacing: 6px;
 
-    if root.ver_recursos: VerticalBox {
-        padding: 16px;
-        spacing: 8px;
+                            VerticalLayout {
+                                spacing: 2px;
+                                EtiquetaSeccion { text: "LÍMITES DE USO"; }
+                                Text {
+                                    text: "La política conservadora limita CPU y GPU al 50 % y reserva memoria para el sistema.";
+                                    font-size: 11px;
+                                    color: Tema.texto_secundario;
+                                    wrap: word-wrap;
+                                }
+                            }
 
-        Text {
-            text: "Recursos del equipo";
-            font-size: 18px;
-            horizontal-alignment: center;
-        }
+                            Rectangle { height: 1px; background: Tema.borde_suave; }
 
-        Text {
-            text: "Supervisión: " + root.estado_supervision;
-            font-size: 12px;
-            horizontal-alignment: center;
-        }
-
-        HorizontalLayout {
-            spacing: 8px;
-
-            Text { text: "CPU"; font-size: 12px; width: 150px; }
-            Text { text: root.cpu_texto; font-size: 12px; horizontal-stretch: 1; wrap: word-wrap; }
-        }
-
-        HorizontalLayout {
-            spacing: 8px;
-
-            Text { text: "RAM"; font-size: 12px; width: 150px; }
-            Text { text: root.memoria_texto; font-size: 12px; horizontal-stretch: 1; wrap: word-wrap; }
-        }
-
-        HorizontalLayout {
-            spacing: 8px;
-
-            Text { text: "GPU"; font-size: 12px; width: 150px; }
-            Text { text: root.gpu_texto; font-size: 12px; horizontal-stretch: 1; wrap: word-wrap; }
-        }
-
-        HorizontalLayout {
-            spacing: 8px;
-
-            Text { text: "Almacenamiento"; font-size: 12px; width: 150px; }
-            Text { text: root.almacenamiento_texto; font-size: 12px; horizontal-stretch: 1; wrap: word-wrap; }
-        }
-
-        HorizontalLayout {
-            spacing: 8px;
-
-            Text { text: "Modelos locales"; font-size: 12px; width: 150px; }
-            Text { text: root.modelos_texto; font-size: 12px; horizontal-stretch: 1; wrap: word-wrap; }
-        }
-
-        HorizontalLayout {
-            spacing: 8px;
-
-            Text { text: "Autorizados para compartir"; font-size: 12px; width: 150px; }
-            Text { text: root.autorizados_texto; font-size: 12px; horizontal-stretch: 1; wrap: word-wrap; }
-        }
-
-        HorizontalLayout {
-            spacing: 8px;
-
-            Text { text: "Disponibles"; font-size: 12px; width: 150px; }
-            Text { text: root.disponibles_texto; font-size: 12px; horizontal-stretch: 1; wrap: word-wrap; }
-        }
-
-        HorizontalLayout {
-            spacing: 8px;
-
-            Text { text: "Comprometidos"; font-size: 12px; width: 150px; }
-            Text { text: root.comprometidos_texto; font-size: 12px; horizontal-stretch: 1; wrap: word-wrap; }
-        }
-
-        Text {
-            text: "Límites de uso";
-            font-size: 13px;
-            font-weight: 600;
-        }
-
-        HorizontalLayout {
-            spacing: 8px;
-
-            Text { text: "CPU (%)"; font-size: 12px; width: 150px; }
-            SpinBox {
-                minimum: 0;
-                maximum: 100;
-                value: root.limite_cpu;
-                edited(valor) => { root.limite_cpu = valor; }
-            }
-        }
-
-        HorizontalLayout {
-            spacing: 8px;
-
-            Text { text: "GPU (%)"; font-size: 12px; width: 150px; }
-            SpinBox {
-                minimum: 0;
-                maximum: 100;
-                value: root.limite_gpu;
-                edited(valor) => { root.limite_gpu = valor; }
-            }
-        }
-
-        HorizontalLayout {
-            spacing: 8px;
-
-            Text { text: "RAM (MiB)"; font-size: 12px; width: 150px; }
-            SpinBox {
-                minimum: 0;
-                maximum: 1048576;
-                step-size: 256;
-                value: root.limite_ram_mb;
-                edited(valor) => { root.limite_ram_mb = valor; }
-            }
-        }
-
-        HorizontalLayout {
-            spacing: 8px;
-
-            Text { text: "Almacenamiento (MiB)"; font-size: 12px; width: 150px; }
-            SpinBox {
-                minimum: 0;
-                maximum: 1048576;
-                step-size: 1024;
-                value: root.limite_almacenamiento_mb;
-                edited(valor) => { root.limite_almacenamiento_mb = valor; }
-            }
-        }
-
-        HorizontalLayout {
-            spacing: 8px;
-
-            Text { text: "Modelos máximos"; font-size: 12px; width: 150px; }
-            SpinBox {
-                minimum: 0;
-                maximum: 256;
-                value: root.limite_modelos;
-                edited(valor) => { root.limite_modelos = valor; }
-            }
-        }
-
-        HorizontalLayout {
-            spacing: 8px;
-            alignment: center;
-
-            Button {
-                text: "Guardar límites";
-                clicked => { root.guardar_limites(); }
+                            FilaLimite {
+                                etiqueta: "CPU (%)";
+                                ayuda: "Porcentaje máximo compartible (tope conservador 50 %)";
+                                minimo: 0;
+                                maximo: 100;
+                                valor <=> root.limite_cpu;
+                                editado(v) => { root.limite_cpu = v; }
+                            }
+                            FilaLimite {
+                                etiqueta: "GPU (%)";
+                                ayuda: "Porcentaje máximo compartible (tope conservador 50 %)";
+                                minimo: 0;
+                                maximo: 100;
+                                valor <=> root.limite_gpu;
+                                editado(v) => { root.limite_gpu = v; }
+                            }
+                            FilaLimite {
+                                etiqueta: "RAM (MiB)";
+                                ayuda: "Memoria máxima ofrecida a otros nodos";
+                                minimo: 0;
+                                maximo: 1048576;
+                                paso: 256;
+                                valor <=> root.limite_ram_mb;
+                                editado(v) => { root.limite_ram_mb = v; }
+                            }
+                            FilaLimite {
+                                etiqueta: "Almacenamiento (MiB)";
+                                ayuda: "Espacio máximo en disco para compartir";
+                                minimo: 0;
+                                maximo: 1048576;
+                                paso: 1024;
+                                valor <=> root.limite_almacenamiento_mb;
+                                editado(v) => { root.limite_almacenamiento_mb = v; }
+                            }
+                            FilaLimite {
+                                etiqueta: "Modelos máximos";
+                                ayuda: "Cantidad máxima de modelos expuestos en la red";
+                                minimo: 0;
+                                maximo: 256;
+                                valor <=> root.limite_modelos;
+                                editado(v) => { root.limite_modelos = v; }
+                            }
+                        }
+                    }
+                }
             }
 
-            Button {
-                text: "Volver";
-                clicked => { root.cambiar_recursos(); }
-            }
-        }
+            // Barra inferior fija para guardar límites y mostrar confirmación/error
+            Rectangle {
+                height: 56px;
+                border-radius: Tema.radio_md;
+                background: Tema.superficie;
+                border-width: 1px;
+                border-color: Tema.borde;
 
-        Text {
-            text: root.mensaje_recursos;
-            font-size: 12px;
-            horizontal-alignment: center;
-            wrap: word-wrap;
+                HorizontalLayout {
+                    padding-left: Tema.espacio_lg;
+                    padding-right: Tema.espacio_lg;
+                    spacing: Tema.espacio_md;
+
+                    BotonPrimario {
+                        horizontal-stretch: 0;
+                        y: (parent.height - self.height) / 2;
+                        texto: "Guardar límites";
+                        pulsado => { root.guardar_limites(); }
+                    }
+
+                    if root.mensaje_recursos == "": Rectangle {
+                        horizontal-stretch: 1;
+                    }
+
+                    if root.mensaje_recursos != "": Rectangle {
+                        horizontal-stretch: 1;
+                        height: 36px;
+                        y: (parent.height - self.height) / 2;
+                        border-radius: Tema.radio_sm;
+                        background: root.mensaje_error ? Tema.peligro_fondo : Tema.exito_fondo;
+                        border-width: 1px;
+                        border-color: root.mensaje_error ? Tema.peligro_borde : Tema.exito_borde;
+
+                        HorizontalLayout {
+                            padding-left: 12px;
+                            padding-right: 12px;
+
+                            Text {
+                                text: root.mensaje_recursos;
+                                font-size: 12px;
+                                font-weight: 500;
+                                color: root.mensaje_error ? Tema.peligro : Tema.exito;
+                                vertical-alignment: center;
+                                wrap: word-wrap;
+                            }
+                        }
+                    }
+                }
+            }
         }
     }
 }

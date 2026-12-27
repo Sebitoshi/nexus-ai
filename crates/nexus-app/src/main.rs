@@ -52,6 +52,7 @@ fn aplicar_equipos(window: &MainWindow, lista: &[EquipoVisto]) {
 
 fn aplicar_vista_recursos(window: &MainWindow, vista: &VistaRecursos) {
     window.set_estado_supervision(vista.estado_supervision.clone().into());
+    window.set_supervision_activa(vista.estado_supervision == "Activa");
     window.set_cpu_texto(vista.cpu.clone().into());
     window.set_memoria_texto(vista.memoria.clone().into());
     window.set_gpu_texto(vista.gpu.clone().into());
@@ -68,6 +69,7 @@ fn aplicar_recursos(window: &MainWindow, instantanea: Option<&InstantaneaRecurso
         Some(instantanea) => aplicar_vista_recursos(window, &app::describir_recursos(instantanea)),
         None => {
             window.set_estado_supervision("Detenida".into());
+            window.set_supervision_activa(false);
             window.set_cpu_texto("Sin datos de supervisión".into());
             window.set_memoria_texto("Sin datos de supervisión".into());
             window.set_gpu_texto("Sin datos de supervisión".into());
@@ -116,8 +118,11 @@ pub(crate) fn conectar_ventana_con_almacen(
     almacen: AlmacenAutorizaciones,
 ) -> Arc<Mutex<EstadoAplicacion>> {
     window.set_estado(app::estado_inicial().into());
+    window.set_nodo_activo(false);
     window.set_mensaje_recursos("".into());
-    let (id_nodo, _) = app::identidad_nodo();
+    window.set_mensaje_error(false);
+    let (id_nodo, nombre_equipo) = app::identidad_nodo();
+    window.set_nombre_equipo(nombre_equipo.into());
     let limites = almacen.limites().unwrap_or_default();
     let autorizado = app::recuperar_consentimiento(&almacen);
     let admin = AdministradorRecursos::nuevo(limites, autorizado);
@@ -170,9 +175,11 @@ pub(crate) fn conectar_ventana_con_almacen(
                     mensaje = format!("{mensaje} (sin descubrimiento: {error})");
                 }
                 guard.nodo = Some(en_ejecucion);
+                window.set_nodo_activo(true);
                 window.set_estado(mensaje.into());
             }
             Err(mensaje) => {
+                window.set_nodo_activo(false);
                 window.set_estado(mensaje.into());
             }
         }
@@ -190,6 +197,7 @@ pub(crate) fn conectar_ventana_con_almacen(
         estado.equipos.limpiar();
         if let Some(window) = weak.upgrade() {
             aplicar_equipos(&window, &[]);
+            window.set_nodo_activo(false);
             window.set_estado(app::detener_nodo().into());
         }
     });
@@ -221,9 +229,11 @@ pub(crate) fn conectar_ventana_con_almacen(
                 } else {
                     "Autorización retirada: no se comparten recursos"
                 };
+                window.set_mensaje_error(false);
                 window.set_mensaje_recursos(mensaje.into());
             }
             Err(error) => {
+                window.set_mensaje_error(true);
                 window
                     .set_mensaje_recursos(format!("No se pudo guardar el permiso: {error}").into());
             }
@@ -285,9 +295,11 @@ pub(crate) fn conectar_ventana_con_almacen(
                     }
                 }
                 aplicar_recursos(&window, estado.admin.ultima());
+                window.set_mensaje_error(false);
                 window.set_mensaje_recursos("Límites guardados".into());
             }
             Err(error) => {
+                window.set_mensaje_error(true);
                 window.set_mensaje_recursos(
                     format!("No se pudieron guardar los límites: {error}").into(),
                 );
@@ -353,6 +365,7 @@ fn main() -> Result<(), slint::PlatformError> {
     };
     let estado = conectar_ventana_con_almacen(&window, almacen);
     if let Some(aviso) = aviso {
+        window.set_mensaje_error(true);
         window.set_mensaje_recursos(aviso.into());
     }
     iniciar_supervision(&window, estado);
