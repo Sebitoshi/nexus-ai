@@ -8,7 +8,7 @@ Paquetes del workspace de Cargo. El manifiesto raíz define los miembros, la ver
 |---|---|---|---|---|
 | `nexus-app` | Binario `nexus-ai` | Hecho (v1) | Punto de entrada y capa de aplicación; arranca y apaga el nodo P2P real | `nexus-app/AGENTS.md` |
 | `nexus-ui` | Librería `nexus_ui` | Hecho | Ventana Slint (`ui/main.slint`) | `nexus-ui/AGENTS.md` |
-| `nexus-resources` | Librería `nexus_resources` | Hecho | Autorización explícita del propietario y ruta de la base de datos | `nexus-resources/AGENTS.md` |
+| `nexus-resources` | Librería `nexus_resources` | Hecho (v1) | Autorización explícita del propietario en SQLite (fecha, alcance y retirada) | `nexus-resources/AGENTS.md` |
 | `nexus-platform` | Librería `nexus_platform` | Hecho (solo Windows) | Abstracciones por sistema operativo (`Plataforma`) | `nexus-platform/AGENTS.md` |
 | `nexus-p2p` | Librería `nexus_p2p` | Hecho (v1) | Nodo P2P por TCP: saludo y consulta de recursos con Protocol Buffers | `nexus-p2p/AGENTS.md` |
 | `nexus-ai` | Librería `nexus_ai_engine` | Pendiente | Motor de IA con modelos locales | `nexus-ai/AGENTS.md` |
@@ -21,6 +21,7 @@ Paquetes del workspace de Cargo. El manifiesto raíz define los miembros, la ver
 - 2026-12-27 — `nexus-app` solo declara las dependencias que usa (`slint`, `nexus-ui`, `nexus-resources`, `nexus-p2p`, `nexus-platform`). `nexus-ai` y `nexus-vscode` se agregan cuando se conecten.
 - 2026-12-27 — Integración con `nexus-platform`: `nexus-app` usa `nombre_equipo()` al crear el nodo y `nexus-resources` usa `directorio_datos()` para la ruta de la base de datos (`nexus.db`). Ningún paquete central tiene código de Windows.
 - 2026-12-27 — `nexus-app` depende de `tokio` y abre el servidor real de `nexus-p2p` en `0.0.0.0:47800` al pulsar "Iniciar nodo"; lo cierra al pulsar "Detener nodo" o retirar la autorización.
+- 2026-12-27 — Dependencia compartida nueva: `rusqlite` 0.44 con SQLite incluido (`bundled`) para `nexus-resources`. Se compila con MSVC sin instalar SQLite.
 - 2026-12-27 — Comandos del workspace: `cargo check --workspace`, `cargo test --workspace`, `cargo fmt --check`, `cargo clippy --workspace`.
 - 2026-12-27 — Dependencias compartidas nuevas: `tokio` 1.55, `prost` 0.14.6, `prost-build` 0.14.6 y `protoc-bin-vendored` 3.3.0 (incluye `protoc`, no hace falta instalarlo).
 - 2026-12-27 — `nexus-platform` concentra el código específico de cada sistema operativo. Los módulos centrales no usan `cfg(windows)` ni dependencias de Windows.

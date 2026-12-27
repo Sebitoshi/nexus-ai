@@ -7,6 +7,12 @@ use std::path::PathBuf;
 
 use nexus_platform::directorio_datos;
 
+pub mod almacen;
+
+pub use almacen::{
+    ahora_unix, AlmacenAutorizaciones, Autorizacion, ErrorAlmacen, RecursoPermitido, TipoRecurso,
+};
+
 /// Nombre del archivo de la base de datos SQLite.
 pub const ARCHIVO_BASE_DATOS: &str = "nexus.db";
 

@@ -38,10 +38,11 @@ Estados: `[ ]` pendiente · `[x]` hecha · `[~]` en curso
 - [~] 2026-12-27 — Módulo de plataforma en `crates/nexus-platform` con el trait `Plataforma` y la implementación de Windows; faltan `linux.rs` y `android.rs` y verificarlos
 - [~] 2026-12-27 — Nodo P2P por TCP con saludo y consulta de recursos en `crates/nexus-p2p/`; falta el descubrimiento en la LAN, rust-libp2p y Quinn
 - [x] 2026-12-27 — Definir el modelo de autorización explícita del propietario (`crates/nexus-resources/`)
-- [ ] Definir qué recursos se comparten (CPU, GPU, memoria, disco, modelos)
+- [x] 2026-12-27 — Definir los tipos de recurso que se pueden autorizar: CPU, GPU, memoria, disco y modelo (`TipoRecurso`)
+- [ ] Medir recursos reales (CPU, GPU, memoria, disco) mediante `nexus-platform`
 - [ ] Definir cómo se reparten las tareas de IA entre nodos (Rayon para cómputo local)
 - [x] 2026-12-27 — Definir el formato de mensajes con Protocol Buffers (`crates/nexus-p2p/proto/nexus.proto`)
-- [ ] Definir los datos que se guardan en SQLite
+- [x] 2026-12-27 — Definir los datos de SQLite: tabla `autorizaciones` (fecha de otorgamiento y de retirada) y `recursos_permitidos` (tipo y nombre)
 
 ## Desarrollo
 - [x] 2026-12-27 — Crear la estructura de carpetas (interfaz, nodo P2P, motor de IA, integración VS Code)
@@ -72,3 +73,5 @@ Estados: `[ ]` pendiente · `[x]` hecha · `[~]` en curso
 - [x] 2026-12-27 — Pruebas automáticas de la interfaz (iniciar, detener y retirada de autorización) con el backend de pruebas de Slint
 - [x] 2026-12-27 — Integrar `nexus-platform` en `nexus-app` y `nexus-resources`
 - [x] 2026-12-27 — Integrar `nexus-app` con el nodo P2P real, con Tokio y estado real en la interfaz
+- [x] 2026-12-27 — Guardar en SQLite la autorización del propietario y su alcance, con fecha y retirada (`nexus-resources/src/almacen.rs`)
+- [ ] Conectar el almacén SQLite con la casilla de la interfaz para que el permiso dure entre sesiones
