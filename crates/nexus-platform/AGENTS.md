@@ -22,6 +22,6 @@ Paquete de plataforma: abstracciones para todo el código específico de cada si
 ## Pendientes
 - [ ] Crear `src/linux.rs` con `XDG_DATA_HOME`/`/etc/hostname` y verificarlo en Linux.
 - [ ] Crear `src/android.rs` y verificarlo en Android.
-- [ ] Usar `directorio_datos()` en `nexus-resources` para la base SQLite.
-- [ ] Usar `nombre_equipo()` en `nexus-app` y `nexus-p2p` al crear el nodo.
+- [x] 2026-12-27 — Usar `directorio_datos()` en `nexus-resources` (ruta de la base SQLite).
+- [x] 2026-12-27 — Usar `nombre_equipo()` en `nexus-app` al crear el nodo.
 - [ ] Agregar a `Plataforma` los datos de CPU, GPU, memoria y disco cuando exista `nexus-resources`.

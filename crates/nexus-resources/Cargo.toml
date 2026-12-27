@@ -7,3 +7,6 @@ description = "Recursos compartidos y autorización explícita del propietario"
 [lib]
 name = "nexus_resources"
 path = "src/lib.rs"
+
+[dependencies]
+nexus-platform.workspace = true

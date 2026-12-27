@@ -6,9 +6,9 @@ Paquetes del workspace de Cargo. El manifiesto raíz define los miembros, la ver
 ## Paquetes
 | Paquete | Tipo | Estado | Qué hace | Su guía |
 |---|---|---|---|---|
-| `nexus-app` | Binario `nexus-ai` | Hecho | Punto de entrada y capa de aplicación | `nexus-app/AGENTS.md` |
+| `nexus-app` | Binario `nexus-ai` | Hecho (v1) | Punto de entrada y capa de aplicación; crea el nodo con el nombre del equipo | `nexus-app/AGENTS.md` |
 | `nexus-ui` | Librería `nexus_ui` | Hecho | Ventana Slint (`ui/main.slint`) | `nexus-ui/AGENTS.md` |
-| `nexus-resources` | Librería `nexus_resources` | Hecho | Autorización explícita del propietario y pruebas | `nexus-resources/AGENTS.md` |
+| `nexus-resources` | Librería `nexus_resources` | Hecho | Autorización explícita del propietario y ruta de la base de datos | `nexus-resources/AGENTS.md` |
 | `nexus-platform` | Librería `nexus_platform` | Hecho (solo Windows) | Abstracciones por sistema operativo (`Plataforma`) | `nexus-platform/AGENTS.md` |
 | `nexus-p2p` | Librería `nexus_p2p` | Hecho (v1) | Nodo P2P por TCP: saludo y consulta de recursos con Protocol Buffers | `nexus-p2p/AGENTS.md` |
 | `nexus-ai` | Librería `nexus_ai_engine` | Pendiente | Motor de IA con modelos locales | `nexus-ai/AGENTS.md` |
@@ -18,7 +18,8 @@ Paquetes del workspace de Cargo. El manifiesto raíz define los miembros, la ver
 - 2026-12-27 — Reorganización en Cargo Workspaces con `resolver = "3"`, versión y edición compartidas (`0.1.0`, 2021).
 - 2026-12-27 — El binario se llama `nexus-ai` y lo genera el paquete `nexus-app`. El motor se llama `nexus-ai` como paquete y `nexus_ai_engine` como librería para no confundirlos.
 - 2026-12-27 — Los módulos centrales (`nexus-p2p`, `nexus-ai`, `nexus-resources`) no dependen de Windows ni de Slint.
-- 2026-12-27 — `nexus-app` solo declara las dependencias que usa (`slint`, `nexus-ui`, `nexus-resources`). Las demás se agregan cuando se conecten.
+- 2026-12-27 — `nexus-app` solo declara las dependencias que usa (`slint`, `nexus-ui`, `nexus-resources`, `nexus-p2p`, `nexus-platform`). `nexus-ai` y `nexus-vscode` se agregan cuando se conecten.
+- 2026-12-27 — Integración con `nexus-platform`: `nexus-app` usa `nombre_equipo()` al crear el nodo y `nexus-resources` usa `directorio_datos()` para la ruta de la base de datos (`nexus.db`). Ningún paquete central tiene código de Windows.
 - 2026-12-27 — Comandos del workspace: `cargo check --workspace`, `cargo test --workspace`, `cargo fmt --check`, `cargo clippy --workspace`.
 - 2026-12-27 — Dependencias compartidas nuevas: `tokio` 1.55, `prost` 0.14.6, `prost-build` 0.14.6 y `protoc-bin-vendored` 3.3.0 (incluye `protoc`, no hace falta instalarlo).
 - 2026-12-27 — `nexus-platform` concentra el código específico de cada sistema operativo. Los módulos centrales no usan `cfg(windows)` ni dependencias de Windows.
@@ -27,5 +28,4 @@ Paquetes del workspace de Cargo. El manifiesto raíz define los miembros, la ver
 ## Pendientes
 - [ ] Conectar `nexus-p2p`, `nexus-ai` y `nexus-vscode` a `nexus-app`.
 - [ ] Implementar y verificar `Linux` y `Android` en `nexus-platform`.
-- [ ] Usar `nexus-platform` en `nexus-app` y `nexus-resources` cuando necesiten datos del sistema.
 - [ ] Verificar rust-libp2p y Quinn en Windows cuando se agreguen.

@@ -2745,6 +2745,8 @@ name = "nexus-app"
 version = "0.1.0"
 dependencies = [
  "i-slint-backend-testing",
+ "nexus-p2p",
+ "nexus-platform",
  "nexus-resources",
  "nexus-ui",
  "slint",
@@ -2767,6 +2769,9 @@ version = "0.1.0"
 [[package]]
 name = "nexus-resources"
 version = "0.1.0"
+dependencies = [
+ "nexus-platform",
+]
 
 [[package]]
 name = "nexus-ui"

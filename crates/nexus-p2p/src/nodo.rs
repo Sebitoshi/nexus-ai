@@ -44,6 +44,11 @@ impl NodoP2p {
         &self.id
     }
 
+    /// Nombre del equipo dueño del nodo.
+    pub fn nombre_equipo(&self) -> &str {
+        &self.nombre_equipo
+    }
+
     /// Devuelve `true` solo si el propietario autorizó compartir recursos.
     pub fn autorizado(&self) -> bool {
         self.autorizado
