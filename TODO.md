@@ -36,11 +36,11 @@ Estados: `[ ]` pendiente · `[x]` hecha · `[~]` en curso
 
 ## Diseño de la arquitectura
 - [ ] Definir el módulo de plataforma con abstracciones para Windows, Linux y Android
-- [ ] Definir el nodo P2P: descubrimiento de equipos en la LAN con rust-libp2p y conexión con Quinn
-- [x] 2026-12-27 — Definir el modelo de autorización explícita del propietario (`src/resources/`)
+- [~] 2026-12-27 — Nodo P2P por TCP con saludo y consulta de recursos en `crates/nexus-p2p/`; falta el descubrimiento en la LAN, rust-libp2p y Quinn
+- [x] 2026-12-27 — Definir el modelo de autorización explícita del propietario (`crates/nexus-resources/`)
 - [ ] Definir qué recursos se comparten (CPU, GPU, memoria, disco, modelos)
 - [ ] Definir cómo se reparten las tareas de IA entre nodos (Rayon para cómputo local)
-- [ ] Definir el formato de mensajes con Protocol Buffers
+- [x] 2026-12-27 — Definir el formato de mensajes con Protocol Buffers (`crates/nexus-p2p/proto/nexus.proto`)
 - [ ] Definir los datos que se guardan en SQLite
 
 ## Desarrollo
@@ -49,7 +49,9 @@ Estados: `[ ]` pendiente · `[x]` hecha · `[~]` en curso
 - [x] 2026-12-27 — Crear un `AGENTS.md` por cada carpeta nueva
 - [x] 2026-12-27 — Compilar por primera vez en Windows (`cargo build` genera `target/debug/nexus-ai.exe`)
 - [x] 2026-12-27 — Ejecutar la ventana por primera vez (`cargo run`) y revisarla: casilla, botones y texto de estado funcionan; se corrigió que el nodo no se detenía al quitar la autorización
-- [ ] Agregar el runtime de Tokio a la aplicación
+- [x] 2026-12-27 — Agregar Tokio 1.55 y Protocol Buffers (`prost` 0.14.6) al workspace y usarlos en `nexus-p2p`
+- [ ] Agregar el runtime de Tokio a la aplicación (`nexus-app`)
+- [ ] Conectar el nodo P2P de `nexus-p2p` con `nexus-app`
 
 ## Pruebas y entrega
 - [x] 2026-12-27 — Agregar la primera prueba de `resources::puede_compartir` (2 pruebas)
@@ -63,3 +65,4 @@ Estados: `[ ]` pendiente · `[x]` hecha · `[~]` en curso
 - [x] 2026-12-27 — Especificación v1.0 registrada
 - [x] 2026-12-27 — Base del proyecto en Rust con Slint y guías por carpeta
 - [x] 2026-12-27 — Decisiones de arquitectura Windows primero actualizadas
+- [x] 2026-12-27 — Primera versión del nodo P2P con Tokio y Protocol Buffers, con 3 pruebas

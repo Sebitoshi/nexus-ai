@@ -165,7 +165,7 @@ Para qué existe esta carpeta y qué responsabilidad tiene.
 | `crates/nexus-app/` | Binario `nexus-ai`: punto de entrada y capa de aplicación | `crates/nexus-app/AGENTS.md` |
 | `crates/nexus-ui/` | Librería `nexus_ui`: ventana Slint (`ui/main.slint`) | `crates/nexus-ui/AGENTS.md` |
 | `crates/nexus-resources/` | Librería `nexus_resources`: autorización del propietario y pruebas | `crates/nexus-resources/AGENTS.md` |
-| `crates/nexus-p2p/` | Librería `nexus_p2p`: nodo P2P para la LAN | `crates/nexus-p2p/AGENTS.md` |
+| `crates/nexus-p2p/` | Librería `nexus_p2p`: nodo P2P por TCP y mensajes Protocol Buffers | `crates/nexus-p2p/AGENTS.md` |
 | `crates/nexus-ai/` | Librería `nexus_ai_engine`: motor de IA con modelos locales | `crates/nexus-ai/AGENTS.md` |
 | `crates/nexus-vscode/` | Librería `nexus_vscode`: integración con VS Code | `crates/nexus-vscode/AGENTS.md` |
 | `.freebuff/` | Configuración del programa. No tocar. | — |
@@ -196,6 +196,7 @@ El proyecto está organizado en Cargo Workspaces (`crates/`). Los comandos se ej
 - **2026-12-27** — Primera compilación y pruebas en Windows: `cargo check`, `cargo build`, `cargo test` (2 pruebas de `resources::puede_compartir`), `cargo fmt --check` y `cargo clippy` pasan. Slint 1.19.1 compila con MSVC y se genera `target/debug/nexus-ai.exe`. Solo se probó Windows.
 - **2026-12-27** — Se ejecuta la ventana con `cargo run` y se revisa en Windows: casilla de autorización, botones y texto de estado funcionan. Corrección: al quitar la autorización con el nodo iniciado, el nodo no se detenía; se agregó `changed autorizado` en `src/ui/main.slint` para llamar a `detener()`. Revisado de nuevo y confirmado. La revisión de la interfaz fue manual, sin pruebas automáticas de UI.
 - **2026-12-27** — Reorganización en Cargo Workspaces: se elimina `src/` y el `build.rs` de la raíz; se crean `crates/nexus-app` (binario `nexus-ai`), `crates/nexus-ui`, `crates/nexus-resources`, `crates/nexus-p2p`, `crates/nexus-ai` (librería `nexus_ai_engine`) y `crates/nexus-vscode`, cada uno con su `AGENTS.md`. El manifiesto raíz es ahora un workspace (`resolver = "3"`). `cargo check`, `cargo test`, `cargo fmt --check` y `cargo clippy` con `--workspace` pasan en Windows; no se volvió a abrir la ventana.
+- **2026-12-27** — Se agregan Tokio 1.55, `prost` 0.14.6, `prost-build` 0.14.6 y `protoc-bin-vendored` 3.3.0 al workspace. Se define `crates/nexus-p2p/proto/nexus.proto` (saludo, latido, solicitud y respuesta de recursos) y se implanta la primera versión de `NodoP2p` por TCP con prefijo de longitud: `escuchar` y `conectar`, sin compartir recursos sin autorización. `cargo test` pasa 3 pruebas en `nexus-p2p` (2 de nodo y 1 de ida y vuelta de Protocol Buffers); `cargo check`, `cargo fmt --check` y `cargo clippy --workspace --all-targets` pasan en Windows. Todavía no se usa rust-libp2p ni Quinn y el nodo no está conectado a la aplicación.
 
 ## 7. Cómo se pide un cambio (para quien trabaja aquí)
 

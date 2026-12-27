@@ -1,0 +1,52 @@
+// Mensajes entre nodos de NEXUS AI (versión 1 del protocolo).
+// Regla: un nodo solo informa recursos si su propietario dio autorización explícita.
+
+syntax = "proto3";
+
+package nexus.v1;
+
+enum TipoRecurso {
+  TIPO_RECURSO_DESCONOCIDO = 0;
+  TIPO_RECURSO_CPU = 1;
+  TIPO_RECURSO_GPU = 2;
+  TIPO_RECURSO_MEMORIA = 3;
+  TIPO_RECURSO_DISCO = 4;
+  TIPO_RECURSO_MODELO = 5;
+}
+
+message Recurso {
+  TipoRecurso tipo = 1;
+  string nombre = 2;
+  double cantidad = 3;
+  string unidad = 4;
+}
+
+message Saludo {
+  uint32 version_protocolo = 1;
+  string id_nodo = 2;
+  string nombre_equipo = 3;
+}
+
+message Latido {
+  string id_nodo = 1;
+  uint64 marca_tiempo_ms = 2;
+}
+
+message SolicitudRecursos {
+  string id_nodo = 1;
+}
+
+message RespuestaRecursos {
+  string id_nodo = 1;
+  bool autorizado = 2;
+  repeated Recurso recursos = 3;
+}
+
+message Mensaje {
+  oneof contenido {
+    Saludo saludo = 1;
+    Latido latido = 2;
+    SolicitudRecursos solicitud_recursos = 3;
+    RespuestaRecursos respuesta_recursos = 4;
+  }
+}

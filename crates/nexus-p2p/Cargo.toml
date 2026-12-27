@@ -7,3 +7,11 @@ description = "Nodo P2P para la red local (LAN sin Internet)"
 [lib]
 name = "nexus_p2p"
 path = "src/lib.rs"
+
+[dependencies]
+prost.workspace = true
+tokio.workspace = true
+
+[build-dependencies]
+prost-build.workspace = true
+protoc-bin-vendored.workspace = true
