@@ -8,7 +8,7 @@ Paquete binario `nexus-ai`. Punto de entrada y capa de aplicación: conecta la i
 |---|---|---|---|
 | `Cargo.toml` | Hecho | Depende de `nexus-ai` (llama por defecto), `slint`, `nexus-ui`, `nexus-resources`, `nexus-p2p`, `nexus-platform` y `tokio`. En `dev-dependencies`: `i-slint-backend-testing = "=1.19.1"`. | 2026-12-27 |
 | `src/app.rs` | Hecho | Lógica de aplicación: identidad, máquina de estados del nodo (`iniciar_nodo_con`, `iniciar_nodo_con_instantanea`), descubrimiento, consentimiento (`recuperar_consentimiento`, `otorgar_consentimiento`, `revocar_consentimiento`, `guardar_limites_consentimiento`), capacidades y recursos en Protobuf (`capacidades_proto`, `recursos_proto`, `aplicar_instantanea_a_nodo`), `supervisar_una_vez` y textos de la pantalla (`describir_recursos`, `VistaRecursos`). 20 pruebas. | 2026-12-27 |
-| `src/main.rs` | Hecho | Conecta la ventana con `EstadoAplicacion` (almacén, administrador, nodo, equipos, historial de chat). Recupera el consentimiento y los límites al iniciar; guarda o revoca el permiso en SQLite al cambiar la casilla; inicia el nodo con la última foto de recursos; publica capacidades en el servidor en marcha; guarda límites desde la pantalla; hilo supervisor cada 5 s que detecta hardware sin bloquear la interfaz y actualiza pantalla y nodo. También expone `nombre_equipo`, `nodo_activo`, `supervision_activa`, `mensaje_error`, `cambiar_chat` y `enviar_mensaje` (con inferencia local en segundo plano y hasta tres turnos de contexto). Si la base de datos no abre, usa SQLite en memoria y avisa. | 2026-12-27 |
+| `src/main.rs` | Hecho | Conecta la ventana con `EstadoAplicacion` (almacén, administrador, nodo, equipos, historial de chat). Recupera el consentimiento y los límites al iniciar; guarda o revoca el permiso en SQLite al cambiar la casilla; inicia el nodo con la última foto de recursos; publica capacidades en el servidor en marcha; guarda límites desde la pantalla; hilo supervisor cada 5 s que detecta hardware sin bloquear la interfaz y actualiza pantalla y nodo. También expone `nombre_equipo`, `nodo_activo`, `supervision_activa`, `mensaje_error`, `cambiar_chat` y `enviar_mensaje` (con inferencia local en segundo plano y hasta tres turnos de contexto). `--consulta` acepta JSON (`q`, `history`, `context`) o texto plano para VS Code. Si la base de datos no abre, usa SQLite en memoria y avisa. | 2026-12-27 |
 | `src/pruebas_interfaz.rs` | Hecho | 11 pruebas headless: iniciar/detener/retirada, pantalla de equipos, pantalla de recursos, abrir/volver, guardar límites con acotado, persistencia y revocación del consentimiento al reabrir la base, y apertura/cierre/envío de mensajes en Chat. | 2026-12-27 |
 
 ## Decisiones
@@ -25,6 +25,8 @@ Paquete binario `nexus-ai`. Punto de entrada y capa de aplicación: conecta la i
 - 2026-12-27 — src/main.rs — ChatML de Qwen, 300 tokens máximos, búsqueda local opcional y modo --consulta por entrada estándar para VS Code.
 
 - 2026-12-27 — Cargo.toml y src/main.rs — Integra nexus-vscode en el ejecutable y conecta la acción en segundo plano.
+
+- 2026-12-27 — src/main.rs — `mensajes_consulta` lee JSON de `--consulta` con pregunta, hasta tres pares de historial y contexto de selección (recortado a 2500 caracteres); si no es JSON, mantiene una sola pregunta. Prueba `consulta_json_adjunta_historial_y_seleccion`. `nexus-app` pasa 34 pruebas; total del workspace 111.
 
 ## Pendientes
 - [ ] Temporizador que pase equipos a `Inactivo` sin esperar otro anuncio.

@@ -6,22 +6,35 @@ $jdk=(Get-ChildItem $Tools -Directory -Filter 'jdk-17*' | Select-Object -First 1
 $bin="$Tools\android-15"
 $jar="$Tools\android-35\android.jar"
 $sys="$Tools\rust-std-1.101.0-aarch64-linux-android\rust-std-aarch64-linux-android"
+$llama="$Tools\llama-b13735"
 $work=Join-Path $Tools ([guid]::NewGuid())
 $libs="$work\lib\arm64-v8a"
-New-Item -Type Directory -Path $libs,"$work\classes" | Out-Null
+New-Item -Type Directory -Path $libs,"$work\classes","$work\assets" | Out-Null
 $env:Path="$jdk\bin;$env:USERPROFILE\.cargo\bin;C:\Program Files\LLVM\bin;$env:Path"
 $env:JAVA_HOME=$jdk
 $out=Join-Path $root '..\target\Nexus-Android-LAN.apk'
 Push-Location $work
 try{
-    Copy-Item "$Tools\llama-b13735\libggml-base.so","$Tools\llama-b13735\libggml-rpc.so","$Tools\llama-b13735\libggml-cpu-android_armv8.0_1.so" $libs
+    $libFiles=@(
+        'libggml-base.so','libggml-cpu-android_armv8.0_1.so','libggml-rpc.so','libggml.so',
+        'libllama.so','libllama-common.so','libmtmd.so','libllama-server-impl.so'
+    )
+    foreach($file in $libFiles){ Copy-Item "$llama\$file" "$libs\$file" }
+    Copy-Item "$llama\llama-server" "$libs\libllama-server-exec.so"
+    $strip=Join-Path 'C:\Program Files\LLVM\bin' 'llvm-strip.exe'
+    if(Test-Path $strip){
+        foreach($file in (Get-ChildItem $libs -Filter '*.so')){
+            & $strip --strip-unneeded $file.FullName 2>$null
+        }
+    }
     Checked { rustc --edition=2021 --target aarch64-linux-android --sysroot $sys --crate-type lib --emit=obj -C panic=abort -C opt-level=3 -C relocation-model=pic "$root\lib.rs" -o nexus.o }
     Checked { ld.lld -shared -z defs -z max-page-size=16384 -soname libnexus.so nexus.o "-L$libs" -l:libggml-base.so -l:libggml-cpu-android_armv8.0_1.so -l:libggml-rpc.so -o "$libs\libnexus.so" }
-    Checked { java -jar "$Tools\ecj.jar" -1.8 -encoding UTF-8 -bootclasspath "$jar;$bin\core-lambda-stubs.jar" -d classes "$root\Main.java" "$root\Worker.java" }
+    Checked { java -jar "$Tools\ecj.jar" -1.8 -encoding UTF-8 -bootclasspath "$jar;$bin\core-lambda-stubs.jar" -d classes "$root\Main.java" "$root\Host.java" "$root\Worker.java" }
     Checked { jar cf classes.jar -C classes . }
     Checked { java -cp "$bin\lib\d8.jar" com.android.tools.r8.D8 --min-api 28 --lib $jar --output . classes.jar }
     Checked { & "$bin\aapt2.exe" link -I $jar --manifest "$root\AndroidManifest.xml" -o app.apk }
-    Checked { jar uf app.apk classes.dex lib }
+    Copy-Item "$root\..\crates\nexus-ui\ui\movil.html" "$work\assets\movil.html"
+    Checked { jar uf app.apk classes.dex lib assets }
     Checked { & "$bin\zipalign.exe" -f 4 app.apk aligned.apk }
     $ks="$work\debug.jks"
     $env:NX_SIGN=[guid]::NewGuid().ToString()
@@ -29,8 +42,3 @@ try{
     Checked { java -jar "$bin\lib\apksigner.jar" sign --ks $ks --ks-pass env:NX_SIGN --out $out aligned.apk }
     Checked { java -jar "$bin\lib\apksigner.jar" verify --verbose $out }
 }finally{$env:NX_SIGN=$null;Pop-Location}
-
-
-
-
-

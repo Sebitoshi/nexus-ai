@@ -214,7 +214,7 @@ async function serve(host,port,model,peers,html){
     res.setHeader('Cache-Control','no-store');
     res.setHeader('Content-Security-Policy',"default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'");
     const answer=(status,obj)=>{res.writeHead(status,{'Content-Type':'application/json'});res.end(JSON.stringify(obj))};
-    if(req.method==='GET'&&req.url==='/'){res.writeHead(200,{'Content-Type':'text/html; charset=utf-8'});return res.end(config.NX_WEB==='1'?html:html.replace('<label>','<label hidden style="display:none">'));}
+    if(req.method==='GET'&&req.url==='/'){res.writeHead(200,{'Content-Type':'text/html; charset=utf-8'});return res.end(config.NX_WEB==='1'?html:html.replace('<label id="web-row" class="check">','<label id="web-row" class="check" hidden style="display:none">'));}
     if(req.method==='GET'&&req.url==='/modelos'&&req.headers.authorization==='Bearer '+code){
       return answer(200,{activo:path.basename(model),disponibles:fs.readdirSync(path.dirname(model)).filter(x=>x===path.basename(model))});
     }

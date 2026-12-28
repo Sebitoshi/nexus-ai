@@ -8,7 +8,8 @@ Paquete de interfaz de usuario con Slint. La ventana `MainWindow` está en `ui/m
 |---|---|---|---|
 | `Cargo.toml` | Hecho | Depende de `slint` y de `slint-build` para compilar. | 2026-12-27 |
 | `build.rs` | Hecho | Compila `ui/main.slint` con `with_debug_info(true)` (necesario para las pruebas de Slint) y avisa a Cargo cuando cambia. | 2026-12-27 |
-| `src/lib.rs` | Hecho | Incluye el código generado por Slint (`slint::include_modules!()`). | 2026-12-27 |
+| `src/lib.rs` | Hecho | Incluye el código generado por Slint (`slint::include_modules!()`) y el HTML móvil como `MOVIL`. | 2026-12-27 |
+| `ui/movil.html` | Hecho | Cliente móvil adaptable servido por el anfitrión (PC o Android): tema oscuro tipo ChatGPT, bienvenida y sugerencias, burbujas, compositor redondeado, ajustes de clave/modelo, historial de seis turnos y opción web solo si el anfitrión la habilita. Conserva `<label id="web-row" ...>` para que el anfitrión la oculte. | 2026-12-27 |
 | `ui/main.slint` | Hecho | Ventana `MainWindow` moderna en tema oscuro (`global Tema`, `preferred` 760×760, `min` 620×600) con cabecera fija de marca/estado en vivo y cuatro pantallas con `ScrollView`: principal (tarjeta hero del nodo local, bloque destacado de consentimiento, acciones "Iniciar nodo"/"Detener nodo", indicadores rápidos y tarjetas de navegación a "Chat", "Recursos del equipo" y "Ver equipos"), "Chat" (estado vacío guiado, burbujas diferenciadas para usuario y avisos del motor local, barra inferior fija con `LineEdit` y "Enviar"), "Equipos en la LAN" (estado vacío guiado, tarjetas con icono y badge) y "Recursos del equipo" (hardware detectado, compartición, límites editables con `SpinBox` y barra inferior fija "Guardar límites" con feedback éxito/error). | 2026-12-27 |
 
 ## Reglas de diseño (Sistema visual)
@@ -39,6 +40,8 @@ Paquete de interfaz de usuario con Slint. La ventana `MainWindow` está en `ui/m
 
 - 2026-12-27 — ui/main.slint — Botón Conectar VS Code en Chat y estado de instalación.
 - 2026-12-27 — ui/main.slint — El estado vacío de «Equipos en la LAN» explica los pasos para ver el celular (autorización, Iniciar nodo, misma Wi‑Fi, casilla de visibilidad) y el subtítulo de Chat menciona la conexión con VS Code.
+
+- 2026-12-27 — ui/movil.html — Rediseño tipo ChatGPT en tema oscuro (cabecera con «Nuevo chat», bienvenida con sugerencias, ajustes plegables, burbujas diferenciadas, compositor redondeado y tokens/fuentes). `red.cjs` y el anfitrión Android ocultan la fila web si no está disponible. El historial sigue solo en memoria de la pestaña.
 
 ## Pendientes
 - [x] 2026-12-27 — Selector en Chat con tamaño, descarga, progreso en MB y activación de modelos instalados.

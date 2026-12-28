@@ -1,44 +1,196 @@
-<!doctype html><html lang="es"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>NEXUS · Chat local</title><style>
-*{box-sizing:border-box}body{margin:auto;max-width:46rem;padding:1rem;background:#0b1220;color:#edf5ff;font:16px/1.5 system-ui}header,form{display:flex;gap:10px;align-items:center}header{justify-content:space-between}h1{font-size:20px;letter-spacing:.12em}b,a{color:#53dcfa}button,input,textarea{font:inherit;padding:12px;border:1px solid #30445d;color:inherit;background:#162236;border-radius:12px;min-width:0}input,textarea{width:100%}small,p{color:#b7c9df}article{white-space:pre-wrap;overflow-wrap:anywhere;padding:14px;background:#17263b;border-radius:16px;margin:14px 0}article.me{background:#144459;margin-left:12%}footer{position:sticky;bottom:0;background:#0b1220;padding:12px 0}input[type=checkbox]{width:auto}form button{background:#54def5;color:#073647;font-weight:700}button:disabled{opacity:.5}a{display:block}label{display:block;margin-bottom:10px}
-</style><header><h1>NEXUS <b>AI</b></h1><button id="clear">Nuevo chat</button></header>
-<input type="password" id="key" autocomplete="off" placeholder="Clave del anfitrión" aria-label="Clave">
-<button id="models">Ver IA disponible</button> <small id="active"></small>
-<p>El anfitrión procesa tu pregunta y hasta seis turnos. El historial solo permanece en esta pestaña hasta recargarla.</p>
-<main aria-live="polite"></main><footer><small id="status"></small>
-<label><input type="checkbox" id="web"> Buscar esta pregunta en <select id="provider"><option>Bing</option><option>Wikipedia</option></select></label>
-<label><input type="checkbox" id="cpu"> Usar la CPU de este dispositivo para recuperar contexto de mi chat</label>
-<form><textarea rows="2" required maxlength="2000" placeholder="Escribe tu pregunta" aria-label="Mensaje"></textarea><button>Enviar</button></form></footer>
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#212121">
+<title>NEXUS AI</title>
+<style>
+:root{color-scheme:dark;--fondo:#212121;--panel:#171717;--superficie:#2f2f2f;--borde:#3f3f3f;--texto:#ececec;--tenue:#b4b4b4;--acento:#19c37d;--peligro:#f87171}
+*{box-sizing:border-box}
+html,body{margin:0;min-height:100%}
+body{background:var(--fondo);color:var(--texto);font:16px/1.55 -apple-system,BlinkMacSystemFont,"Segoe UI",system-ui,sans-serif;-webkit-font-smoothing:antialiased}
+button,input,textarea,select{font:inherit;color:inherit}
+button{cursor:pointer}
+button:disabled{opacity:.45;cursor:default}
+.barra{position:sticky;top:0;z-index:5;display:flex;align-items:center;justify-content:space-between;gap:12px;padding:10px 14px;background:rgba(33,33,33,.94);backdrop-filter:blur(10px);border-bottom:1px solid rgba(255,255,255,.07)}
+.marca{display:flex;align-items:center;gap:10px;font-size:16px;font-weight:600;letter-spacing:.01em}
+.logo,.avatar{display:inline-flex;align-items:center;justify-content:center;flex:none;width:28px;height:28px;border-radius:50%;background:var(--acento);color:#06251a;font-size:13px;font-weight:800}
+.acciones{display:flex;align-items:center;gap:6px}
+.icono,.ghost{border:1px solid transparent;background:transparent;color:var(--texto);border-radius:10px;padding:8px 10px;line-height:1}
+.icono{font-size:17px}
+.icono:hover,.ghost:hover{background:var(--superficie)}
+.ghost{font-size:13px;border-color:var(--borde)}
+.ajustes{max-width:48rem;margin:12px auto 0;padding:0 14px}
+.ajustes summary{list-style:none;cursor:pointer;color:var(--tenue);font-size:13px;padding:2px 0 8px;user-select:none}
+.ajustes summary::-webkit-details-marker{display:none}
+.ajustes summary::before{content:"⚙ ";}
+.rejilla{display:grid;gap:10px;padding:14px;border:1px solid var(--borde);border-radius:16px;background:var(--panel)}
+.campo{display:grid;gap:5px;font-size:12px;color:var(--tenue)}
+input[type=password],input[type=text],textarea,select{min-width:0;border:1px solid var(--borde);border-radius:12px;background:var(--superficie);color:var(--texto);padding:10px 12px;outline:none}
+input:focus,textarea:focus,select:focus{border-color:#6b6b6b}
+.fila{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.fila button{border:1px solid var(--borde);background:var(--superficie);border-radius:12px;padding:9px 13px}
+.fila button:hover{background:#3a3a3a}
+.check{display:flex;align-items:center;gap:8px;font-size:13px;color:var(--tenue)}
+.check input{accent-color:var(--acento);width:16px;height:16px}
+.check select{padding:6px 8px;border-radius:9px}
+.nota{margin:0;color:var(--tenue);font-size:12px}
+#chat{max-width:48rem;margin:0 auto;padding:18px 16px 170px;min-height:calc(100vh - 160px)}
+.bienvenida{display:flex;flex-direction:column;align-items:center;text-align:center;gap:12px;padding:12vh 8px 20px}
+.bienvenida .logo{width:46px;height:46px;font-size:21px}
+.bienvenida h1{margin:0;font-size:26px;font-weight:600;letter-spacing:-.01em}
+.bienvenida p{margin:0;color:var(--tenue);font-size:14px;max-width:32rem}
+.sugerencias{display:flex;flex-wrap:wrap;justify-content:center;gap:8px;margin-top:8px}
+.sugerencias button{border:1px solid var(--borde);background:transparent;color:var(--texto);border-radius:999px;padding:9px 14px;font-size:13px}
+.sugerencias button:hover{background:var(--superficie)}
+.mensaje{display:flex;gap:12px;margin:18px 0;align-items:flex-start}
+.mensaje.usuario{justify-content:flex-end}
+.mensaje.usuario .burbuja{max-width:82%;background:var(--superficie);padding:11px 15px;border-radius:20px 20px 6px 20px;white-space:pre-wrap;overflow-wrap:anywhere}
+.mensaje.asistente .texto{flex:1;min-width:0;white-space:pre-wrap;overflow-wrap:anywhere;padding-top:2px}
+.mensaje.asistente .avatar{margin-top:1px}
+.mensaje.error .texto{color:var(--peligro)}
+.texto small,.tokens{display:block;margin-top:10px;color:var(--tenue);font-size:12px}
+.texto a{display:block;color:#7dd3fc;font-size:13px;text-decoration:none;margin-top:6px;overflow-wrap:anywhere}
+.texto a:hover{text-decoration:underline}
+.pensando{color:var(--tenue)}
+.pensando::after{content:"";display:inline-block;width:1.2em;text-align:left;animation:puntos 1.2s steps(4,end) infinite}
+@keyframes puntos{0%{content:""}25%{content:"."}50%{content:".."}75%{content:"..."}}
+footer{position:fixed;left:0;right:0;bottom:0;z-index:6;background:linear-gradient(to top,var(--fondo) 68%,rgba(33,33,33,0))}
+.estado{max-width:48rem;margin:0 auto;padding:0 16px 4px;color:var(--tenue);font-size:12px;min-height:1.2em}
+.compositor{display:flex;align-items:flex-end;gap:8px;max-width:48rem;margin:0 auto;padding:0 12px;width:100%}
+.compositor textarea{flex:1;resize:none;max-height:170px;min-height:46px;border-radius:24px;padding:12px 16px;line-height:1.4;background:var(--superficie);border-color:var(--borde)}
+.compositor button{flex:none;width:44px;height:44px;border:0;border-radius:50%;background:var(--acento);color:#052218;font-size:21px;font-weight:800;line-height:1}
+.compositor button:hover:not(:disabled){filter:brightness(1.08)}
+.pie{display:block;max-width:48rem;margin:4px auto 0;padding:0 16px 10px;color:#8f8f8f;font-size:11px;text-align:center}
+@media (min-width:700px){.barra{padding:12px 22px}.ajustes{padding:0 22px}#chat{padding:24px 22px 180px}}
+</style>
+</head>
+<body>
+<header class="barra">
+  <div class="marca"><span class="logo">N</span><span>NEXUS <b>AI</b></span></div>
+  <div class="acciones">
+    <button id="ajustes-btn" class="icono" type="button" aria-label="Ajustes de conexión" title="Ajustes">⚙</button>
+    <button id="clear" class="ghost" type="button">＋ Nuevo chat</button>
+  </div>
+</header>
+<details id="ajustes" class="ajustes" open>
+  <summary>Ajustes de conexión</summary>
+  <div class="rejilla">
+    <label class="campo"><span>Clave del anfitrión</span><input type="password" id="key" autocomplete="off" placeholder="Clave de la sesión" aria-label="Clave"></label>
+    <div class="fila"><button id="models" type="button">Ver IA disponible</button><small id="active"></small></div>
+    <label id="web-row" class="check"><input type="checkbox" id="web"> Buscar esta pregunta en <select id="provider" aria-label="Buscador"><option>Bing</option><option>Wikipedia</option></select></label>
+    <label class="check"><input type="checkbox" id="cpu"> Usar la CPU de este dispositivo para recuperar contexto de mi chat</label>
+    <p class="nota">El anfitrión procesa tu pregunta y hasta seis turnos. El historial solo permanece en esta pestaña hasta recargarla. Verifica la huella del certificado antes de escribir la clave.</p>
+  </div>
+</details>
+<main id="chat" aria-live="polite">
+  <section id="bienvenida" class="bienvenida">
+    <span class="logo">N</span>
+    <h1>¿En qué puedo ayudarte?</h1>
+    <p>Pregunta al modelo local del anfitrión. Tus mensajes viajan solo por la red privada.</p>
+    <div class="sugerencias">
+      <button type="button" data-prompt="Explícame algo interesante en pocas palabras.">Explícame algo interesante</button>
+      <button type="button" data-prompt="Ayúdame a escribir un mensaje claro y breve.">Ayúdame a escribir</button>
+      <button type="button" data-prompt="Dame ideas prácticas para organizar una tarea.">Dame ideas prácticas</button>
+    </div>
+  </section>
+</main>
+<footer>
+  <div id="status" class="estado" role="status"></div>
+  <form id="form" class="compositor">
+    <textarea id="pregunta" rows="1" maxlength="2000" placeholder="Escribe un mensaje" aria-label="Mensaje" required></textarea>
+    <button id="enviar" type="submit" aria-label="Enviar" title="Enviar">↑</button>
+  </form>
+  <small class="pie">NEXUS AI · IA local en tu red privada</small>
+</footer>
 <script>
-const $=s=>document.querySelector(s), turns=[],form=$('form'),q=$('textarea'),web=$('#web'),statusLine=$('#status');
-$('#models').onclick=async()=>{
- try{const r=await fetch('/modelos',{headers:{Authorization:'Bearer '+$('#key').value.trim()}});
- $('#active').textContent=r.ok?'En uso · '+(await r.json()).activo:'Verifica la clave';}
- catch{$('#active').textContent='Sin conexión al anfitrión'}
-};
-function add(text,css=''){let a=document.createElement('article');a.textContent=text;a.className=css;$('main').append(a);return a}
-$('#clear').onclick=()=>{turns.length=0;$('main').replaceChildren();statusLine.textContent='';q.value='';web.checked=false};
-function contexto(question){
- if(!$('#cpu').checked||turns.length<=6)return turns.slice(-6);
- const words=s=>new Set(s.toLowerCase().match(/[\p{L}\d]{4,}/gu)||[]);
- const keys=words(question);
- const matches=turns.slice(0,-4).map((pair,i)=>({pair,i,score:[...words(pair.join(' '))].filter(w=>keys.has(w)).length}));
- return matches.sort((a,b)=>b.score-a.score||b.i-a.i).slice(0,2).sort((a,b)=>a.i-b.i).map(x=>x.pair).concat(turns.slice(-4));
+const $=s=>document.querySelector(s);
+const chat=$('#chat'),bienvenida=$('#bienvenida'),form=$('#form'),pregunta=$('#pregunta'),web=$('#web'),statusLine=$('#status'),enviar=$('#enviar'),ajustes=$('#ajustes');
+const turns=[];
+let generando=false;
+function scrollAbajo(){requestAnimationFrame(()=>window.scrollTo({top:document.documentElement.scrollHeight,behavior:'smooth'}));}
+function ocultarBienvenida(){if(bienvenida) bienvenida.hidden=true;}
+function mostrarBienvenida(){if(bienvenida) bienvenida.hidden=false;}
+function agregarUsuario(texto){
+  ocultarBienvenida();
+  const fila=document.createElement('div');fila.className='mensaje usuario';
+  const burbuja=document.createElement('div');burbuja.className='burbuja';burbuja.textContent=texto;
+  fila.append(burbuja);chat.append(fila);scrollAbajo();return fila;
 }
-$('#key').onchange=()=>$('#models').click();
+function agregarAsistente(texto,extra){
+  ocultarBienvenida();
+  const fila=document.createElement('div');fila.className='mensaje asistente';
+  const avatar=document.createElement('span');avatar.className='avatar';avatar.textContent='N';
+  const cuerpo=document.createElement('div');cuerpo.className='texto';cuerpo.textContent=texto;
+  if(extra) cuerpo.append(extra);
+  fila.append(avatar,cuerpo);chat.append(fila);scrollAbajo();return {fila,cuerpo};
+}
+function guardarClave(){try{sessionStorage.setItem('nexus-key',$('#key').value.trim())}catch(_){}}
+async function cargarModelo(){
+  const clave=$('#key').value.trim();
+  if(!clave){$('#active').textContent='';return}
+  try{
+    const r=await fetch('/modelos',{headers:{Authorization:'Bearer '+clave}});
+    if(!r.ok)throw Error();
+    const data=await r.json();
+    $('#active').textContent='En uso · '+data.activo;
+    guardarClave();ajustes.open=false;
+  }catch{$('#active').textContent='Verifica la clave o la conexión'}
+}
+$('#ajustes-btn').onclick=()=>{ajustes.open=!ajustes.open;};
+$('#models').onclick=cargarModelo;
+$('#key').onchange=cargarModelo;
+if($('#key').value||sessionStorage.getItem('nexus-key')){$('#key').value=$('#key').value||sessionStorage.getItem('nexus-key');cargarModelo();}
+function nuevoChat(){
+  turns.length=0;generando=false;enviar.disabled=false;pregunta.disabled=false;
+  chat.querySelectorAll('.mensaje').forEach(n=>n.remove());
+  mostrarBienvenida();statusLine.textContent='';pregunta.value='';web.checked=false;autoAlto();
+  ajustes.open=!$('#key').value.trim();
+}
+$('#clear').onclick=nuevoChat;
+function contexto(question){
+  if(!$('#cpu').checked||turns.length<=6)return turns.slice(-6);
+  const words=s=>new Set(s.toLowerCase().match(/[\p{L}\d]{4,}/gu)||[]);
+  const keys=words(question);
+  const matches=turns.slice(0,-4).map((pair,i)=>({pair,i,score:[...words(pair.join(' '))].filter(w=>keys.has(w)).length}));
+  return matches.sort((a,b)=>b.score-a.score||b.i-a.i).slice(0,2).sort((a,b)=>a.i-b.i).map(x=>x.pair).concat(turns.slice(-4));
+}
+function autoAlto(){pregunta.style.height='auto';pregunta.style.height=Math.min(170,pregunta.scrollHeight)+'px';}
+pregunta.addEventListener('input',autoAlto);
+pregunta.addEventListener('keydown',e=>{if(e.key==='Enter'&&!e.shiftKey&&!e.isComposing){e.preventDefault();form.requestSubmit();}});
+document.querySelectorAll('.sugerencias button').forEach(b=>b.onclick=()=>{pregunta.value=b.dataset.prompt;autoAlto();pregunta.focus();});
 form.onsubmit=async event=>{
- event.preventDefault();const question=q.value.trim(),online=web.checked;
- if(!question||!$('#key').value){statusLine.textContent='Introduce la clave y tu pregunta.';return}
- web.checked=false;$('#clear').disabled=$('form button').disabled=q.disabled=true;
- statusLine.textContent='Generando…';const item=add(question,'me');window.scrollTo(0,document.body.scrollHeight);
- try{
- const r=await fetch('/chat',{method:'POST',headers:{Authorization:'Bearer '+$('#key').value.trim(),'Content-Type':'application/json'},body:JSON.stringify({q:question,history:contexto(question),web:online,wiki:$("#provider").value==="Wikipedia"})});
- const data=await r.json();if(!r.ok)throw Error(data.error);
- turns.push([question,data.text]);q.value='';const a=add(data.text);if(Number.isInteger(data.tokens)){const count=document.createElement('small');count.textContent='Tokens generados · '+data.tokens+' / 300';count.style.display='block';a.append(count)}
- data.sources.forEach((src,i)=>{const link=document.createElement('a');link.textContent='['+(i+1)+'] '+src.title;link.href=src.url;link.target='_blank';link.rel='noopener noreferrer';a.append(link)});
- statusLine.textContent=(data.recovered?'Colaborador desconectado · reintento local':data.distributed?'Capas distribuidas':'Modelo del anfitrión')+(online&&!data.sources.length?' · Sin fuentes web disponibles':'');
- a.scrollIntoView({block:'start'});
- }catch(e){item.remove();statusLine.textContent=e.message}
- finally{$('#clear').disabled=$('form button').disabled=q.disabled=false}
+  event.preventDefault();
+  if(generando)return;
+  const question=pregunta.value.trim(),online=web.checked;
+  if(!question){statusLine.textContent='Escribe un mensaje.';return}
+  if(!$('#key').value.trim()){statusLine.textContent='Introduce la clave del anfitrión en Ajustes.';ajustes.open=true;return}
+  generando=true;enviar.disabled=true;pregunta.disabled=true;
+  web.checked=false;statusLine.textContent='Generando…';
+  agregarUsuario(question);
+  const pensando=agregarAsistente('Pensando',null);
+  pensando.cuerpo.classList.add('pensando');
+  scrollAbajo();
+  try{
+    const r=await fetch('/chat',{method:'POST',headers:{Authorization:'Bearer '+$('#key').value.trim(),'Content-Type':'application/json'},body:JSON.stringify({q:question,history:contexto(question),web:online,wiki:$('#provider').value==='Wikipedia'})});
+    const data=await r.json();if(!r.ok)throw Error(data.error||'No se pudo generar la respuesta');
+    turns.push([question,data.text]);
+    pensando.cuerpo.classList.remove('pensando');
+    pensando.cuerpo.textContent=data.text;
+    if(Number.isInteger(data.tokens)){const count=document.createElement('small');count.className='tokens';count.textContent='Tokens generados · '+data.tokens+' / 300';pensando.cuerpo.append(count);}
+    (data.sources||[]).forEach((src,i)=>{const link=document.createElement('a');link.textContent='['+(i+1)+'] '+src.title;link.href=src.url;link.target='_blank';link.rel='noopener noreferrer';pensando.cuerpo.append(link);});
+    statusLine.textContent=(data.recovered?'Colaborador desconectado · reintento local':data.distributed?'Capas distribuidas':'Modelo del anfitrión')+(online&&!(data.sources||[]).length?' · Sin fuentes web disponibles':'');
+    pregunta.value='';autoAlto();
+  }catch(e){
+    pensando.fila.classList.add('error');pensando.cuerpo.classList.remove('pensando');
+    pensando.cuerpo.textContent=e.message||'Error de conexión';
+    statusLine.textContent=pensando.cuerpo.textContent;
+  }finally{
+    generando=false;enviar.disabled=false;pregunta.disabled=false;pregunta.focus();scrollAbajo();
+  }
 };
-</script></html>
+if(ajustes.open) $('#key').focus();
+</script>
+</body>
+</html>

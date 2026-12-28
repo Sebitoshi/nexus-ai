@@ -1,200 +1,1056 @@
 package ai.nexus;
 
 import android.app.*;
+import android.content.*;
+import android.database.Cursor;
+import android.graphics.Typeface;
+import android.graphics.drawable.GradientDrawable;
+import android.net.Uri;
 import android.os.*;
+import android.provider.OpenableColumns;
+import android.text.InputType;
 import android.view.*;
 import android.widget.*;
-import android.content.*;
-import java.util.*;
 import java.io.*;
 import java.net.*;
+import java.nio.charset.StandardCharsets;
 import java.security.*;
 import java.security.cert.*;
+import java.util.*;
 import javax.net.ssl.*;
 import org.json.*;
 
 public class Main extends Activity {
     static { System.loadLibrary("nexus"); }
-    static native int hilos(boolean permiso,int cpu,int libre,int limite);
-    LinearLayout panel;
-    ScrollView scroll;
-    EditText host,pin,key,q;
-    TextView state,history;
-    CheckBox web,allow;
-    JSONArray turns=new JSONArray();
-    String session="";
-    int dp(int n){return (int)(n*getResources().getDisplayMetrics().density);}
-    void layout(){
-        scroll=new ScrollView(this);
-        scroll.setBackgroundColor(0xff0b1220);
-        panel=new LinearLayout(this);
-        panel.setOrientation(LinearLayout.VERTICAL);
-        panel.setPadding(dp(20),dp(40),dp(20),dp(42));
-        scroll.addView(panel);
-        setContentView(scroll);
-    }
-    <T extends TextView> T add(T v,String t){
-        v.setText(t);v.setTextColor(0xffedf5ff);v.setTextSize(16);
-        v.setPadding(dp(12),dp(12),dp(12),dp(12));
-        v.setSaveEnabled(false);
-        LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-1,-2);lp.bottomMargin=dp(8);
-        panel.addView(v,lp);return v;
-    }
-    TextView title(String s){TextView v=add(new TextView(this),s);v.setTextColor(0xff53dcfa);v.setTextSize(23);return v;}
-    EditText field(String hint){EditText v=add(new EditText(this),"");v.setHint(hint);v.setHintTextColor(0xffa1b2ca);v.setSingleLine();v.setBackgroundColor(0xff17263b);return v;}
-    Button button(String t,View.OnClickListener f){Button b=add(new Button(this),t);b.setAllCaps(false);b.setBackgroundColor(0xff075d79);b.setOnClickListener(f);return b;}
-    @Override public void onCreate(Bundle b){
-        super.onCreate(b);layout();title("NEXUS   /   IA local");
-        add(new TextView(this),"Introduce los datos de Alojar modelo en el PC. El anfitrión procesa tus mensajes.");
-        host=field("IP del PC · 192.168.1.10");
-        visible=add(new CheckBox(this),"Mostrar mi celular en la red privada");
-        discovery=add(new TextView(this),"Activa la visibilidad en la misma red del PC. Para enviar solo al PC, escribe antes su IP privada.");
-        visible.setOnCheckedChangeListener((v,on)->announce(on));
-        pin=field("Huella SHA-256 del PC");
-        key=field("Clave de la sesión");key.setInputType(129);
-        button("Conectar y ver modelo",v->request(false));
-        state=add(new TextView(this),"Sin conexión");
-        history=add(new TextView(this),"");history.setTextIsSelectable(true);
-        q=field("Escribe una pregunta");
-        web=add(new CheckBox(this),"Buscar esta pregunta en Bing");
-        button("Enviar",v->request(true));
-        button("Nuevo chat",v->{history.setText("");turns=new JSONArray();});
-        title("Colaborar con el PC");
-        add(new TextView(this),"Solo con un anfitrión de confianza. Recibirás capas del modelo por Wi-Fi. Mantén esta pantalla activa. Salir detiene el cálculo.");
-        Spinner limits=new Spinner(this);
-        limits.setAdapter(new ArrayAdapter<String>(this,android.R.layout.simple_spinner_dropdown_item,new String[]{"256 MiB","512 MiB","1024 MiB"}));
-        panel.addView(limits);
-        allow=add(new CheckBox(this),"Autorizo usar CPU y RAM durante esta sesión");
-        button("Aportar recursos",v->{
-            int ram=256<<limits.getSelectedItemPosition();
-            ActivityManager.MemoryInfo info=new ActivityManager.MemoryInfo();
-            getSystemService(ActivityManager.class).getMemoryInfo(info);
-            int n=hilos(allow.isChecked(),Runtime.getRuntime().availableProcessors(),(int)(info.availMem>>20),ram);
-            if(n==0){Toast.makeText(this,"Autoriza el uso y deja 512 MiB libres además del límite.",Toast.LENGTH_LONG).show();return;}
-            allow.setChecked(false);
-            startActivity(new Intent(this,Worker.class).putExtra("threads",n).putExtra("ram",ram).putExtra("allow",true));
-        });
-    }
-    static String fingerprint(X509Certificate cert)throws GeneralSecurityException{
-        StringBuilder s=new StringBuilder();
-        for(byte b:MessageDigest.getInstance("SHA-256").digest(cert.getEncoded()))s.append(String.format(Locale.US,"%02X",b&255));
-        return s.toString();
-    }
-    boolean busy;
-    String value(EditText v){return v.getText().toString().trim();}
-    // Anuncio v1 de nexus.proto. Solo ASCII corto y puerto UDP de presencia.
-    static byte[] presence(String id,String label) throws IOException {
-        ByteArrayOutputStream out=new ByteArrayOutputStream();
-        out.write(8);out.write(1);
-        out.write(18);out.write(id.length());out.write(id.getBytes("US-ASCII"));
-        out.write(26);out.write(label.length());out.write(label.getBytes("US-ASCII"));
-        out.write(32);out.write(0xbb);out.write(0xf5);out.write(2);
-        return out.toByteArray();
-    }
-    final String device="android-"+UUID.randomUUID().toString();
-    CheckBox visible;
-    TextView discovery;
+    static native int hilos(boolean permiso, int cpu, int libre, int limite);
+
+    static final int FONDO = 0xff212121;
+    static final int PANEL = 0xff171717;
+    static final int SUPERFICIE = 0xff2f2f2f;
+    static final int BORDE = 0xff424242;
+    static final int TEXTO = 0xffececec;
+    static final int TENUE = 0xffb4b4b4;
+    static final int ACENTO = 0xff19c37d;
+    static final int PELIGRO = 0xfff87171;
+    static final String MODEL_URL = "https://huggingface.co/Qwen/Qwen2.5-0.5B-Instruct-GGUF/resolve/main/qwen2.5-0.5b-instruct-q4_k_m.gguf";
+    static final String MODEL_HASH = "74a4da8c9fdbcd15bd1f6d01d621410d31c6fc00986f5eb687824e7b93d7a9db";
+
+    LinearLayout raiz, panelChat, panelDispositivo, mensajes;
+    ScrollView scrollChat;
+    TextView tabChat, tabDispositivo, estadoChat, pensando, nuevo;
+    TextView modeloEstado, hostEstado, estadoPc, discovery;
+    EditText pcHost, pin, key, q;
+    CheckBox visible, hostAllow, web, allow;
+    Spinner limites;
+    TextView botonHost, botonEnviar, botonElegir, botonDescargar;
+    File modeloSeleccionado;
+    boolean modeloDescargando, hostBusy, busy, pcConectado;
+    String pcModelo = "";
+    Host anfitrion;
+    final Handler handler = new Handler(Looper.getMainLooper());
+    JSONArray turns = new JSONArray();
+    String session = "";
     volatile Thread sender;
-    void announce(boolean enabled){
-        Thread previous=sender;
-        sender=null;
-        if(previous!=null)previous.interrupt();
-        discovery.setText("Visibilidad desactivada");
-        if(!enabled)return;
-        final String manual=value(host).replaceFirst("^https?://","").replaceFirst("/.*$","").replaceFirst(":.*$","");
-        sender=new Thread(()->{
-            Thread current=Thread.currentThread();
-            while(sender==current){
-                String result="Sin red privada. Revisa el Wi-Fi.";
-                try(DatagramSocket socket=new DatagramSocket()){
-                    socket.setBroadcast(true);
-                    byte[] data=presence(device,"Android "+device.substring(8,12));
-                    InetAddress pc=null;
-                    if(manual.matches("[0-9]{1,3}([.][0-9]{1,3}){3}")){
-                        InetAddress elegida=InetAddress.getByName(manual);
-                        if(elegida.isSiteLocalAddress())pc=elegida;
+    final String device = "android-" + UUID.randomUUID().toString();
+
+    int dp(int n) {
+        return (int) (n * getResources().getDisplayMetrics().density);
+    }
+
+    GradientDrawable fondo(int color, float radius) {
+        GradientDrawable g = new GradientDrawable();
+        g.setColor(color);
+        g.setCornerRadius(dp((int) radius));
+        return g;
+    }
+
+    GradientDrawable fondoBorde(int color, float radius, int borde, int grosor) {
+        GradientDrawable g = fondo(color, radius);
+        g.setStroke(dp(grosor), borde);
+        return g;
+    }
+
+    GradientDrawable fondoBurbuja(int color, float radio, float pequeno) {
+        GradientDrawable g = new GradientDrawable();
+        g.setColor(color);
+        float r = dp((int) radio), s = dp((int) pequeno);
+        g.setCornerRadii(new float[]{r, r, r, r, s, s, r, r});
+        return g;
+    }
+
+    TextView textoBase(String s, int size, int color, boolean bold) {
+        TextView v = new TextView(this);
+        v.setText(s);
+        v.setTextSize(size);
+        v.setTextColor(color);
+        if (bold) v.setTypeface(null, Typeface.BOLD);
+        v.setLineSpacing(dp(2), 1.15f);
+        return v;
+    }
+
+    TextView boton(String texto, boolean primario, View.OnClickListener click) {
+        TextView b = textoBase(texto, 14, primario ? 0xff06251a : TEXTO, primario);
+        b.setGravity(Gravity.CENTER);
+        b.setPadding(dp(14), dp(12), dp(14), dp(12));
+        b.setBackground(primario ? fondo(ACENTO, 14) : fondoBorde(SUPERFICIE, 14, BORDE, 1));
+        b.setClickable(true);
+        b.setFocusable(true);
+        b.setMinHeight(dp(44));
+        b.setOnClickListener(click);
+        return b;
+    }
+
+    void addFull(LinearLayout parent, View v) {
+        LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+        p.bottomMargin = dp(8);
+        parent.addView(v, p);
+    }
+
+    void seccion(LinearLayout parent, String titulo) {
+        TextView t = textoBase(titulo, 17, TEXTO, true);
+        LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+        p.topMargin = dp(14);
+        p.bottomMargin = dp(6);
+        parent.addView(t, p);
+    }
+
+    void nota(LinearLayout parent, String s) {
+        TextView t = textoBase(s, 13, TENUE, false);
+        addFull(parent, t);
+    }
+
+    CheckBox check(String s) {
+        CheckBox c = new CheckBox(this);
+        c.setText(s);
+        c.setTextColor(TEXTO);
+        c.setTextSize(13);
+        c.setPadding(0, dp(4), 0, dp(4));
+        return c;
+    }
+
+    EditText field(String hint, boolean password) {
+        EditText e = new EditText(this);
+        e.setHint(hint);
+        e.setHintTextColor(0xff9b9b9b);
+        e.setTextColor(TEXTO);
+        e.setTextSize(15);
+        e.setSingleLine(true);
+        e.setBackground(fondo(SUPERFICIE, 14));
+        e.setPadding(dp(12), dp(11), dp(12), dp(11));
+        if (password) e.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_PASSWORD);
+        return e;
+    }
+
+    @Override public void onCreate(Bundle b) {
+        super.onCreate(b);
+        anfitrion = new Host(this);
+        construirUi();
+        cargarModeloGuardado();
+        actualizarEstadoChat();
+    }
+
+    void construirUi() {
+        raiz = new LinearLayout(this);
+        raiz.setOrientation(LinearLayout.VERTICAL);
+        raiz.setBackgroundColor(FONDO);
+        raiz.setPadding(0, dp(26), 0, 0);
+
+        LinearLayout barra = new LinearLayout(this);
+        barra.setOrientation(LinearLayout.HORIZONTAL);
+        barra.setGravity(Gravity.CENTER_VERTICAL);
+        barra.setPadding(dp(14), dp(8), dp(14), dp(8));
+        TextView logo = textoBase("N", 15, 0xff06251a, true);
+        logo.setGravity(Gravity.CENTER);
+        logo.setBackground(fondo(ACENTO, 999));
+        LinearLayout.LayoutParams logoLp = new LinearLayout.LayoutParams(dp(30), dp(30));
+        barra.addView(logo, logoLp);
+        TextView marca = textoBase("NEXUS AI", 16, TEXTO, true);
+        LinearLayout.LayoutParams marcaLp = new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f);
+        marcaLp.leftMargin = dp(10);
+        barra.addView(marca, marcaLp);
+
+        tabChat = tabButton("Chat", 0);
+        tabDispositivo = tabButton("Dispositivo", 1);
+        barra.addView(tabChat);
+        LinearLayout.LayoutParams tabLp = new LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+        tabLp.leftMargin = dp(6);
+        barra.addView(tabDispositivo, tabLp);
+        raiz.addView(barra, new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT));
+
+        View linea = new View(this);
+        linea.setBackgroundColor(BORDE);
+        raiz.addView(linea, new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(1)));
+
+        FrameLayout main = new FrameLayout(this);
+        panelChat = construirChat();
+        panelDispositivo = construirDispositivo();
+        main.addView(panelChat, new FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT));
+        main.addView(panelDispositivo, new FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT));
+        raiz.addView(main, new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f));
+        setContentView(raiz);
+        mostrarTab(0);
+    }
+
+    TextView tabButton(String texto, int indice) {
+        final TextView t = textoBase(texto, 13, TENUE, false);
+        t.setPadding(dp(12), dp(7), dp(12), dp(7));
+        t.setClickable(true);
+        t.setFocusable(true);
+        t.setOnClickListener(v -> mostrarTab(indice));
+        return t;
+    }
+
+    void estiloTab(TextView t, boolean activo) {
+        if (t == null) return;
+        t.setTextColor(activo ? TEXTO : TENUE);
+        t.setTypeface(null, activo ? Typeface.BOLD : Typeface.NORMAL);
+        t.setBackground(activo ? fondo(SUPERFICIE, 999) : fondo(0x00000000, 999));
+    }
+
+    void mostrarTab(int indice) {
+        panelChat.setVisibility(indice == 0 ? View.VISIBLE : View.GONE);
+        panelDispositivo.setVisibility(indice == 1 ? View.VISIBLE : View.GONE);
+        estiloTab(tabChat, indice == 0);
+        estiloTab(tabDispositivo, indice == 1);
+        if (indice == 0) actualizarEstadoChat();
+    }
+
+    LinearLayout construirChat() {
+        LinearLayout panel = new LinearLayout(this);
+        panel.setOrientation(LinearLayout.VERTICAL);
+        panel.setBackgroundColor(FONDO);
+
+        LinearLayout cabecera = new LinearLayout(this);
+        cabecera.setOrientation(LinearLayout.HORIZONTAL);
+        cabecera.setGravity(Gravity.CENTER_VERTICAL);
+        cabecera.setPadding(dp(16), dp(4), dp(12), dp(4));
+        estadoChat = textoBase("Sin conexión", 12, TENUE, false);
+        estadoChat.setSingleLine(true);
+        LinearLayout.LayoutParams estLp = new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f);
+        cabecera.addView(estadoChat, estLp);
+        nuevo = textoBase("＋ Nuevo chat", 12, TEXTO, false);
+        nuevo.setPadding(dp(10), dp(6), dp(10), dp(6));
+        nuevo.setBackground(fondoBorde(SUPERFICIE, 999, BORDE, 1));
+        nuevo.setClickable(true);
+        nuevo.setOnClickListener(v -> nuevoChat());
+        cabecera.addView(nuevo);
+        LinearLayout.LayoutParams cabLp = new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+        cabLp.bottomMargin = dp(4);
+        panel.addView(cabecera, cabLp);
+
+        scrollChat = new ScrollView(this);
+        scrollChat.setFillViewport(true);
+        mensajes = new LinearLayout(this);
+        mensajes.setOrientation(LinearLayout.VERTICAL);
+        mensajes.setPadding(dp(14), dp(4), dp(14), dp(12));
+        scrollChat.addView(mensajes, new ScrollView.LayoutParams(ScrollView.LayoutParams.MATCH_PARENT, ScrollView.LayoutParams.WRAP_CONTENT));
+        panel.addView(scrollChat, new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f));
+
+        LinearLayout compositor = new LinearLayout(this);
+        compositor.setOrientation(LinearLayout.HORIZONTAL);
+        compositor.setGravity(Gravity.BOTTOM);
+        compositor.setPadding(dp(12), dp(6), dp(12), dp(12));
+        compositor.setBackgroundColor(FONDO);
+        q = new EditText(this);
+        q.setHint("Escribe un mensaje");
+        q.setHintTextColor(0xff9b9b9b);
+        q.setTextColor(TEXTO);
+        q.setTextSize(16);
+        q.setBackground(fondo(SUPERFICIE, 22));
+        q.setPadding(dp(14), dp(11), dp(14), dp(11));
+        q.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_MULTI_LINE | InputType.TYPE_TEXT_FLAG_CAP_SENTENCES);
+        q.setMinHeight(dp(46));
+        q.setMaxLines(4);
+        q.setSingleLine(false);
+        q.setHorizontallyScrolling(false);
+        compositor.addView(q, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+        botonEnviar = textoBase("↑", 21, 0xff06251a, true);
+        botonEnviar.setGravity(Gravity.CENTER);
+        botonEnviar.setBackground(fondo(ACENTO, 999));
+        botonEnviar.setContentDescription("Enviar");
+        botonEnviar.setClickable(true);
+        botonEnviar.setOnClickListener(v -> enviarChat());
+        LinearLayout.LayoutParams envLp = new LinearLayout.LayoutParams(dp(44), dp(44));
+        envLp.leftMargin = dp(8);
+        compositor.addView(botonEnviar, envLp);
+        panel.addView(compositor, new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT));
+
+        return panel;
+    }
+
+    LinearLayout construirDispositivo() {
+        LinearLayout contenedor = new LinearLayout(this);
+        contenedor.setOrientation(LinearLayout.VERTICAL);
+        contenedor.setBackgroundColor(FONDO);
+        ScrollView scroll = new ScrollView(this);
+        scroll.setFillViewport(true);
+        LinearLayout inner = new LinearLayout(this);
+        inner.setOrientation(LinearLayout.VERTICAL);
+        inner.setPadding(dp(16), dp(8), dp(16), dp(34));
+        scroll.addView(inner, new ScrollView.LayoutParams(ScrollView.LayoutParams.MATCH_PARENT, ScrollView.LayoutParams.WRAP_CONTENT));
+        contenedor.addView(scroll, new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.MATCH_PARENT));
+
+        seccion(inner, "Alojar IA en este celular");
+        nota(inner, "El modelo se guarda en este teléfono. Solo se usa CPU y RAM si lo autorizas. Mantén la pantalla activa; al salir se detiene.");
+        modeloEstado = textoBase("Sin modelo elegido.", 13, TEXTO, false);
+        modeloEstado.setTextIsSelectable(true);
+        addFull(inner, modeloEstado);
+        botonElegir = boton("Elegir archivo GGUF del teléfono", false, v -> elegirModelo());
+        addFull(inner, botonElegir);
+        botonDescargar = boton("Descargar Qwen 2.5 0.5B (491 MB)", false, v -> descargarModelo());
+        addFull(inner, botonDescargar);
+        hostAllow = check("Autorizo usar CPU y RAM de este celular para alojar la IA");
+        addFull(inner, hostAllow);
+        hostAllow.setOnCheckedChangeListener((v, on) -> {
+            if (!on && anfitrion != null && anfitrion.isActive()) detenerHost();
+        });
+        botonHost = boton("Alojar IA en el celular", true, v -> alternarHost());
+        addFull(inner, botonHost);
+        hostEstado = textoBase("", 12, ACENTO, false);
+        hostEstado.setTextIsSelectable(true);
+        addFull(inner, hostEstado);
+
+        seccion(inner, "Conectar al PC (anfitrión)");
+        nota(inner, "El PC procesa los mensajes si no alojas la IA aquí. Introduce la IP privada, la huella SHA-256 y la clave que muestra el PC.");
+        pcHost = field("IP del PC · 192.168.1.10", false);
+        addFull(inner, pcHost);
+        pin = field("Huella SHA-256 del PC", false);
+        addFull(inner, pin);
+        key = field("Clave de la sesión", true);
+        addFull(inner, key);
+        addFull(inner, boton("Conectar y ver modelo", false, v -> verificarPc()));
+        estadoPc = textoBase("Sin conexión", 12, TENUE, false);
+        estadoPc.setTextIsSelectable(true);
+        addFull(inner, estadoPc);
+        web = check("Buscar esta pregunta en Bing");
+        addFull(inner, web);
+
+        seccion(inner, "Colaborar con el PC");
+        nota(inner, "Solo con un anfitrión de confianza. Recibirás capas del modelo por Wi-Fi. Mantén esta pantalla activa. Salir detiene el cálculo.");
+        limites = new Spinner(this);
+        limites.setAdapter(new ArrayAdapter<String>(this, android.R.layout.simple_spinner_dropdown_item, new String[]{"256 MiB", "512 MiB", "1024 MiB"}));
+        addFull(inner, limites);
+        allow = check("Autorizo usar CPU y RAM durante esta sesión");
+        addFull(inner, allow);
+        addFull(inner, boton("Aportar recursos", false, v -> aportarRecursos()));
+
+        seccion(inner, "Visibilidad en la LAN");
+        visible = check("Mostrar mi celular en la red privada");
+        addFull(inner, visible);
+        discovery = textoBase("Activa la visibilidad en la misma red del PC. Para enviar solo al PC, escribe antes su IP privada.", 12, TENUE, false);
+        addFull(inner, discovery);
+        nota(inner, "El anuncio se envía cada 2 s. Al salir se desactiva.");
+        visible.setOnCheckedChangeListener((v, on) -> announce(on));
+        return contenedor;
+    }
+
+    void mostrarBienvenida() {
+        LinearLayout bien = new LinearLayout(this);
+        bien.setOrientation(LinearLayout.VERTICAL);
+        bien.setGravity(Gravity.CENTER_HORIZONTAL);
+        bien.setPadding(dp(4), dp(52), dp(4), dp(20));
+        TextView logo = textoBase("N", 21, 0xff06251a, true);
+        logo.setGravity(Gravity.CENTER);
+        logo.setBackground(fondo(ACENTO, 999));
+        LinearLayout.LayoutParams logoLp = new LinearLayout.LayoutParams(dp(48), dp(48));
+        bien.addView(logo, logoLp);
+        TextView h1 = textoBase("¿En qué puedo ayudarte?", 23, TEXTO, true);
+        h1.setGravity(Gravity.CENTER);
+        LinearLayout.LayoutParams hLp = new LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+        hLp.topMargin = dp(16);
+        bien.addView(h1, hLp);
+        TextView sub = textoBase("Pregunta a la IA local de este celular o al PC conectado.", 14, TENUE, false);
+        sub.setGravity(Gravity.CENTER);
+        LinearLayout.LayoutParams subLp = new LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+        subLp.topMargin = dp(6);
+        bien.addView(sub, subLp);
+        String[] etiquetas = {"Explícame algo interesante", "Ayúdame a escribir", "Dame ideas prácticas"};
+        String[] prompts = {"Explícame algo interesante en pocas palabras.", "Ayúdame a escribir un mensaje claro y breve.", "Dame ideas prácticas para organizar una tarea."};
+        for (int i = 0; i < etiquetas.length; i++) {
+            final String prompt = prompts[i];
+            TextView chip = textoBase(etiquetas[i], 13, TEXTO, false);
+            chip.setPadding(dp(14), dp(9), dp(14), dp(9));
+            chip.setBackground(fondoBorde(0x00000000, 999, BORDE, 1));
+            chip.setClickable(true);
+            chip.setOnClickListener(v -> {
+                q.setText(prompt);
+                q.requestFocus();
+            });
+            LinearLayout.LayoutParams cLp = new LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+            cLp.topMargin = dp(8);
+            cLp.gravity = Gravity.CENTER_HORIZONTAL;
+            bien.addView(chip, cLp);
+        }
+        mensajes.addView(bien, new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT));
+        scrollAbajo();
+    }
+
+    void scrollAbajo() {
+        scrollChat.post(() -> scrollChat.fullScroll(View.FOCUS_DOWN));
+    }
+
+    void agregarMensajeUsuario(String texto) {
+        LinearLayout fila = new LinearLayout(this);
+        fila.setOrientation(LinearLayout.HORIZONTAL);
+        fila.setGravity(Gravity.END);
+        TextView b = textoBase(texto, 15, TEXTO, false);
+        b.setPadding(dp(13), dp(10), dp(13), dp(10));
+        b.setBackground(fondoBurbuja(SUPERFICIE, 20, 5));
+        b.setMaxWidth((int) (getResources().getDisplayMetrics().widthPixels * 0.82));
+        b.setTextIsSelectable(true);
+        fila.addView(b, new LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT));
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+        lp.topMargin = dp(14);
+        mensajes.addView(fila, lp);
+        scrollAbajo();
+    }
+
+    TextView agregarMensajeAsistente(String texto, boolean error, boolean pensandoAhora) {
+        LinearLayout fila = new LinearLayout(this);
+        fila.setOrientation(LinearLayout.HORIZONTAL);
+        fila.setGravity(Gravity.TOP);
+        TextView avatar = textoBase("N", 12, 0xff06251a, true);
+        avatar.setGravity(Gravity.CENTER);
+        avatar.setBackground(fondo(ACENTO, 999));
+        LinearLayout.LayoutParams avLp = new LinearLayout.LayoutParams(dp(28), dp(28));
+        avLp.rightMargin = dp(10);
+        fila.addView(avatar, avLp);
+        TextView cuerpo = textoBase(texto, 15, error ? PELIGRO : TEXTO, false);
+        cuerpo.setMaxWidth((int) (getResources().getDisplayMetrics().widthPixels * 0.75));
+        cuerpo.setTextIsSelectable(true);
+        if (pensandoAhora) cuerpo.setTypeface(null, Typeface.ITALIC);
+        fila.addView(cuerpo, new LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT));
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+        lp.topMargin = dp(14);
+        mensajes.addView(fila, lp);
+        scrollAbajo();
+        return cuerpo;
+    }
+
+    void nuevoChat() {
+        if (busy) return;
+        turns = new JSONArray();
+        session = "";
+        mensajes.removeAllViews();
+        mostrarBienvenida();
+        estadoChat.setText(estadoConexion());
+        q.setText("");
+        pensando = null;
+    }
+
+    String estadoConexion() {
+        if (anfitrion != null && anfitrion.isActive()) return "IA en este celular · lista";
+        if (pcConectado && datosPcValidos()) return "PC · " + pcModelo;
+        if (datosPcValidos()) return "PC configurado · pulsa Conectar";
+        return "Sin conexión · abre Dispositivo";
+    }
+
+    void actualizarEstadoChat() {
+        if (busy) return;
+        if (estadoChat != null) estadoChat.setText(estadoConexion());
+    }
+
+    void enviarChat() {
+        if (busy) return;
+        final String question = q.getText().toString().trim();
+        if (question.isEmpty()) return;
+        if (question.length() > 2000) {
+            estadoChat.setText("Escribe hasta 2000 caracteres.");
+            return;
+        }
+        final boolean local = anfitrion != null && anfitrion.isActive();
+        String ip = "", hash = "", token = "";
+        if (!local) {
+            if (!datosPcValidos()) {
+                estadoChat.setText("Configura el PC en Dispositivo o aloja la IA en este celular.");
+                mostrarTab(1);
+                return;
+            }
+            String[] vals = datosPc();
+            ip = vals[0];
+            hash = vals[1];
+            token = vals[2];
+            String id = hash + token;
+            if (!session.equals(id)) {
+                turns = new JSONArray();
+                session = id;
+            }
+        } else {
+            String id = "local:" + anfitrion.getUrl();
+            if (!session.equals(id)) {
+                turns = new JSONArray();
+                session = id;
+            }
+        }
+        final boolean online = web != null && web.isChecked();
+        if (online && web != null) web.setChecked(false);
+        final JSONArray context = turns;
+        final String fip = ip, fhash = hash, ftoken = token;
+        busy = true;
+        botonEnviar.setEnabled(false);
+        botonEnviar.setAlpha(0.45f);
+        q.setEnabled(false);
+        estadoChat.setText(local ? "Generando en el celular…" : "Generando en el PC…");
+        agregarMensajeUsuario(question);
+        q.setText("");
+        pensando = agregarMensajeAsistente("Pensando…", false, true);
+        final TextView burbuja = pensando;
+        new Thread(() -> {
+            try {
+                JSONObject data = local
+                    ? anfitrion.ask(question, context, online)
+                    : consultarPc(fip, fhash, ftoken, question, context, online);
+                final String answer = data.getString("text");
+                StringBuilder refs = new StringBuilder();
+                JSONArray src = data.optJSONArray("sources");
+                if (src != null) {
+                    for (int i = 0; i < src.length(); i++) refs.append("\n").append(src.getJSONObject(i).getString("url"));
+                }
+                final String full = answer + refs;
+                final String tokens = data.has("tokens") ? String.valueOf(data.opt("tokens")) : "";
+                final boolean offline = data.optBoolean("offline", false);
+                runOnUiThread(() -> {
+                    busy = false;
+                    botonEnviar.setEnabled(true);
+                    botonEnviar.setAlpha(1f);
+                    q.setEnabled(true);
+                    if (context != turns) return;
+                    burbuja.setTypeface(null, Typeface.NORMAL);
+                    burbuja.setTextColor(TEXTO);
+                    burbuja.setText(full);
+                    try {
+                        context.put(new JSONArray().put(question).put(answer));
+                        while (context.length() > 6) context.remove(0);
+                    } catch (Exception ignored) {
                     }
-                    for(NetworkInterface nic:Collections.list(NetworkInterface.getNetworkInterfaces())){
-                        if(!nic.isUp()||nic.isLoopback())continue;
-                        for(InterfaceAddress addr:nic.getInterfaceAddresses()){
-                            InetAddress ip=addr.getAddress(),dest=addr.getBroadcast();
-                            if(!(ip instanceof Inet4Address)||!ip.isSiteLocalAddress())continue;
-                            if(pc!=null)dest=pc;
-                            else if(dest==null)dest=InetAddress.getByName("255.255.255.255");
-                            if(dest==null)continue;
-                            if(sender!=current)return;
-                            socket.send(new DatagramPacket(data,data.length,dest,47801));
-                            result="Anuncio enviado desde "+ip.getHostAddress()+(pc!=null?" al PC "+pc.getHostAddress():"")+". Busca Android "+device.substring(8,12)+" en Ver equipos. Falta conectar el chat.";
+                    String extra = tokens.isEmpty() ? "" : " · Tokens · " + tokens;
+                    estadoChat.setText((local ? "IA en este celular" : "PC") + extra + (online && offline ? " · Sin web" : ""));
+                });
+            } catch (final Exception ex) {
+                runOnUiThread(() -> {
+                    busy = false;
+                    botonEnviar.setEnabled(true);
+                    botonEnviar.setAlpha(1f);
+                    q.setEnabled(true);
+                    if (context != turns) return;
+                    burbuja.setTypeface(null, Typeface.NORMAL);
+                    burbuja.setTextColor(PELIGRO);
+                    burbuja.setText("No se pudo responder. " + mensaje(ex));
+                    estadoChat.setText("Error de conexión");
+                });
+            }
+        }).start();
+    }
+
+    String valor(EditText e) {
+        return e.getText().toString().trim();
+    }
+
+    String[] datosPc() {
+        String ip = valor(pcHost).replaceFirst("^https://", "").replaceFirst("(:47802)?/?$", "");
+        String hash = valor(pin).replace(":", "").replace(" ", "").toUpperCase(Locale.US);
+        String token = valor(key);
+        return new String[]{ip, hash, token};
+    }
+
+    boolean datosPcValidos() {
+        if (pcHost == null || pin == null || key == null) return false;
+        String[] v = datosPc();
+        return v[0].matches("(10\\.\\d{1,3}|192\\.168|172\\.(1[6-9]|2\\d|3[01]))\\.\\d{1,3}\\.\\d{1,3}")
+            && v[1].matches("[A-F0-9]{64}")
+            && v[2].matches("[\\w-]{24}");
+    }
+
+    SSLContext contextoPc(final String hash) throws Exception {
+        SSLContext tls = SSLContext.getInstance("TLS");
+        tls.init(null, new TrustManager[]{new X509TrustManager() {
+            public X509Certificate[] getAcceptedIssuers() { return new X509Certificate[0]; }
+            public void checkClientTrusted(X509Certificate[] c, String a) throws CertificateException { throw new CertificateException(); }
+            public void checkServerTrusted(X509Certificate[] c, String a) throws CertificateException {
+                try {
+                    if (c.length == 0 || !fingerprint(c[0]).equals(hash)) throw new CertificateException();
+                    c[0].checkValidity();
+                } catch (GeneralSecurityException ex) {
+                    throw new CertificateException(ex);
+                }
+            }
+        }}, null);
+        return tls;
+    }
+
+    JSONObject consultarPc(String ip, String hash, String token, String question, JSONArray context, boolean online) throws Exception {
+        SSLContext tls = contextoPc(hash);
+        HttpsURLConnection conn = null;
+        try {
+            conn = (HttpsURLConnection) new URL("https://" + ip + ":47802/chat").openConnection();
+            conn.setSSLSocketFactory(tls.getSocketFactory());
+            conn.setInstanceFollowRedirects(false);
+            conn.setConnectTimeout(8000);
+            conn.setReadTimeout(180000);
+            conn.setRequestProperty("Authorization", "Bearer " + token);
+            conn.setRequestMethod("POST");
+            conn.setDoOutput(true);
+            conn.setRequestProperty("Content-Type", "application/json");
+            JSONObject body = new JSONObject().put("q", question).put("history", context).put("web", online);
+            try (OutputStream out = conn.getOutputStream()) {
+                out.write(body.toString().getBytes(StandardCharsets.UTF_8));
+            }
+            int status = conn.getResponseCode();
+            if (status != 200) throw new IOException("HTTP " + status);
+            StringBuilder buf = new StringBuilder();
+            try (BufferedReader in = new BufferedReader(new InputStreamReader(conn.getInputStream(), StandardCharsets.UTF_8))) {
+                String line;
+                while ((line = in.readLine()) != null && buf.length() < 65536) buf.append(line);
+            }
+            return new JSONObject(buf.toString());
+        } finally {
+            if (conn != null) conn.disconnect();
+        }
+    }
+
+    void verificarPc() {
+        if (busy) return;
+        if (!datosPcValidos()) {
+            estadoPc.setText("Revisa la IP privada, huella de 64 caracteres y clave.");
+            return;
+        }
+        final String[] v = datosPc();
+        estadoPc.setText("Conectando…");
+        new Thread(() -> {
+            HttpsURLConnection conn = null;
+            try {
+                SSLContext tls = contextoPc(v[1]);
+                conn = (HttpsURLConnection) new URL("https://" + v[0] + ":47802/modelos").openConnection();
+                conn.setSSLSocketFactory(tls.getSocketFactory());
+                conn.setInstanceFollowRedirects(false);
+                conn.setConnectTimeout(8000);
+                conn.setReadTimeout(15000);
+                conn.setRequestProperty("Authorization", "Bearer " + v[2]);
+                int status = conn.getResponseCode();
+                if (status != 200) throw new IOException("HTTP " + status);
+                StringBuilder buf = new StringBuilder();
+                try (BufferedReader in = new BufferedReader(new InputStreamReader(conn.getInputStream(), StandardCharsets.UTF_8))) {
+                    String line;
+                    while ((line = in.readLine()) != null && buf.length() < 65536) buf.append(line);
+                }
+                final String activo = new JSONObject(buf.toString()).getString("activo");
+                runOnUiThread(() -> {
+                    pcConectado = true;
+                    pcModelo = activo;
+                    estadoPc.setText("Modelo · " + activo);
+                    actualizarEstadoChat();
+                });
+            } catch (final Exception ex) {
+                runOnUiThread(() -> {
+                    pcConectado = false;
+                    estadoPc.setText("Revisa el PC, la red, la huella y la clave. " + mensaje(ex));
+                    actualizarEstadoChat();
+                });
+            } finally {
+                if (conn != null) conn.disconnect();
+            }
+        }).start();
+    }
+
+    void aportarRecursos() {
+        int ram = 256 << limites.getSelectedItemPosition();
+        ActivityManager.MemoryInfo info = new ActivityManager.MemoryInfo();
+        getSystemService(ActivityManager.class).getMemoryInfo(info);
+        int n = hilos(allow.isChecked(), Runtime.getRuntime().availableProcessors(), (int) (info.availMem >> 20), ram);
+        if (n == 0) {
+            Toast.makeText(this, "Autoriza el uso y deja 512 MiB libres además del límite.", Toast.LENGTH_LONG).show();
+            return;
+        }
+        allow.setChecked(false);
+        startActivity(new Intent(this, Worker.class).putExtra("threads", n).putExtra("ram", ram).putExtra("allow", true));
+    }
+
+    void alternarHost() {
+        if (hostBusy) return;
+        if (anfitrion != null && anfitrion.isActive()) {
+            detenerHost();
+            return;
+        }
+        if (modeloSeleccionado == null || !modeloSeleccionado.isFile()) {
+            hostEstado.setText("Elige o descarga un modelo GGUF primero.");
+            return;
+        }
+        if (!hostAllow.isChecked()) {
+            hostEstado.setText("Marca la autorización para usar CPU y RAM de este celular.");
+            return;
+        }
+        ActivityManager.MemoryInfo info = new ActivityManager.MemoryInfo();
+        getSystemService(ActivityManager.class).getMemoryInfo(info);
+        if (info.availMem < 700L * 1048576L) {
+            hostEstado.setText("Memoria libre insuficiente. Deja al menos 700 MB libres.");
+            return;
+        }
+        hostBusy = true;
+        botonHost.setEnabled(false);
+        botonHost.setAlpha(0.5f);
+        hostEstado.setText("Iniciando IA local…");
+        int threads = Math.max(1, Math.min(2, Runtime.getRuntime().availableProcessors() / 2));
+        final File model = modeloSeleccionado;
+        new Thread(() -> anfitrion.start(model, threads, new Host.Listener() {
+            public void onProgress(final String msg) {
+                runOnUiThread(() -> {
+                    if (!isFinishing()) hostEstado.setText(msg);
+                });
+            }
+            public void onStarted(final String info) {
+                runOnUiThread(() -> {
+                    hostBusy = false;
+                    botonHost.setEnabled(true);
+                    botonHost.setAlpha(1f);
+                    botonHost.setText("Detener IA en el celular");
+                    hostEstado.setText(info);
+                    actualizarEstadoChat();
+                    Toast.makeText(Main.this, "IA local lista", Toast.LENGTH_SHORT).show();
+                });
+            }
+            public void onError(final String msg) {
+                runOnUiThread(() -> {
+                    hostBusy = false;
+                    botonHost.setEnabled(true);
+                    botonHost.setAlpha(1f);
+                    botonHost.setText("Alojar IA en el celular");
+                    hostEstado.setText(msg);
+                    actualizarEstadoChat();
+                });
+            }
+        })).start();
+    }
+
+    void detenerHost() {
+        if (anfitrion != null) anfitrion.stop();
+        hostBusy = false;
+        if (botonHost != null) {
+            botonHost.setEnabled(true);
+            botonHost.setAlpha(1f);
+            botonHost.setText("Alojar IA en el celular");
+        }
+        if (hostAllow != null) hostAllow.setChecked(false);
+        if (hostEstado != null) hostEstado.setText("IA local detenida.");
+        actualizarEstadoChat();
+    }
+
+    SharedPreferences prefs() {
+        return getSharedPreferences("nexus", MODE_PRIVATE);
+    }
+
+    void cargarModeloGuardado() {
+        String ruta = prefs().getString("modelo", "");
+        if (!ruta.isEmpty()) {
+            File f = new File(ruta);
+            if (f.isFile()) modeloSeleccionado = f;
+        }
+        mostrarModelo();
+    }
+
+    void mostrarModelo() {
+        if (modeloSeleccionado != null && modeloSeleccionado.isFile()) {
+            long mb = modeloSeleccionado.length() / 1048576L;
+            modeloEstado.setText("Modelo: " + modeloSeleccionado.getName() + " · " + mb + " MB");
+        } else {
+            modeloSeleccionado = null;
+            modeloEstado.setText("Sin modelo elegido. Elige un GGUF o descarga Qwen 0.5B.");
+        }
+    }
+
+    void seleccionarModelo(File f) {
+        modeloSeleccionado = f;
+        prefs().edit().putString("modelo", f.getAbsolutePath()).apply();
+        mostrarModelo();
+    }
+
+    void elegirModelo() {
+        if (modeloDescargando) return;
+        Intent intent = new Intent(Intent.ACTION_OPEN_DOCUMENT);
+        intent.addCategory(Intent.CATEGORY_OPENABLE);
+        intent.setType("*/*");
+        startActivityForResult(intent, 41);
+    }
+
+    @Override protected void onActivityResult(int requestCode, int resultCode, Intent data) {
+        super.onActivityResult(requestCode, resultCode, data);
+        if (requestCode == 41 && resultCode == RESULT_OK && data != null && data.getData() != null) {
+            copiarModelo(data.getData());
+        }
+    }
+
+    void copiarModelo(final Uri uri) {
+        if (modeloDescargando) return;
+        if ((anfitrion != null && anfitrion.isActive()) || hostBusy) {
+            Toast.makeText(this, "Detén la IA local antes de cambiar de modelo.", Toast.LENGTH_LONG).show();
+            return;
+        }
+        String name = "modelo.gguf";
+        try (Cursor c = getContentResolver().query(uri, new String[]{OpenableColumns.DISPLAY_NAME}, null, null, null)) {
+            if (c != null && c.moveToFirst()) {
+                int idx = c.getColumnIndex(OpenableColumns.DISPLAY_NAME);
+                if (idx >= 0) {
+                    String s = c.getString(idx);
+                    if (s != null && !s.trim().isEmpty()) name = s.trim();
+                }
+            }
+        } catch (Exception ignored) {
+        }
+        name = name.replaceAll("[^A-Za-z0-9._-]", "_");
+        if (!name.toLowerCase(Locale.US).endsWith(".gguf")) name += ".gguf";
+        final String fileName = name;
+        modeloDescargando = true;
+        botonElegir.setEnabled(false);
+        botonDescargar.setEnabled(false);
+        modeloEstado.setText("Copiando " + fileName + "…");
+        new Thread(() -> {
+            File dir = new File(getFilesDir(), "modelos");
+            dir.mkdirs();
+            File dest = new File(dir, fileName);
+            File tmp = new File(dir, fileName + ".part");
+            try {
+                try (InputStream in = getContentResolver().openInputStream(uri); OutputStream out = new FileOutputStream(tmp)) {
+                    if (in == null) throw new IOException("No se pudo abrir el archivo.");
+                    byte[] buf = new byte[65536];
+                    int n;
+                    long total = 0, last = 0;
+                    while ((n = in.read(buf)) != -1) {
+                        out.write(buf, 0, n);
+                        total += n;
+                        if (total - last > 2L * 1048576L) {
+                            last = total;
+                            final long mb = total / 1048576L;
+                            runOnUiThread(() -> {
+                                if (!isFinishing()) modeloEstado.setText("Copiando " + fileName + " · " + mb + " MB");
+                            });
                         }
                     }
-                }catch(Exception e){result="No se pudo anunciar. Revisa la IP y el Wi-Fi.";}
-                final String message=result;
-                runOnUiThread(()->{if(sender==current)discovery.setText(message);});
-                try{Thread.sleep(2000);}catch(InterruptedException e){return;}
+                    out.flush();
+                }
+                if (dest.exists() && !dest.delete()) throw new IOException("No se pudo reemplazar el modelo.");
+                if (!tmp.renameTo(dest)) throw new IOException("No se pudo guardar el modelo.");
+                runOnUiThread(() -> {
+                    terminarModelo();
+                    seleccionarModelo(dest);
+                    Toast.makeText(Main.this, "Modelo elegido", Toast.LENGTH_SHORT).show();
+                });
+            } catch (final Exception e) {
+                tmp.delete();
+                runOnUiThread(() -> {
+                    terminarModelo();
+                    modeloEstado.setText("No se pudo copiar: " + mensaje(e));
+                });
+            }
+        }).start();
+    }
+
+    void descargarModelo() {
+        if (modeloDescargando) return;
+        if ((anfitrion != null && anfitrion.isActive()) || hostBusy) {
+            Toast.makeText(this, "Detén la IA local antes de cambiar de modelo.", Toast.LENGTH_LONG).show();
+            return;
+        }
+        modeloDescargando = true;
+        botonElegir.setEnabled(false);
+        botonDescargar.setEnabled(false);
+        modeloEstado.setText("Preparando descarga…");
+        new Thread(() -> {
+            File dir = new File(getFilesDir(), "modelos");
+            dir.mkdirs();
+            File dest = new File(dir, "qwen2.5-0.5b-instruct-q4_k_m.gguf");
+            File tmp = new File(dir, dest.getName() + ".part");
+            try {
+                if (dest.isFile() && MODEL_HASH.equalsIgnoreCase(sha256(dest))) {
+                    runOnUiThread(() -> {
+                        terminarModelo();
+                        seleccionarModelo(dest);
+                        Toast.makeText(Main.this, "Modelo listo", Toast.LENGTH_SHORT).show();
+                    });
+                    return;
+                }
+                if (dest.isFile()) dest.delete();
+                HttpURLConnection conn = (HttpURLConnection) new URL(MODEL_URL).openConnection();
+                try {
+                    conn.setInstanceFollowRedirects(true);
+                    conn.setConnectTimeout(30000);
+                    conn.setReadTimeout(60000);
+                    conn.setRequestProperty("User-Agent", "NexusAI/1.0");
+                    int code = conn.getResponseCode();
+                    if (code != 200) throw new IOException("HTTP " + code);
+                    MessageDigest md = MessageDigest.getInstance("SHA-256");
+                    long total = 0, last = 0;
+                    try (InputStream in = conn.getInputStream(); FileOutputStream out = new FileOutputStream(tmp)) {
+                        byte[] buf = new byte[65536];
+                        int n;
+                        while ((n = in.read(buf)) != -1) {
+                            out.write(buf, 0, n);
+                            md.update(buf, 0, n);
+                            total += n;
+                            long now = System.currentTimeMillis();
+                            if (now - last > 400) {
+                                last = now;
+                                final long mb = total / 1048576L;
+                                runOnUiThread(() -> {
+                                    if (!isFinishing()) modeloEstado.setText("Descargando Qwen 0.5B · " + mb + " MB");
+                                });
+                            }
+                        }
+                    }
+                    StringBuilder hex = new StringBuilder();
+                    for (byte b : md.digest()) hex.append(String.format(Locale.US, "%02x", b & 255));
+                    if (!MODEL_HASH.equalsIgnoreCase(hex.toString())) {
+                        tmp.delete();
+                        throw new IOException("El archivo no coincide con el original. No se activó.");
+                    }
+                } finally {
+                    conn.disconnect();
+                }
+                if (dest.exists() && !dest.delete()) throw new IOException("No se pudo reemplazar el modelo.");
+                if (!tmp.renameTo(dest)) throw new IOException("No se pudo guardar el modelo.");
+                runOnUiThread(() -> {
+                    terminarModelo();
+                    seleccionarModelo(dest);
+                    Toast.makeText(Main.this, "Modelo listo", Toast.LENGTH_SHORT).show();
+                });
+            } catch (final Exception e) {
+                tmp.delete();
+                runOnUiThread(() -> {
+                    terminarModelo();
+                    modeloEstado.setText("No se pudo descargar: " + mensaje(e) + " Puedes elegir un GGUF del teléfono.");
+                });
+            }
+        }).start();
+    }
+
+    void terminarModelo() {
+        modeloDescargando = false;
+        botonElegir.setEnabled(true);
+        botonDescargar.setEnabled(true);
+    }
+
+    static String sha256(File file) throws Exception {
+        MessageDigest md = MessageDigest.getInstance("SHA-256");
+        try (InputStream in = new FileInputStream(file)) {
+            byte[] buf = new byte[65536];
+            int n;
+            while ((n = in.read(buf)) != -1) md.update(buf, 0, n);
+        }
+        StringBuilder hex = new StringBuilder();
+        for (byte b : md.digest()) hex.append(String.format(Locale.US, "%02x", b & 255));
+        return hex.toString();
+    }
+
+    static String mensaje(Exception e) {
+        String msg = e.getMessage();
+        return msg == null || msg.trim().isEmpty() ? e.getClass().getSimpleName() : msg;
+    }
+
+    static String secret(int bytes) {
+        byte[] data = new byte[bytes];
+        new SecureRandom().nextBytes(data);
+        return Base64.getUrlEncoder().withoutPadding().encodeToString(data);
+    }
+
+    static InetAddress localWifiAddress() {
+        try {
+            for (NetworkInterface nic : Collections.list(NetworkInterface.getNetworkInterfaces())) {
+                if (!nic.isUp() || nic.isLoopback() || !nic.getName().startsWith("wlan")) continue;
+                for (InetAddress addr : Collections.list(nic.getInetAddresses())) {
+                    if (addr instanceof Inet4Address && addr.isSiteLocalAddress()) return addr;
+                }
+            }
+        } catch (Exception ignored) {
+        }
+        return null;
+    }
+
+    static String fingerprint(X509Certificate cert) throws GeneralSecurityException {
+        StringBuilder s = new StringBuilder();
+        for (byte b : MessageDigest.getInstance("SHA-256").digest(cert.getEncoded())) {
+            s.append(String.format(Locale.US, "%02X", b & 255));
+        }
+        return s.toString();
+    }
+
+    // Anuncio v1 de nexus.proto. Solo ASCII corto y puerto UDP de presencia.
+    static byte[] presence(String id, String label) throws IOException {
+        ByteArrayOutputStream out = new ByteArrayOutputStream();
+        out.write(8);
+        out.write(1);
+        out.write(18);
+        out.write(id.length());
+        out.write(id.getBytes("US-ASCII"));
+        out.write(26);
+        out.write(label.length());
+        out.write(label.getBytes("US-ASCII"));
+        out.write(32);
+        out.write(0xbb);
+        out.write(0xf5);
+        out.write(2);
+        return out.toByteArray();
+    }
+
+    void announce(boolean enabled) {
+        Thread previous = sender;
+        sender = null;
+        if (previous != null) previous.interrupt();
+        if (discovery != null) discovery.setText("Visibilidad desactivada");
+        if (!enabled) return;
+        final String manual = valor(pcHost).replaceFirst("^https?://", "").replaceFirst("/.*$", "").replaceFirst(":.*$", "");
+        sender = new Thread(() -> {
+            Thread current = Thread.currentThread();
+            while (sender == current) {
+                String result = "Sin red privada. Revisa el Wi-Fi.";
+                try (DatagramSocket socket = new DatagramSocket()) {
+                    socket.setBroadcast(true);
+                    byte[] data = presence(device, "Android " + device.substring(8, 12));
+                    InetAddress pc = null;
+                    if (manual.matches("[0-9]{1,3}([.][0-9]{1,3}){3}")) {
+                        InetAddress elegida = InetAddress.getByName(manual);
+                        if (elegida.isSiteLocalAddress()) pc = elegida;
+                    }
+                    for (NetworkInterface nic : Collections.list(NetworkInterface.getNetworkInterfaces())) {
+                        if (!nic.isUp() || nic.isLoopback()) continue;
+                        for (InterfaceAddress addr : nic.getInterfaceAddresses()) {
+                            InetAddress ip = addr.getAddress(), dest = addr.getBroadcast();
+                            if (!(ip instanceof Inet4Address) || !ip.isSiteLocalAddress()) continue;
+                            if (pc != null) dest = pc;
+                            else if (dest == null) dest = InetAddress.getByName("255.255.255.255");
+                            if (dest == null) continue;
+                            if (sender != current) return;
+                            socket.send(new DatagramPacket(data, data.length, dest, 47801));
+                            result = "Anuncio enviado desde " + ip.getHostAddress()
+                                + (pc != null ? " al PC " + pc.getHostAddress() : "")
+                                + ". Busca Android " + device.substring(8, 12)
+                                + " en Ver equipos. El chat se conecta en Dispositivo.";
+                        }
+                    }
+                } catch (Exception e) {
+                    result = "No se pudo anunciar. Revisa la IP y el Wi-Fi.";
+                }
+                final String message = result;
+                runOnUiThread(() -> {
+                    if (sender == current && discovery != null) discovery.setText(message);
+                });
+                try {
+                    Thread.sleep(2000);
+                } catch (InterruptedException e) {
+                    return;
+                }
             }
         });
         sender.start();
     }
-    @Override protected void onStop(){
-        visible.setChecked(false);
+
+    @Override protected void onStop() {
+        if (visible != null) visible.setChecked(false);
         announce(false);
+        if ((anfitrion != null && anfitrion.isActive()) || hostBusy) detenerHost();
         super.onStop();
     }
-    void request(boolean send){
-        if(busy)return;
-        String ip=value(host).replaceFirst("^https://","").replaceFirst("(:47802)?/?$","");
-        String hash=value(pin).replace(":","").replace(" ","").toUpperCase(Locale.US);
-        String token=value(key),question=value(q);
-        if(!ip.matches("(10\\.\\d{1,3}|192\\.168|172\\.(1[6-9]|2\\d|3[01]))\\.\\d{1,3}\\.\\d{1,3}")||!hash.matches("[A-F0-9]{64}")||!token.matches("[\\w-]{24}")){
-            state.setText("Revisa la IP privada, huella de 64 caracteres y clave.");return;
-        }
-        if(send&&(question.isEmpty()||question.length()>2000)){state.setText("Escribe de 1 a 2000 caracteres.");return;}
-        if(!session.equals(hash+token)){turns=new JSONArray();history.setText("");session=hash+token;}
-        final JSONArray context=turns;
-        final boolean online=web.isChecked();if(send)web.setChecked(false);
-        busy=true;state.setText(send?"Generando…":"Conectando…");
-        new Thread(()->{
-            HttpsURLConnection conn=null;
-            try{
-                SSLContext tls=SSLContext.getInstance("TLS");
-                tls.init(null,new TrustManager[]{new X509TrustManager(){
-                    public X509Certificate[] getAcceptedIssuers(){return new X509Certificate[0];}
-                    public void checkClientTrusted(X509Certificate[] c,String a)throws CertificateException{throw new CertificateException();}
-                    public void checkServerTrusted(X509Certificate[] c,String a)throws CertificateException{
-                        try{if(c.length==0||!fingerprint(c[0]).equals(hash))throw new CertificateException();c[0].checkValidity();}
-                        catch(GeneralSecurityException ex){throw new CertificateException(ex);}
-                    }
-                }},null);
-                conn=(HttpsURLConnection)new URL("https://"+ip+":47802/"+(send?"chat":"modelos")).openConnection();
-                conn.setSSLSocketFactory(tls.getSocketFactory());conn.setInstanceFollowRedirects(false);
-                conn.setConnectTimeout(8000);conn.setReadTimeout(180000);
-                conn.setRequestProperty("Authorization","Bearer "+token);
-                if(send){
-                    conn.setDoOutput(true);conn.setRequestProperty("Content-Type","application/json");
-                    JSONObject body=new JSONObject().put("q",question).put("history",context).put("web",online);
-                    try(OutputStream out=conn.getOutputStream()){out.write(body.toString().getBytes("UTF-8"));}
-                }
-                int status=conn.getResponseCode();
-                if(status!=200)throw new IOException("HTTP "+status);
-                StringBuilder buf=new StringBuilder();
-                try(BufferedReader in=new BufferedReader(new InputStreamReader(conn.getInputStream(),"UTF-8"))){
-                    String line;while((line=in.readLine())!=null&&buf.length()<65536)buf.append(line);
-                }
-                JSONObject data=new JSONObject(buf.toString());
-                String answer=data.getString(send?"text":"activo");
-                StringBuilder refs=new StringBuilder();
-                JSONArray src=data.optJSONArray("sources");
-                if(src!=null)for(int i=0;i<src.length();i++)refs.append("\n").append(src.getJSONObject(i).getString("url"));
-                runOnUiThread(()->{
-                    busy=false;if(context!=turns)return;
-                    if(!send){state.setText("Modelo · "+answer);return;}
-                    context.put(new JSONArray().put(question).put(answer));if(context.length()>6)context.remove(0);
-                    history.append("\nTú · "+question+"\n\nNEXUS · "+answer+refs+"\n");
-                    state.setText("Tokens · "+data.optString("tokens","—")+(data.optBoolean("offline")?" · Sin web":""));
-                    if(value(q).equals(question))q.setText("");
-                });
-            }catch(Exception ex){runOnUiThread(()->{busy=false;state.setText("Revisa el PC, la red, la huella y la clave. "+ex.getClass().getSimpleName());});}
-            finally{if(conn!=null)conn.disconnect();}
-        }).start();
+
+    @Override protected void onDestroy() {
+        if (sender != null) sender.interrupt();
+        if (anfitrion != null) anfitrion.stop();
+        super.onDestroy();
     }
 }

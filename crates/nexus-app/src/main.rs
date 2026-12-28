@@ -517,6 +517,61 @@ fn prompt_chat(historial: &[MensajeChat]) -> String {
     )
 }
 
+fn mensajes_consulta(entrada: &str) -> Vec<MensajeChat> {
+    if entrada.trim_start().starts_with('{') {
+        if let Ok(datos) = serde_json::from_str::<serde_json::Value>(entrada.trim()) {
+            if let Some(pregunta) = datos["q"].as_str().map(str::trim).filter(|q| !q.is_empty()) {
+                let mut mensajes = Vec::new();
+                if let Some(historial) = datos["history"].as_array() {
+                    let mut pares: Vec<&serde_json::Value> =
+                        historial.iter().rev().take(3).collect();
+                    pares.reverse();
+                    for par in pares {
+                        if let (Some(usuario), Some(asistente)) = (
+                            par.get(0).and_then(serde_json::Value::as_str),
+                            par.get(1).and_then(serde_json::Value::as_str),
+                        ) {
+                            mensajes.push(MensajeChat {
+                                texto: usuario.into(),
+                                es_usuario: true,
+                                ..Default::default()
+                            });
+                            mensajes.push(MensajeChat {
+                                texto: asistente.into(),
+                                es_usuario: false,
+                                ..Default::default()
+                            });
+                        }
+                    }
+                }
+                let contexto: String = datos["context"]
+                    .as_str()
+                    .unwrap_or_default()
+                    .trim()
+                    .chars()
+                    .take(2500)
+                    .collect();
+                let texto = if contexto.is_empty() {
+                    pregunta.to_owned()
+                } else {
+                    format!("{pregunta}\n\nContexto de la selección:\n{contexto}")
+                };
+                mensajes.push(MensajeChat {
+                    texto: texto.into(),
+                    es_usuario: true,
+                    ..Default::default()
+                });
+                return mensajes;
+            }
+        }
+    }
+    vec![MensajeChat {
+        texto: entrada.into(),
+        es_usuario: true,
+        ..Default::default()
+    }]
+}
+
 fn responder(motor: &dyn nexus_ai_engine::MotorIA, prompt: &str) -> Result<String, String> {
     let bytes = motor
         .ejecutar("chat", prompt.as_bytes())
@@ -581,6 +636,20 @@ fn chat_ejecuta_motor_y_descarta_turnos_fallidos() {
     }
     assert_eq!(responder(&Prueba, &prompt).unwrap(), "Bien");
     assert!(responder(&nexus_ai_engine::MotorTexto, &prompt).is_err());
+}
+
+#[test]
+fn consulta_json_adjunta_historial_y_seleccion() {
+    let mensajes = mensajes_consulta(
+        r#"{"q":"¿Y esto?","history":[["Hola","¡Hola!"],["Dime","Algo"]],"context":"fn main() {}"}"#,
+    );
+    assert_eq!(
+        prompt_chat(&mensajes),
+        "<|im_start|>system\nResponde en español, directamente y sin repetir.<|im_end|>\n<|im_start|>user\nHola<|im_end|>\n<|im_start|>assistant\n¡Hola!<|im_end|>\n<|im_start|>user\nDime<|im_end|>\n<|im_start|>assistant\nAlgo<|im_end|>\n<|im_start|>user\n¿Y esto?\n\nContexto de la selección:\nfn main() {}<|im_end|>\n<|im_start|>assistant\n"
+    );
+    let simple = mensajes_consulta("pregunta simple");
+    assert_eq!(simple.len(), 1);
+    assert_eq!(simple[0].texto, "pregunta simple");
 }
 
 fn aplicar_vista_recursos(window: &MainWindow, vista: &VistaRecursos) {
@@ -1169,12 +1238,8 @@ fn main() -> Result<(), slint::PlatformError> {
         return Ok(());
     }
     if std::env::args().nth(1).as_deref() == Some("--consulta") {
-        let pregunta = std::io::read_to_string(std::io::stdin()).unwrap_or_default();
-        let prompt = prompt_chat(&[MensajeChat {
-            texto: pregunta.into(),
-            es_usuario: true,
-            ..Default::default()
-        }]);
+        let entrada = std::io::read_to_string(std::io::stdin()).unwrap_or_default();
+        let prompt = prompt_chat(&mensajes_consulta(&entrada));
         match motor_chat().and_then(|m| responder(m.as_ref(), &prompt)) {
             Ok(r) => println!("{r}"),
             Err(e) => {

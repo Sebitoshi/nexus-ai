@@ -29,6 +29,8 @@ Paquete de abstracciones del sistema operativo (`Plataforma`) y detección real 
 
 - 2026-12-27 — src/lib.rs, src/windows.rs y src/vscode.ps1 — Instala el VSIX integrado, comprueba versión y abre Code con perfil alternativo si falla el habitual.
 
+- 2026-12-27 — src/red.cjs — Al servir `movil.html`, la fila web se oculta por su `id="web-row"` cuando `NX_WEB` no es `1`; el HTML renovado conserva esa etiqueta. El anfitrión Android aplica el mismo ocultamiento porque no ofrece búsqueda web.
+
 - 2026-12-27 — Por petición expresa se agrega android/AGENTS.md, APK ARM64 experimental y conexión desde src/red.cjs mediante TLS con huella y clave efímera. APK firmado y protocolo probado en loopback, pendiente dispositivo físico.
 
 ## Pendientes

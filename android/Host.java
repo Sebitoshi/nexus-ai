@@ -1,0 +1,533 @@
+package ai.nexus;
+
+import android.app.Activity;
+import android.security.keystore.KeyGenParameterSpec;
+import android.security.keystore.KeyProperties;
+import java.io.*;
+import java.net.*;
+import java.nio.charset.StandardCharsets;
+import java.security.*;
+import java.security.cert.X509Certificate;
+import java.util.*;
+import java.util.concurrent.Semaphore;
+import java.util.concurrent.TimeUnit;
+import javax.net.ssl.*;
+import org.json.*;
+
+/** Motor llama-server local y servidor HTTPS del celular como anfitrión. */
+final class Host {
+    interface Listener {
+        void onProgress(String message);
+        void onStarted(String info);
+        void onError(String message);
+    }
+
+    private static final String ALIAS = "nexus-host";
+    private final Activity activity;
+    private volatile Process process;
+    private volatile SSLServerSocket server;
+    private volatile Thread acceptThread;
+    private volatile boolean active;
+    private volatile boolean busy;
+    private volatile boolean cancelled;
+    private int port;
+    private String apiKey = "";
+    private String hostKey = "";
+    private String fingerprint = "";
+    private String url = "";
+    private String modelName = "";
+
+    Host(Activity activity) {
+        this.activity = activity;
+    }
+
+    boolean isActive() {
+        return active && process != null && process.isAlive();
+    }
+
+    String getUrl() {
+        return url;
+    }
+
+    String getHostKey() {
+        return hostKey;
+    }
+
+    String getFingerprint() {
+        return fingerprint;
+    }
+
+    String getModelName() {
+        return modelName;
+    }
+
+    void start(File model, int threads, Listener listener) {
+        try {
+            stop();
+            cancelled = false;
+            if (model == null || !model.isFile()) throw new IOException("Elige o descarga un modelo GGUF.");
+            File libDir = new File(activity.getApplicationInfo().nativeLibraryDir);
+            File exe = new File(libDir, "libllama-server-exec.so");
+            if (!exe.isFile()) throw new IOException("Falta el motor llama-server en este APK.");
+            if (!exe.canExecute()) exe.setExecutable(true, false);
+            apiKey = Main.secret(24);
+            hostKey = Main.secret(24);
+            modelName = model.getName();
+            port = freePort();
+            File files = activity.getFilesDir();
+            File log = new File(files, "host-llama.log");
+            String libPath = libDir.getAbsolutePath();
+            ProcessBuilder pb = new ProcessBuilder(
+                exe.getAbsolutePath(),
+                "--host", "127.0.0.1",
+                "--port", String.valueOf(port),
+                "-m", model.getAbsolutePath(),
+                "-t", String.valueOf(threads),
+                "-tb", String.valueOf(threads),
+                "-c", "4096",
+                "-np", "1",
+                "--no-webui",
+                "--api-key", apiKey);
+            pb.redirectErrorStream(true);
+            pb.redirectOutput(ProcessBuilder.Redirect.to(log));
+            Map<String, String> env = pb.environment();
+            String oldLib = env.get("LD_LIBRARY_PATH");
+            env.put("LD_LIBRARY_PATH", oldLib == null || oldLib.isEmpty() ? libPath : libPath + ":" + oldLib);
+            env.put("GGML_BACKEND_PATH", libPath);
+            env.put("HOME", files.getAbsolutePath());
+            env.put("TMPDIR", files.getAbsolutePath());
+            pb.directory(files);
+            listener.onProgress("Cargando el modelo en el teléfono…");
+            Process proc = pb.start();
+            process = proc;
+            boolean ready = false;
+            for (int i = 0; i < 900; i++) {
+                if (cancelled) throw new IOException("Inicio cancelado.");
+                if (!proc.isAlive()) throw new IOException("El motor se cerró. " + logTail(log));
+                if (probeHealth()) {
+                    ready = true;
+                    break;
+                }
+                if (i % 25 == 0) listener.onProgress("Cargando el modelo… " + (i / 5) + " s");
+                try {
+                    Thread.sleep(200);
+                } catch (InterruptedException e) {
+                    throw new IOException("Inicio cancelado.");
+                }
+            }
+            if (cancelled) throw new IOException("Inicio cancelado.");
+            if (!ready) throw new IOException("El modelo no respondió a tiempo. " + logTail(log));
+
+            SSLContext tls = tlsContext();
+            InetAddress bind = Main.localWifiAddress();
+            boolean lan = bind != null;
+            if (!lan) bind = InetAddress.getByName("127.0.0.1");
+            SSLServerSocket ss;
+            try {
+                ss = (SSLServerSocket) tls.getServerSocketFactory().createServerSocket(47802, 8, bind);
+            } catch (IOException first) {
+                ss = (SSLServerSocket) tls.getServerSocketFactory().createServerSocket(0, 8, bind);
+            }
+            server = ss;
+            int bound = ss.getLocalPort();
+            url = "https://" + bind.getHostAddress() + ":" + bound;
+            fingerprint = Main.fingerprint((X509Certificate) keyStore().getCertificate(ALIAS));
+            active = true;
+            acceptThread = new Thread(this::acceptLoop, "nexus-host");
+            acceptThread.setDaemon(true);
+            acceptThread.start();
+            if (cancelled) throw new IOException("Inicio cancelado.");
+            String info = "IA local activa · " + model.getName() + "\n"
+                + "En otros equipos: " + url + "\n"
+                + "Clave de la sesión: " + hostKey + "\n"
+                + "SHA256: " + fingerprint + "\n"
+                + (lan ? "Misma Wi-Fi privada. Detén el servidor para invalidar la clave."
+                       : "Sin Wi-Fi: el chat local funciona; conéctate a Wi-Fi para compartirla.");
+            listener.onStarted(info);
+        } catch (Exception e) {
+            boolean cancelado = cancelled;
+            stop();
+            if (!cancelado) listener.onError("No se pudo alojar la IA: " + message(e));
+        }
+    }
+
+    void stop() {
+        cancelled = true;
+        active = false;
+        if (server != null) {
+            try {
+                server.close();
+            } catch (IOException ignored) {
+            }
+            server = null;
+        }
+        if (acceptThread != null) {
+            acceptThread.interrupt();
+            acceptThread = null;
+        }
+        Process p = process;
+        process = null;
+        if (p != null) {
+            p.destroy();
+            try {
+                if (!p.waitFor(2, TimeUnit.SECONDS)) p.destroyForcibly();
+            } catch (Exception ignored) {
+                try {
+                    p.destroyForcibly();
+                } catch (Exception ignored2) {
+                }
+            }
+        }
+        busy = false;
+    }
+
+    JSONObject ask(String question, JSONArray history, boolean web) throws Exception {
+        if (!isActive()) throw new IOException("La IA local no está activa.");
+        if (!begin()) throw new IOException("Modelo ocupado. Reintenta en unos segundos.");
+        try {
+            JSONObject data = complete(buildMessages(question, history));
+            data.put("distributed", false);
+            data.put("offline", web);
+            data.put("sources", new JSONArray());
+            return data;
+        } finally {
+            end();
+        }
+    }
+
+    private synchronized boolean begin() {
+        if (busy) return false;
+        busy = true;
+        return true;
+    }
+
+    private synchronized void end() {
+        busy = false;
+    }
+
+    private void acceptLoop() {
+        Semaphore slots = new Semaphore(12);
+        while (active) {
+            try {
+                final SSLSocket client = (SSLSocket) server.accept();
+                if (!slots.tryAcquire()) {
+                    try {
+                        client.close();
+                    } catch (IOException ignored) {
+                    }
+                    continue;
+                }
+                new Thread(() -> {
+                    try {
+                        handle(client);
+                    } catch (Exception ignored) {
+                    } finally {
+                        try {
+                            client.close();
+                        } catch (IOException ignored) {
+                        }
+                        slots.release();
+                    }
+                }).start();
+            } catch (IOException e) {
+                if (!active) break;
+            }
+        }
+    }
+
+    private void handle(SSLSocket socket) throws Exception {
+        socket.setSoTimeout(15000);
+        socket.startHandshake();
+        InputStream in = socket.getInputStream();
+        OutputStream out = socket.getOutputStream();
+        byte[] raw = new byte[16384];
+        int total = 0;
+        int headerEnd = -1;
+        while (total < raw.length) {
+            int n = in.read(raw, total, raw.length - total);
+            if (n < 0) return;
+            total += n;
+            String partial = new String(raw, 0, total, StandardCharsets.ISO_8859_1);
+            int idx = partial.indexOf("\r\n\r\n");
+            if (idx >= 0) {
+                headerEnd = idx + 4;
+                break;
+            }
+        }
+        if (headerEnd < 0) {
+            write(out, 400, "text/plain; charset=utf-8", "Solicitud inválida".getBytes(StandardCharsets.UTF_8));
+            return;
+        }
+        String head = new String(raw, 0, headerEnd - 4, StandardCharsets.ISO_8859_1);
+        String[] lines = head.split("\r\n");
+        if (lines.length == 0) return;
+        String[] first = lines[0].split(" ");
+        if (first.length < 2) {
+            write(out, 400, "text/plain; charset=utf-8", "Solicitud inválida".getBytes(StandardCharsets.UTF_8));
+            return;
+        }
+        String method = first[0];
+        String path = first[1];
+        int qpos = path.indexOf('?');
+        if (qpos >= 0) path = path.substring(0, qpos);
+        Map<String, String> headers = new HashMap<>();
+        for (int i = 1; i < lines.length; i++) {
+            int colon = lines[i].indexOf(':');
+            if (colon > 0) {
+                headers.put(lines[i].substring(0, colon).trim().toLowerCase(Locale.US),
+                    lines[i].substring(colon + 1).trim());
+            }
+        }
+        int length = 0;
+        String cl = headers.get("content-length");
+        if (cl != null) {
+            try {
+                length = Integer.parseInt(cl);
+            } catch (NumberFormatException e) {
+                write(out, 400, "application/json", jsonError("Solicitud inválida"));
+                return;
+            }
+        }
+        if (length < 0 || length > 32768) {
+            write(out, 400, "application/json", jsonError("Solicitud demasiado grande"));
+            return;
+        }
+        byte[] body = new byte[length];
+        int already = Math.min(Math.max(0, total - headerEnd), length);
+        if (already > 0) System.arraycopy(raw, headerEnd, body, 0, already);
+        int got = already;
+        while (got < length) {
+            int n = in.read(body, got, length - got);
+            if (n < 0) break;
+            got += n;
+        }
+        if (method.equals("GET") && path.equals("/")) {
+            byte[] html;
+            try (InputStream page = activity.getAssets().open("movil.html")) {
+                ByteArrayOutputStream buf = new ByteArrayOutputStream();
+                byte[] chunk = new byte[8192];
+                int n;
+                while ((n = page.read(chunk)) != -1) buf.write(chunk, 0, n);
+                html = buf.toByteArray();
+            }
+            String page = new String(html, StandardCharsets.UTF_8).replace(
+                "<label id=\"web-row\" class=\"check\">",
+                "<label id=\"web-row\" class=\"check\" hidden style=\"display:none\">");
+            write(out, 200, "text/html; charset=utf-8", page.getBytes(StandardCharsets.UTF_8));
+            return;
+        }
+        String auth = headers.get("authorization");
+        if (auth == null || !MessageDigest.isEqual(auth.getBytes(StandardCharsets.UTF_8),
+                ("Bearer " + hostKey).getBytes(StandardCharsets.UTF_8))) {
+            write(out, 403, "application/json", jsonError("Clave incorrecta o caducada"));
+            return;
+        }
+        if (method.equals("GET") && path.equals("/modelos")) {
+            JSONObject data = new JSONObject();
+            data.put("activo", modelName);
+            data.put("disponibles", new JSONArray().put(modelName));
+            write(out, 200, "application/json; charset=utf-8", data.toString().getBytes(StandardCharsets.UTF_8));
+            return;
+        }
+        if (!method.equals("POST") || !path.equals("/chat")) {
+            write(out, 404, "application/json", jsonError("No encontrado"));
+            return;
+        }
+        JSONObject req;
+        try {
+            req = new JSONObject(new String(body, StandardCharsets.UTF_8));
+        } catch (Exception e) {
+            write(out, 400, "application/json", jsonError("Mensaje no válido"));
+            return;
+        }
+        String question = req.optString("q", "").trim();
+        JSONArray history = req.optJSONArray("history");
+        if (history == null) history = new JSONArray();
+        if (question.isEmpty() || question.length() > 2000) {
+            write(out, 400, "application/json", jsonError("Mensaje no válido"));
+            return;
+        }
+        if (!begin()) {
+            write(out, 429, "application/json", jsonError("Modelo ocupado. Reintenta en unos segundos."));
+            return;
+        }
+        try {
+            JSONObject data = complete(buildMessages(question, history));
+            data.put("distributed", false);
+            data.put("offline", req.optBoolean("web", false));
+            data.put("sources", new JSONArray());
+            write(out, 200, "application/json; charset=utf-8", data.toString().getBytes(StandardCharsets.UTF_8));
+        } catch (Exception e) {
+            write(out, 503, "application/json", jsonError("No se pudo generar. Comprueba el modelo y la memoria del anfitrión."));
+        } finally {
+            end();
+        }
+    }
+
+    private JSONArray buildMessages(String question, JSONArray history) throws Exception {
+        JSONArray messages = new JSONArray();
+        messages.put(new JSONObject().put("role", "system").put("content",
+            "Responde en español de forma precisa, sin repetir."));
+        int start = Math.max(0, history.length() - 6);
+        for (int i = start; i < history.length(); i++) {
+            JSONArray pair = history.optJSONArray(i);
+            if (pair == null || pair.length() != 2) continue;
+            String user = pair.optString(0, "");
+            String assistant = pair.optString(1, "");
+            if (user.isEmpty() && assistant.isEmpty()) continue;
+            messages.put(new JSONObject().put("role", "user").put("content", slice(user, 400)));
+            messages.put(new JSONObject().put("role", "assistant").put("content", slice(assistant, 500)));
+        }
+        messages.put(new JSONObject().put("role", "user").put("content", slice(question, 2000)));
+        return messages;
+    }
+
+    private JSONObject complete(JSONArray messages) throws Exception {
+        JSONObject req = new JSONObject();
+        req.put("messages", messages);
+        req.put("max_tokens", 300);
+        req.put("temperature", 0.35);
+        req.put("repeat_penalty", 1.15);
+        req.put("cache_prompt", false);
+        byte[] payload = req.toString().getBytes(StandardCharsets.UTF_8);
+        HttpURLConnection conn = (HttpURLConnection) new URL("http://127.0.0.1:" + port + "/v1/chat/completions").openConnection();
+        try {
+            conn.setRequestMethod("POST");
+            conn.setConnectTimeout(5000);
+            conn.setReadTimeout(120000);
+            conn.setDoOutput(true);
+            conn.setRequestProperty("Authorization", "Bearer " + apiKey);
+            conn.setRequestProperty("Content-Type", "application/json");
+            try (OutputStream os = conn.getOutputStream()) {
+                os.write(payload);
+            }
+            int code = conn.getResponseCode();
+            InputStream stream = code >= 400 ? conn.getErrorStream() : conn.getInputStream();
+            StringBuilder text = new StringBuilder();
+            if (stream != null) {
+                try (BufferedReader br = new BufferedReader(new InputStreamReader(stream, StandardCharsets.UTF_8))) {
+                    String line;
+                    while ((line = br.readLine()) != null) {
+                        text.append(line);
+                        if (text.length() > 131072) break;
+                    }
+                }
+            }
+            if (code != 200) throw new IOException("HTTP " + code);
+            JSONObject data = new JSONObject(text.toString());
+            String answer = data.getJSONArray("choices").getJSONObject(0).getJSONObject("message").getString("content").trim();
+            if (answer.isEmpty()) throw new IOException("Respuesta vacía");
+            JSONObject out = new JSONObject();
+            out.put("text", answer);
+            JSONObject usage = data.optJSONObject("usage");
+            if (usage != null && usage.has("completion_tokens")) out.put("tokens", usage.optInt("completion_tokens"));
+            return out;
+        } finally {
+            conn.disconnect();
+        }
+    }
+
+    private boolean probeHealth() {
+        HttpURLConnection conn = null;
+        try {
+            conn = (HttpURLConnection) new URL("http://127.0.0.1:" + port + "/health").openConnection();
+            conn.setConnectTimeout(500);
+            conn.setReadTimeout(500);
+            conn.setRequestProperty("Authorization", "Bearer " + apiKey);
+            int code = conn.getResponseCode();
+            InputStream in = code >= 400 ? conn.getErrorStream() : conn.getInputStream();
+            if (in != null) {
+                try {
+                    while (in.read() != -1) {
+                    }
+                } finally {
+                    in.close();
+                }
+            }
+            return code == 200;
+        } catch (Exception e) {
+            return false;
+        } finally {
+            if (conn != null) conn.disconnect();
+        }
+    }
+
+    private KeyStore keyStore() throws Exception {
+        KeyStore store = KeyStore.getInstance("AndroidKeyStore");
+        store.load(null);
+        if (!store.containsAlias(ALIAS)) {
+            KeyPairGenerator generator = KeyPairGenerator.getInstance("EC", "AndroidKeyStore");
+            generator.initialize(new KeyGenParameterSpec.Builder(ALIAS,
+                KeyProperties.PURPOSE_SIGN | KeyProperties.PURPOSE_VERIFY)
+                .setDigests(KeyProperties.DIGEST_SHA256, KeyProperties.DIGEST_SHA384, KeyProperties.DIGEST_SHA512)
+                .build());
+            generator.generateKeyPair();
+        }
+        return store;
+    }
+
+    private SSLContext tlsContext() throws Exception {
+        KeyStore store = keyStore();
+        KeyManagerFactory km = KeyManagerFactory.getInstance(KeyManagerFactory.getDefaultAlgorithm());
+        km.init(store, null);
+        SSLContext tls = SSLContext.getInstance("TLS");
+        tls.init(km.getKeyManagers(), null, null);
+        return tls;
+    }
+
+    private static int freePort() throws IOException {
+        try (ServerSocket socket = new ServerSocket(0, 1, InetAddress.getByName("127.0.0.1"))) {
+            return socket.getLocalPort();
+        }
+    }
+
+    private static String slice(String text, int max) {
+        if (text == null) return "";
+        return text.length() > max ? text.substring(0, max) : text;
+    }
+
+    private static byte[] jsonError(String message) {
+        try {
+            return new JSONObject().put("error", message).toString().getBytes(StandardCharsets.UTF_8);
+        } catch (Exception e) {
+            return "{\"error\":\"Error\"}".getBytes(StandardCharsets.UTF_8);
+        }
+    }
+
+    private static String message(Exception e) {
+        String msg = e.getMessage();
+        return msg == null || msg.trim().isEmpty() ? e.getClass().getSimpleName() : msg;
+    }
+
+    private static String logTail(File file) {
+        try (FileInputStream in = new FileInputStream(file)) {
+            long length = file.length();
+            if (length > 900) in.skip(length - 900);
+            ByteArrayOutputStream buf = new ByteArrayOutputStream();
+            byte[] chunk = new byte[256];
+            int n;
+            while ((n = in.read(chunk)) != -1) buf.write(chunk, 0, n);
+            String text = new String(buf.toByteArray(), StandardCharsets.UTF_8).trim();
+            int idx = text.lastIndexOf('\n');
+            String line = idx >= 0 ? text.substring(idx + 1) : text;
+            return line.length() > 220 ? line.substring(line.length() - 220) : line;
+        } catch (Exception e) {
+            return "";
+        }
+    }
+
+    private static void write(OutputStream out, int status, String type, byte[] body) throws IOException {
+        String reason = status == 200 ? "OK" : status == 400 ? "Bad Request"
+            : status == 403 ? "Forbidden" : status == 404 ? "Not Found"
+            : status == 429 ? "Too Many Requests" : "Service Unavailable";
+        String head = "HTTP/1.1 " + status + " " + reason + "\r\n"
+            + "Content-Type: " + type + "\r\n"
+            + "Content-Length: " + body.length + "\r\n"
+            + "Cache-Control: no-store\r\n"
+            + "Connection: close\r\n"
+            + "Content-Security-Policy: default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'\r\n\r\n";
+        out.write(head.getBytes(StandardCharsets.ISO_8859_1));
+        out.write(body);
+        out.flush();
+    }
+}
