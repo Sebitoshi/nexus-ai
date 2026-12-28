@@ -31,10 +31,16 @@ Paquete de interfaz de usuario con Slint. La ventana `MainWindow` está en `ui/m
 - 2026-12-27 — Verificado: Slint 1.19.1 compila con MSVC en Windows y la ventana real muestra la pantalla de recursos con hardware real y los cinco controles de límites.
 - 2026-12-27 — Rediseño visual moderno en tema oscuro (`global Tema` + componentes reutilizables) con propiedades de estado booleanas (`nodo_activo`, `supervision_activa`, `mensaje_error`) y `nombre_equipo` para evitar parsear textos en Slint. Se documentan las reglas de diseño en este archivo.
 - 2026-12-27 — En las pruebas headless (`i-slint-backend-testing`), los elementos recortados fuera del área visible de `ScrollView` no se devuelven; la barra de "Guardar límites" queda fija debajo del `ScrollView` y las filas de recursos se compactan para mantener hardware y compartición visibles sin desplazarse.
-- 2026-12-27 — Pantalla de chat (`ver_chat`, `mensajes_chat: [MensajeChat]`, `borrador_chat`, `estado_ia`, `ia_disponible`, `cambiar_chat()`, `enviar_mensaje(string)`) con barra inferior fija (`LineEdit` + "Enviar") fuera del `ScrollView`. Mientras `nexus-ai` no integre `llama.cpp`, muestra estado honesto `"Motor local pendiente"`.
+- 2026-12-27 — Pantalla de chat (`ver_chat`, `mensajes_chat: [MensajeChat]`, `borrador_chat`, `estado_ia`, `ia_disponible`, `cambiar_chat()`, `enviar_mensaje(string)`) con barra inferior fija (`LineEdit` + "Enviar") fuera del `ScrollView`. El estado refleja la configuración del motor y la propiedad generando evita envíos simultáneos.
+
+- 2026-12-27 — ui/main.slint, src/lib.rs y ui/movil.html — Panel de red y cliente web adaptable con historial por pestaña.
+
+- 2026-12-27 — ui/movil.html y ui/main.slint — Muestra el modelo compartido, tokens y opción de búsqueda. Contexto móvil por coincidencia de palabras con permiso.
+
+- 2026-12-27 — ui/main.slint — Botón Conectar VS Code en Chat y estado de instalación.
 
 ## Pendientes
-- [ ] Pantalla de modelos locales con detalle y selección.
+- [x] 2026-12-27 — Selector en Chat con tamaño, descarga, progreso en MB y activación de modelos instalados.
 - [ ] Mostrar el historial de autorizaciones.
-- [ ] Conectar el chat con inferencia real local cuando se integre `llama.cpp` en `nexus-ai`.
+- [x] 2026-12-27 — Mostrar progreso, respuestas y fallos del motor local.
 - [x] 2026-12-27 — Revisar visualmente las pantallas "Chat", "Equipos en la LAN", "Recursos del equipo" y la pantalla principal (con y sin autorización) en la ventana real de Windows (capturas guardadas en `docs/`).

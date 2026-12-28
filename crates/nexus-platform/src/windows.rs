@@ -27,6 +27,178 @@ static CPU_CACHE: OnceLock<Detectado<CpuInfo>> = OnceLock::new();
 static GPU_CACHE: OnceLock<Detectado<Vec<GpuInfo>>> = OnceLock::new();
 
 impl Plataforma for Windows {
+    fn conectar_vscode(&self, manifest: &str, js: &str) -> Result<String, String> {
+        use std::os::windows::process::CommandExt;
+        let exe = std::env::current_exe().map_err(|e| e.to_string())?;
+        let output = std::process::Command::new("powershell.exe")
+            .args([
+                "-NoProfile",
+                "-NonInteractive",
+                "-Command",
+                include_str!("vscode.ps1"),
+            ])
+            .env("NX_EXE", exe)
+            .env("NX_JSON", manifest)
+            .env("NX_JS", js)
+            .creation_flags(0x08000000)
+            .output()
+            .map_err(|e| e.to_string())?;
+        let estado = String::from_utf8_lossy(&output.stdout);
+        match estado.trim().lines().last() {
+            Some("OK") => {
+                Ok("Extensión instalada. En VS Code pulsa NEXUS AI en la barra inferior.".into())
+            }
+            Some("ISOLATED") => Ok(
+                "Sin permiso en tu perfil habitual. Se abrió VS Code con un perfil de NEXUS."
+                    .into(),
+            ),
+            Some("MISSING") => {
+                Err("No se encontró VS Code. Instálalo y vuelve a intentarlo.".into())
+            }
+            _ => Err("No se pudo instalar o abrir la extensión en VS Code.".into()),
+        }
+    }
+    fn buscar_web(&self, pregunta: &str) -> Option<Vec<u8>> {
+        use std::{
+            io::Write,
+            os::windows::process::CommandExt,
+            process::{Command, Stdio},
+        };
+        let mut p = Command::new(
+            std::env::current_exe()
+                .ok()?
+                .with_file_name("nexus-runtime")
+                .join("node.exe"),
+        )
+        .args(["-e", include_str!("red.cjs")])
+        .env_remove("NODE_OPTIONS")
+        .env("NX_MODULE", "search")
+        .creation_flags(0x08000000)
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .spawn()
+        .ok()?;
+        p.stdin.take()?.write_all(pregunta.as_bytes()).ok()?;
+        Some(p.wait_with_output().ok()?.stdout)
+    }
+    fn iniciar_red(&self, opciones: crate::OpcionesRed) -> std::io::Result<std::process::Child> {
+        use std::io::Write;
+        use std::os::windows::process::CommandExt;
+        use std::process::{Command, Stdio};
+        let dir = std::env::current_exe()?.with_file_name("nexus-runtime");
+        let ssl = std::path::Path::new(r"C:\Program Files\Git\usr\bin\openssl.exe");
+        if !dir.join("node.exe").is_file()
+            || !dir.join("llama-server.exe").is_file()
+            || !dir.join("ggml-rpc-server.exe").is_file()
+            || (opciones.modelo.is_some() && !ssl.is_file())
+        {
+            return Err(std::io::Error::other(
+                "Faltan componentes de nexus-runtime o Git con OpenSSL",
+            ));
+        }
+        if opciones.pares.contains(['\r', '\n', '\0']) || opciones.pares.len() > 512 {
+            return Err(std::io::Error::other("Código de colaborador inválido"));
+        }
+        let mut child = Command::new(dir.join("node.exe"))
+            .args(["-e", include_str!("red.cjs")])
+            .env_remove("NX_TEST")
+            .env_remove("NX_MODULE")
+            .env_remove("NODE_OPTIONS")
+            .env("NX_TOOLS", &dir)
+            .env("NX_OPENSSL", ssl)
+            .env("NX_MODEL", opciones.modelo.unwrap_or_default())
+            .env("NX_CPU", opciones.cpu.to_string())
+            .env("NX_RAM", opciones.ram_mb.to_string())
+            .env("NX_WEB", if opciones.web { "1" } else { "0" })
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::null())
+            .creation_flags(0x08000000)
+            .spawn()?;
+        write!(
+            child.stdin.as_mut().unwrap(),
+            "{}\n{}\0",
+            opciones.pares,
+            opciones.pagina
+        )?;
+        Ok(child)
+    }
+    fn descargar_gguf(
+        &self,
+        url: &str,
+        destino: &std::path::Path,
+        progreso: &mut dyn FnMut(u64),
+    ) -> std::io::Result<()> {
+        use std::io::{Read, Write};
+        use std::os::windows::process::CommandExt;
+        use std::process::{Command, Stdio};
+        let mut archivo = std::fs::File::create(destino)?;
+        let mut proceso = Command::new("curl.exe")
+            .args([
+                "-q",
+                "--proto",
+                "=https",
+                "--proto-redir",
+                "=https",
+                "-fsL",
+                "--connect-timeout",
+                "20",
+                "--speed-limit",
+                "1024",
+                "--speed-time",
+                "60",
+                url,
+            ])
+            .creation_flags(0x08000000)
+            .stdout(Stdio::piped())
+            .spawn()?;
+        let mut salida = proceso.stdout.take().unwrap();
+        let mut buffer = [0; 65536];
+        let mut total = 0;
+        let copia = (|| -> std::io::Result<()> {
+            loop {
+                let n = salida.read(&mut buffer)?;
+                if n == 0 {
+                    return archivo.sync_all();
+                }
+                archivo.write_all(&buffer[..n])?;
+                total += n as u64;
+                progreso(total);
+            }
+        })();
+        if copia.is_err() {
+            let _ = proceso.kill();
+        }
+        let estado = proceso.wait()?;
+        copia?;
+        if !estado.success() {
+            return Err(std::io::Error::other(format!(
+                "Falló la descarga ({estado}). Revisa Internet y reintenta."
+            )));
+        }
+        Ok(())
+    }
+
+    fn sha256(&self, archivo: &std::path::Path) -> std::io::Result<String> {
+        use std::os::windows::process::CommandExt;
+        let salida = std::process::Command::new("certutil.exe")
+            .arg("-hashfile")
+            .arg(archivo)
+            .arg("SHA256")
+            .creation_flags(0x08000000)
+            .output()?;
+        String::from_utf8_lossy(&salida.stdout)
+            .lines()
+            .map(str::trim)
+            .find(|linea| {
+                salida.status.success()
+                    && linea.len() == 64
+                    && linea.bytes().all(|b| b.is_ascii_hexdigit())
+            })
+            .map(str::to_ascii_lowercase)
+            .ok_or_else(|| std::io::Error::other("No se pudo verificar el archivo"))
+    }
+
     fn sistema(&self) -> Sistema {
         Sistema::Windows
     }
@@ -263,4 +435,16 @@ mod tests {
         assert!(hardware.modelos.esta_disponible());
         let _ = std::fs::remove_dir_all(&raiz);
     }
+}
+
+#[test]
+fn comprueba_sha256_local() {
+    let archivo = std::env::temp_dir().join(format!("nexus hash {}.tmp", std::process::id()));
+    std::fs::write(&archivo, b"abc").unwrap();
+    let hash = Windows.sha256(&archivo);
+    std::fs::remove_file(archivo).unwrap();
+    assert_eq!(
+        hash.unwrap(),
+        "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"
+    );
 }

@@ -11,6 +11,7 @@ path = "src/lib.rs"
 [dependencies]
 prost.workspace = true
 tokio.workspace = true
+nexus-ai.workspace = true
 
 [build-dependencies]
 prost-build.workspace = true

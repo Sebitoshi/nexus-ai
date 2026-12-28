@@ -7,3 +7,10 @@ description = "Motor de IA distribuida con modelos locales"
 [lib]
 name = "nexus_ai_engine"
 path = "src/lib.rs"
+
+[features]
+default = []
+llama = ["dep:llama-cpp-2"]
+
+[dependencies]
+llama-cpp-2 = { version = "0.1.161", optional = true }

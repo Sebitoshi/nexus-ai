@@ -1,0 +1,44 @@
+<!doctype html><html lang="es"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>NEXUS · Chat local</title><style>
+*{box-sizing:border-box}body{margin:auto;max-width:46rem;padding:1rem;background:#0b1220;color:#edf5ff;font:16px/1.5 system-ui}header,form{display:flex;gap:10px;align-items:center}header{justify-content:space-between}h1{font-size:20px;letter-spacing:.12em}b,a{color:#53dcfa}button,input,textarea{font:inherit;padding:12px;border:1px solid #30445d;color:inherit;background:#162236;border-radius:12px;min-width:0}input,textarea{width:100%}small,p{color:#b7c9df}article{white-space:pre-wrap;overflow-wrap:anywhere;padding:14px;background:#17263b;border-radius:16px;margin:14px 0}article.me{background:#144459;margin-left:12%}footer{position:sticky;bottom:0;background:#0b1220;padding:12px 0}input[type=checkbox]{width:auto}form button{background:#54def5;color:#073647;font-weight:700}button:disabled{opacity:.5}a{display:block}label{display:block;margin-bottom:10px}
+</style><header><h1>NEXUS <b>AI</b></h1><button id="clear">Nuevo chat</button></header>
+<input type="password" id="key" autocomplete="off" placeholder="Clave del anfitrión" aria-label="Clave">
+<button id="models">Ver IA disponible</button> <small id="active"></small>
+<p>El anfitrión procesa tu pregunta y hasta seis turnos. El historial solo permanece en esta pestaña hasta recargarla.</p>
+<main aria-live="polite"></main><footer><small id="status"></small>
+<label><input type="checkbox" id="web"> Buscar esta pregunta en <select id="provider"><option>Bing</option><option>Wikipedia</option></select></label>
+<label><input type="checkbox" id="cpu"> Usar la CPU de este dispositivo para recuperar contexto de mi chat</label>
+<form><textarea rows="2" required maxlength="2000" placeholder="Escribe tu pregunta" aria-label="Mensaje"></textarea><button>Enviar</button></form></footer>
+<script>
+const $=s=>document.querySelector(s), turns=[],form=$('form'),q=$('textarea'),web=$('#web'),statusLine=$('#status');
+$('#models').onclick=async()=>{
+ try{const r=await fetch('/modelos',{headers:{Authorization:'Bearer '+$('#key').value.trim()}});
+ $('#active').textContent=r.ok?'En uso · '+(await r.json()).activo:'Verifica la clave';}
+ catch{$('#active').textContent='Sin conexión al anfitrión'}
+};
+function add(text,css=''){let a=document.createElement('article');a.textContent=text;a.className=css;$('main').append(a);return a}
+$('#clear').onclick=()=>{turns.length=0;$('main').replaceChildren();statusLine.textContent='';q.value='';web.checked=false};
+function contexto(question){
+ if(!$('#cpu').checked||turns.length<=6)return turns.slice(-6);
+ const words=s=>new Set(s.toLowerCase().match(/[\p{L}\d]{4,}/gu)||[]);
+ const keys=words(question);
+ const matches=turns.slice(0,-4).map((pair,i)=>({pair,i,score:[...words(pair.join(' '))].filter(w=>keys.has(w)).length}));
+ return matches.sort((a,b)=>b.score-a.score||b.i-a.i).slice(0,2).sort((a,b)=>a.i-b.i).map(x=>x.pair).concat(turns.slice(-4));
+}
+$('#key').onchange=()=>$('#models').click();
+form.onsubmit=async event=>{
+ event.preventDefault();const question=q.value.trim(),online=web.checked;
+ if(!question||!$('#key').value){statusLine.textContent='Introduce la clave y tu pregunta.';return}
+ web.checked=false;$('#clear').disabled=$('form button').disabled=q.disabled=true;
+ statusLine.textContent='Generando…';const item=add(question,'me');window.scrollTo(0,document.body.scrollHeight);
+ try{
+ const r=await fetch('/chat',{method:'POST',headers:{Authorization:'Bearer '+$('#key').value.trim(),'Content-Type':'application/json'},body:JSON.stringify({q:question,history:contexto(question),web:online,wiki:$("#provider").value==="Wikipedia"})});
+ const data=await r.json();if(!r.ok)throw Error(data.error);
+ turns.push([question,data.text]);q.value='';const a=add(data.text);if(Number.isInteger(data.tokens)){const count=document.createElement('small');count.textContent='Tokens generados · '+data.tokens+' / 300';count.style.display='block';a.append(count)}
+ data.sources.forEach((src,i)=>{const link=document.createElement('a');link.textContent='['+(i+1)+'] '+src.title;link.href=src.url;link.target='_blank';link.rel='noopener noreferrer';a.append(link)});
+ statusLine.textContent=(data.recovered?'Colaborador desconectado · reintento local':data.distributed?'Capas distribuidas':'Modelo del anfitrión')+(online&&!data.sources.length?' · Sin fuentes web disponibles':'');
+ a.scrollIntoView({block:'start'});
+ }catch(e){item.remove();statusLine.textContent=e.message}
+ finally{$('#clear').disabled=$('form button').disabled=q.disabled=false}
+};
+</script></html>

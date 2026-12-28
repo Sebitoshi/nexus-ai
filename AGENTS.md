@@ -212,6 +212,17 @@ El proyecto está organizado en Cargo Workspaces (`crates/`). Los comandos se ej
 - **2026-12-27** — Rediseño moderno de la interfaz Slint (`crates/nexus-ui/ui/main.slint`): tema oscuro slate + cyan/emerald (`global Tema`, `Palette.color-scheme = ColorScheme.dark`), cabecera fija con emblema vectorial y estado en vivo, tarjetas e iconos geométricos propios, píldoras de estado compactas, `ScrollView` en las tres vistas, barra inferior fija para "Guardar límites" y propiedades booleanas de estado (`nodo_activo`, `supervision_activa`, `mensaje_error`, `nombre_equipo`) en `crates/nexus-app/src/main.rs`. Se documentan las reglas de diseño en `crates/nexus-ui/AGENTS.md` y se enlazan desde este archivo.
 - **2026-12-27** — Se agrega el apartado "Chat" en `crates/nexus-ui/ui/main.slint` (`ver_chat`, `MensajeChat`, `IconoChat`, historial con burbujas y barra inferior fija con `LineEdit` y "Enviar"), conectado en `crates/nexus-app/src/main.rs` con respuesta honesta de motor local pendiente (`llama.cpp` aún no integrado) y cubierto por una prueba nueva en `crates/nexus-app/src/pruebas_interfaz.rs` (88 pruebas totales en el workspace).
 - **2026-12-27** — Se renueva `README.md` con diseño moderno (badges, diagrama Mermaid, tablas limpias y galería de capturas reales) y se capturan en Windows las 4 pantallas (`docs/inicio.png`, `docs/inicio-autorizado.png`, `docs/chat.png`, `docs/recursos.png`, `docs/equipos.png`), creando `docs/AGENTS.md`.
+- **2026-12-27** — Se instalan LLVM 23.1.7 (libclang) y CMake 4.5.2 en Windows con winget y se implementa `MotorLlamaCpp` en `crates/nexus-ai` detrás del feature `llama`, que carga un modelo GGUF y genera texto. `cargo build --features llama`, `cargo check`, `cargo test`, `cargo fmt --check` y `cargo clippy` pasan sin avisos.
+
+- 2026-12-27 — Chat local con llama habilitado por defecto. Catálogo Qwen, descarga HTTPS bajo petición, verificación SHA-256 y selección persistente. Pendiente prueba de extremo a extremo con CMake y acceso HTTPS.
+
+- 2026-12-27 — README.md — IA compartida experimental con navegador móvil, modelo único y colaboradores RPC Windows. Falta comprobar en equipos físicos separados.
+
+- 2026-12-27 — ChatML, tokens por respuesta, Bing bajo petición, contexto móvil opcional y extensión local para VS Code en crates/nexus-vscode.
+
+- 2026-12-27 — VS Code se instala y abre desde Chat → Conectar VS Code en el ejecutable de NEXUS AI.
+
+- 2026-12-27 — Por petición expresa se agrega android/AGENTS.md, APK ARM64 experimental y conexión desde src/red.cjs mediante TLS con huella y clave efímera. APK firmado y protocolo probado en loopback, pendiente dispositivo físico.
 
 ## 7. Cómo se pide un cambio (para quien trabaja aquí)
 

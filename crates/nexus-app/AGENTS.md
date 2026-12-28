@@ -6,9 +6,9 @@ Paquete binario `nexus-ai`. Punto de entrada y capa de aplicación: conecta la i
 ## Archivos y avances
 | Archivo | Estado | Qué hace / qué avance tiene | Última actualización |
 |---|---|---|---|
-| `Cargo.toml` | Hecho | Depende de `slint`, `nexus-ui`, `nexus-resources`, `nexus-p2p`, `nexus-platform` y `tokio`. En `dev-dependencies`: `i-slint-backend-testing = "=1.19.1"`. | 2026-12-27 |
+| `Cargo.toml` | Hecho | Depende de `nexus-ai` (llama por defecto), `slint`, `nexus-ui`, `nexus-resources`, `nexus-p2p`, `nexus-platform` y `tokio`. En `dev-dependencies`: `i-slint-backend-testing = "=1.19.1"`. | 2026-12-27 |
 | `src/app.rs` | Hecho | Lógica de aplicación: identidad, máquina de estados del nodo (`iniciar_nodo_con`, `iniciar_nodo_con_instantanea`), descubrimiento, consentimiento (`recuperar_consentimiento`, `otorgar_consentimiento`, `revocar_consentimiento`, `guardar_limites_consentimiento`), capacidades y recursos en Protobuf (`capacidades_proto`, `recursos_proto`, `aplicar_instantanea_a_nodo`), `supervisar_una_vez` y textos de la pantalla (`describir_recursos`, `VistaRecursos`). 20 pruebas. | 2026-12-27 |
-| `src/main.rs` | Hecho | Conecta la ventana con `EstadoAplicacion` (almacén, administrador, nodo, equipos, historial de chat). Recupera el consentimiento y los límites al iniciar; guarda o revoca el permiso en SQLite al cambiar la casilla; inicia el nodo con la última foto de recursos; publica capacidades en el servidor en marcha; guarda límites desde la pantalla; hilo supervisor cada 5 s que detecta hardware sin bloquear la interfaz y actualiza pantalla y nodo. También expone `nombre_equipo`, `nodo_activo`, `supervision_activa`, `mensaje_error`, `cambiar_chat` y `enviar_mensaje` (con aviso honesto mientras no esté integrado `llama.cpp`). Si la base de datos no abre, usa SQLite en memoria y avisa. | 2026-12-27 |
+| `src/main.rs` | Hecho | Conecta la ventana con `EstadoAplicacion` (almacén, administrador, nodo, equipos, historial de chat). Recupera el consentimiento y los límites al iniciar; guarda o revoca el permiso en SQLite al cambiar la casilla; inicia el nodo con la última foto de recursos; publica capacidades en el servidor en marcha; guarda límites desde la pantalla; hilo supervisor cada 5 s que detecta hardware sin bloquear la interfaz y actualiza pantalla y nodo. También expone `nombre_equipo`, `nodo_activo`, `supervision_activa`, `mensaje_error`, `cambiar_chat` y `enviar_mensaje` (con inferencia local en segundo plano y hasta tres turnos de contexto). Si la base de datos no abre, usa SQLite en memoria y avisa. | 2026-12-27 |
 | `src/pruebas_interfaz.rs` | Hecho | 11 pruebas headless: iniciar/detener/retirada, pantalla de equipos, pantalla de recursos, abrir/volver, guardar límites con acotado, persistencia y revocación del consentimiento al reabrir la base, y apertura/cierre/envío de mensajes en Chat. | 2026-12-27 |
 
 ## Decisiones
@@ -20,10 +20,17 @@ Paquete binario `nexus-ai`. Punto de entrada y capa de aplicación: conecta la i
 - 2026-12-27 — Las pruebas de interfaz usan `usar_direccion_de_prueba(\"127.0.0.1:0\")`, `usar_descubrimiento_de_prueba(...)` y una base en memoria o temporal para no tocar los datos reales del usuario.
 - 2026-12-27 — Verificado en Windows el 2026-12-27: 30 pruebas en este paquete (20 de `app` y 10 de interfaz). En la ventana real la pantalla "Recursos del equipo" mostró supervisión activa, CPU AMD Ryzen 5 5600GT (12 lógicos, 6 físicos), RAM 15.4 GiB (5.1 disponibles, 10.3 en uso), GPU AMD Radeon(TM) Graphics (512 MiB), 1 unidad de 301.4 GiB (170.3 libres), modelos no disponibles, autorizados ninguno y disponibles CPU (3 nucleos) · RAM (1024 MiB).
 
+- 2026-12-27 — src/main.rs y Cargo.toml — Control de permisos y ciclo de vida del servicio. Chat del anfitrión por JSON con serde_json.
+
+- 2026-12-27 — src/main.rs — ChatML de Qwen, 300 tokens máximos, búsqueda local opcional y modo --consulta por entrada estándar para VS Code.
+
+- 2026-12-27 — Cargo.toml y src/main.rs — Integra nexus-vscode en el ejecutable y conecta la acción en segundo plano.
+
 ## Pendientes
 - [ ] Temporizador que pase equipos a `Inactivo` sin esperar otro anuncio.
 - [ ] Conectar la pantalla de equipos con consultas de recursos/capacidades a un equipo encontrado.
 - [ ] Ver el historial de autorizaciones en la interfaz.
 - [ ] Compartir modelos configurando carpetas desde la interfaz.
-- [ ] Conectar la pantalla de Chat con inferencia real cuando se integre `llama.cpp` en `nexus-ai`.
-- [ ] Agregar `nexus-ai` y `nexus-vscode` como dependencias cuando se conecten.
+- [x] 2026-12-27 — Chat con MotorLlamaCpp por defecto. El selector instala modelos en modelos/ y guarda seleccion.txt tras verificar SHA-256. NEXUS_MODELO_LLAMA queda como alternativa.
+- [ ] Verificar con CMake y un GGUF real. La prueba automatizada usa un motor de prueba.
+- [x] 2026-12-27 — Integrar nexus-vscode.

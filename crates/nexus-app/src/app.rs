@@ -460,6 +460,94 @@ pub fn recuperar_modo_participacion(almacen: &AlmacenAutorizaciones) -> ModoPart
         .unwrap_or(ModoParticipacion::Consumidor)
 }
 
+/// Guarda el modo de participación en SQLite y devuelve el modo persistido.
+pub fn guardar_modo_participacion(
+    almacen: &mut AlmacenAutorizaciones,
+    modo: ModoParticipacion,
+) -> Result<ModoParticipacion, String> {
+    almacen
+        .guardar_modo_participacion(modo)
+        .map_err(|error| error.to_string())?;
+    Ok(modo)
+}
+
+/// Tiempo máximo de espera al enviar una tarea por TCP a otro nodo.
+pub const TIMEOUT_TAREA: Duration = Duration::from_secs(5);
+
+/// Resultado formateado de una tarea enviada, listo para la interfaz.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ResultadoTareaVista {
+    pub id_tarea: String,
+    pub id_ejecutor: String,
+    pub aceptada: bool,
+    pub completada: bool,
+    pub resultado: String,
+    pub error: String,
+}
+
+/// Convierte la respuesta binaria de una tarea a texto legible según su tipo.
+pub fn formatear_resultado_tarea(
+    tipo: &str,
+    respuesta: &v1::RespuestaTarea,
+) -> ResultadoTareaVista {
+    let resultado = if !respuesta.completada {
+        String::new()
+    } else if tipo == "contar" && respuesta.resultado.len() == 8 {
+        let mut bytes = [0u8; 8];
+        bytes.copy_from_slice(&respuesta.resultado);
+        format!("{} byte(s)", u64::from_le_bytes(bytes))
+    } else {
+        match String::from_utf8(respuesta.resultado.clone()) {
+            Ok(texto) => texto,
+            Err(_) => format!("{} byte(s) binarios", respuesta.resultado.len()),
+        }
+    };
+    ResultadoTareaVista {
+        id_tarea: respuesta.id_tarea.clone(),
+        id_ejecutor: respuesta.id_nodo_ejecutor.clone(),
+        aceptada: respuesta.aceptada,
+        completada: respuesta.completada,
+        resultado,
+        error: respuesta.error.clone(),
+    }
+}
+
+/// Envía una tarea de prueba (`echo`, `contar` o `mayusculas`) a un nodo remoto por TCP.
+pub fn enviar_tarea_remota(
+    destino: &str,
+    tipo: &str,
+    entrada: &str,
+    id_tarea: String,
+) -> Result<ResultadoTareaVista, String> {
+    let direccion: SocketAddr = destino
+        .trim()
+        .parse()
+        .map_err(|_| String::from("Dirección inválida. Usa el formato IP:puerto"))?;
+    let tipo = tipo.trim();
+    if !matches!(tipo, "echo" | "contar" | "mayusculas") {
+        return Err(format!("Tipo de tarea no soportado: {tipo}"));
+    }
+    let (id_local, nombre_local) = identidad_nodo();
+    let cliente = NodoP2p::nuevo(id_local.clone(), nombre_local);
+    let solicitud = v1::SolicitudTarea {
+        id_tarea,
+        id_nodo_origen: id_local,
+        tipo: tipo.to_string(),
+        carga: entrada.as_bytes().to_vec(),
+        cpu_requerida: 1,
+        memoria_requerida_mb: 64,
+    };
+    let runtime =
+        Runtime::new().map_err(|error| format!("No se pudo crear el runtime: {error}"))?;
+    let respuesta = runtime
+        .block_on(async {
+            tokio::time::timeout(TIMEOUT_TAREA, cliente.enviar_tarea(direccion, solicitud)).await
+        })
+        .map_err(|_| String::from("Tiempo de espera agotado al conectar con el equipo"))?
+        .map_err(|error| format!("No se pudo enviar la tarea: {error}"))?;
+    Ok(formatear_resultado_tarea(tipo, &respuesta))
+}
+
 /// Indica si el nodo debe aceptar ejecutar tareas para otros según el modo guardado.
 pub fn acepta_tareas_segun_modo(almacen: &AlmacenAutorizaciones) -> bool {
     recuperar_modo_participacion(almacen).puede_ejecutar_tareas()

@@ -1,4 +1,4 @@
-import { CheckBox, LineEdit, Palette, ScrollView, SpinBox } from "std-widgets.slint";
+import { ComboBox, CheckBox, LineEdit, Palette, ScrollView, SpinBox } from "std-widgets.slint";
 
 export struct Equipo {
     nombre: string,
@@ -602,6 +602,7 @@ component EtiquetaSeccion inherits Text {
     letter-spacing: 0.8px;
 }
 
+/// Opción individual de un selector segmentado (accesible como botón).
 export component MainWindow inherits Window {
     title: "NEXUS AI";
     preferred-width: 760px;
@@ -622,12 +623,29 @@ export component MainWindow inherits Window {
     in-out property <bool> ver_equipos: false;
     in-out property <bool> ver_recursos: false;
     in-out property <bool> ver_chat: false;
+    in-out property <bool> ver_tarea: false;
     in-out property <[Equipo]> equipos;
+
+    // Modo de participación: 0 = Consumidor, 1 = Colaborador, 2 = Híbrido
+    in-out property <int> modo_participacion: 0;
+    in-out property <bool> puede_enviar_tareas: true;
+    in-out property <string> mensaje_modo: "";
+
+    // Pantalla de envío de tareas
+    in-out property <string> tarea_equipo_nombre: "";
+    in-out property <string> tarea_destino: "";
+    in-out property <int> tarea_tipo: 0;
+    in-out property <string> tarea_entrada: "";
+    in-out property <string> tarea_estado_texto: "Sin enviar";
+    in-out property <int> tarea_estado_codigo: 0;
+    in-out property <string> tarea_resultado: "Todavía no se ha enviado ninguna tarea.";
+    in-out property <string> tarea_detalle: "";
 
     // Chat local
     in-out property <[MensajeChat]> mensajes_chat;
     in-out property <string> borrador_chat: "";
-    in-out property <string> estado_ia: "Motor local pendiente";
+    in-out property <bool> generando: false;
+    in-out property <string> estado_ia: "Sin modelo";
     in-out property <bool> ia_disponible: false;
 
     // Recursos del equipo
@@ -656,6 +674,28 @@ export component MainWindow inherits Window {
     callback cambiar_vista();
     callback cambiar_recursos();
     callback cambiar_chat();
+    callback cambiar_modo(int);
+    callback abrir_tarea(string, string);
+    callback volver_de_tarea();
+    callback enviar_tarea_ui();
+    in property <[string]> catalogo;
+    in-out property <int> elegido: 0;
+    in property <string> detalle_modelo;
+    in property <string> accion_modelo;
+    in property <bool> descargando;
+    callback elegir_modelo(int);
+    callback instalar_modelo();
+    callback conectar_vscode();
+    in property <bool> instalando_vscode;
+    in property <string> aviso_vscode;
+    callback compartir_ia(bool);
+    in property <bool> servicio_activo;
+    in property <bool> anfitrion;
+    in-out property <bool> consultar_web;
+    in-out property <bool> permitir_web;
+    in-out property <string> pares_rpc;
+    in property <string> acceso_red;
+    in-out property <bool> panel_red;
     callback enviar_mensaje(string);
     callback guardar_limites();
     callback cambio_autorizacion();
@@ -716,7 +756,7 @@ export component MainWindow inherits Window {
         }
 
         // Vista 1: Resumen principal del nodo
-        if !root.ver_equipos && !root.ver_recursos && !root.ver_chat: ScrollView {
+        if !root.ver_equipos && !root.ver_recursos && !root.ver_chat && !root.ver_tarea: ScrollView {
             vertical-stretch: 1;
 
             VerticalLayout {
@@ -924,6 +964,27 @@ export component MainWindow inherits Window {
                     }
                 }
 
+                // Selector de modo de participación (guardado en SQLite)
+                HorizontalLayout {
+                    spacing: Tema.espacio_sm;
+
+                    BotonSecundario {
+                        compacto: true;
+                        texto: "Consumidor";
+                        pulsado => { root.cambiar_modo(0); }
+                    }
+                    BotonSecundario {
+                        compacto: true;
+                        texto: "Colaborador";
+                        pulsado => { root.cambiar_modo(1); }
+                    }
+                    BotonSecundario {
+                        compacto: true;
+                        texto: "Híbrido";
+                        pulsado => { root.cambiar_modo(2); }
+                    }
+                }
+
                 // Navegación principal hacia las subpantallas
                 VerticalLayout {
                     vertical-stretch: 0;
@@ -1086,6 +1147,14 @@ export component MainWindow inherits Window {
                                 color_texto: equipo.estado == "Activo" ? Tema.exito : Tema.texto_secundario;
                                 color_fondo: equipo.estado == "Activo" ? Tema.exito_fondo : Tema.neutro_fondo;
                                 color_borde: equipo.estado == "Activo" ? Tema.exito_borde : Tema.borde;
+                            }
+
+                            BotonSecundario {
+                                compacto: true;
+                                horizontal-stretch: 0;
+                                y: (parent.height - self.height) / 2;
+                                texto: "Enviar tarea";
+                                pulsado => { root.abrir_tarea(equipo.nombre, equipo.direccion); }
                             }
                         }
                     }
@@ -1342,6 +1411,13 @@ export component MainWindow inherits Window {
                     vertical-alignment: center;
                 }
 
+                BotonSecundario {
+                    compacto: true;
+                    min-width: 156px;
+                    texto: root.instalando_vscode ? "Conectando…" : "Conectar VS Code";
+                    habilitado: !root.instalando_vscode;
+                    pulsado => { root.conectar_vscode(); }
+                }
                 InsigniaEstado {
                     y: (parent.height - self.height) / 2;
                     texto: root.estado_ia;
@@ -1352,6 +1428,75 @@ export component MainWindow inherits Window {
                 }
             }
 
+            HorizontalLayout {
+                spacing: Tema.espacio_md;
+                ComboBox {
+                    horizontal-stretch: 1;
+                    model: root.catalogo;
+                    current-index <=> root.elegido;
+                    enabled: !root.descargando && !root.generando;
+                    selected(_) => { root.elegir_modelo(self.current-index); }
+                }
+                BotonPrimario {
+                    texto: root.accion_modelo;
+                    habilitado: !root.servicio_activo && !root.descargando && !root.generando && root.accion_modelo != "En uso";
+                    pulsado => { root.instalar_modelo(); }
+                }
+            }
+            Text {
+                text: root.detalle_modelo;
+                color: Tema.texto_secundario;
+                font-size: 13px;
+                wrap: word-wrap;
+            }
+            BotonSecundario {
+                texto: root.panel_red ? "Ocultar conexión" : "Compartir IA · Celular y otros equipos";
+                pulsado => { root.panel_red = !root.panel_red; }
+            }
+            if root.panel_red: VerticalLayout {
+                spacing: Tema.espacio_sm;
+                Text {
+                    text: "Solo equipos de confianza. El anfitrión procesa los mensajes. Comparte la clave en privado.";
+                    color: Tema.texto_secundario;
+                    wrap: word-wrap;
+                    font-size: 13px;
+                }
+                if !root.servicio_activo: LineEdit {
+                    placeholder-text: "Códigos de colaboradores separados por coma (opcional)";
+                    text <=> root.pares_rpc;
+                }
+                if !root.servicio_activo: CheckBox {
+                    text: "Permitir búsquedas web bajo petición (Bing o Wikipedia)";
+                    checked <=> root.permitir_web;
+                }
+                HorizontalLayout {
+                    spacing: Tema.espacio_sm;
+                    BotonSecundario {
+                        texto: root.servicio_activo ? "Detener servicio" : "Alojar modelo";
+                        pulsado => { root.compartir_ia(true); }
+                    }
+                    if !root.servicio_activo: BotonSecundario {
+                        texto: "Aportar CPU y RAM";
+                        pulsado => { root.compartir_ia(false); }
+                    }
+                }
+                Text {
+                    text: root.acceso_red;
+                    color: Tema.acento;
+                    font-size: 13px;
+                    wrap: char-wrap;
+                }
+            }
+            if !root.anfitrion || root.permitir_web: CheckBox {
+                text: "Buscar esta pregunta en la web con Bing";
+                checked <=> root.consultar_web;
+            }
+            if root.aviso_vscode != "": Text {
+                text: root.aviso_vscode;
+                color: Tema.texto_secundario;
+                wrap: word-wrap;
+                font-size: 13px;
+            }
             // Historial de mensajes
             ScrollView {
                 vertical-stretch: 1;
@@ -1387,7 +1532,7 @@ export component MainWindow inherits Window {
                             }
 
                             Text {
-                                text: "Este chat está pensado para modelos locales (llama.cpp) sin enviar datos a Internet. Puedes escribir un mensaje para comprobar el estado actual del motor.";
+                                text: "Elige una IA arriba. Solo necesitas Internet para descargarla. Tus mensajes se procesan en este equipo.";
                                 font-size: 12px;
                                 color: Tema.texto_secundario;
                                 horizontal-alignment: center;
@@ -1481,7 +1626,7 @@ export component MainWindow inherits Window {
                         text <=> root.borrador_chat;
                         placeholder-text: "Escribe un mensaje...";
                         accepted(texto) => {
-                            if (texto != "") {
+                            if (!root.descargando && !root.generando && texto != "") {
                                 root.enviar_mensaje(texto);
                                 root.borrador_chat = "";
                             }
@@ -1493,13 +1638,174 @@ export component MainWindow inherits Window {
                         min-width: 96px;
                         y: (parent.height - self.height) / 2;
                         texto: "Enviar";
-                        habilitado: root.borrador_chat != "";
+                        habilitado: !root.descargando && !root.generando && root.borrador_chat != "";
                         pulsado => {
-                            if (root.borrador_chat != "") {
+                            if (!root.descargando && !root.generando && root.borrador_chat != "") {
                                 root.enviar_mensaje(root.borrador_chat);
                                 root.borrador_chat = "";
                             }
                         }
+                    }
+                }
+            }
+        }
+
+        // Vista 5: Enviar tarea distribuida
+        if root.ver_tarea: VerticalLayout {
+            vertical-stretch: 1;
+            padding: Tema.espacio_lg;
+            spacing: Tema.espacio_md;
+
+            HorizontalLayout {
+                spacing: Tema.espacio_md;
+
+                BotonSecundario {
+                    compacto: true;
+                    texto: "Volver";
+                    pulsado => { root.volver_de_tarea(); }
+                }
+
+                Text {
+                    text: "Enviar tarea";
+                    font-size: 18px;
+                    font-weight: 700;
+                    color: Tema.texto;
+                    horizontal-stretch: 1;
+                    vertical-alignment: center;
+                }
+
+                Text {
+                    text: root.tarea_estado_texto;
+                    font-size: 12px;
+                    color: Tema.texto_secundario;
+                    vertical-alignment: center;
+                }
+            }
+
+            if !root.puede_enviar_tareas: Rectangle {
+                border-radius: Tema.radio_sm;
+                background: Tema.aviso_fondo;
+                border-width: 1px;
+                border-color: Tema.aviso_borde;
+                HorizontalLayout {
+                    padding: Tema.espacio_md;
+                    Text {
+                        text: "Tu modo actual es Colaborador: cambia a Consumidor o Híbrido para enviar tareas.";
+                        font-size: 12px;
+                        color: Tema.aviso;
+                        wrap: word-wrap;
+                    }
+                }
+            }
+
+            Tarjeta {
+                VerticalLayout {
+                    padding: Tema.espacio_lg;
+                    spacing: Tema.espacio_sm;
+                    alignment: start;
+
+                    EtiquetaSeccion { text: "EQUIPO DESTINO"; }
+
+                    if root.tarea_equipo_nombre != "": Text {
+                        text: root.tarea_equipo_nombre;
+                        font-size: 14px;
+                        font-weight: 600;
+                        color: Tema.texto;
+                    }
+
+                    LineEdit {
+                        height: 38px;
+                        text <=> root.tarea_destino;
+                        placeholder-text: "IP:puerto, ej. 192.168.1.20:47800";
+                    }
+                }
+            }
+
+            Tarjeta {
+                VerticalLayout {
+                    padding: Tema.espacio_lg;
+                    spacing: Tema.espacio_sm;
+                    alignment: start;
+
+                    EtiquetaSeccion { text: "TAREA"; }
+
+                    HorizontalLayout {
+                        spacing: Tema.espacio_sm;
+                        BotonSecundario {
+                            compacto: true;
+                            texto: "echo";
+                            pulsado => { root.tarea_tipo = 0; }
+                        }
+                        BotonSecundario {
+                            compacto: true;
+                            texto: "contar";
+                            pulsado => { root.tarea_tipo = 1; }
+                        }
+                        BotonSecundario {
+                            compacto: true;
+                            texto: "mayusculas";
+                            pulsado => { root.tarea_tipo = 2; }
+                        }
+                    }
+
+                    LineEdit {
+                        height: 38px;
+                        text <=> root.tarea_entrada;
+                        placeholder-text: "Texto o datos de entrada...";
+                        accepted(_) => {
+                            if (root.puede_enviar_tareas && root.tarea_destino != "" && root.tarea_entrada != "" && root.tarea_estado_codigo != 1) {
+                                root.enviar_tarea_ui();
+                            }
+                        }
+                    }
+                }
+            }
+
+            Tarjeta {
+                VerticalLayout {
+                    padding: Tema.espacio_lg;
+                    spacing: Tema.espacio_xs;
+                    alignment: start;
+
+                    EtiquetaSeccion { text: "RESULTADO"; }
+
+                    Text {
+                        text: root.tarea_resultado;
+                        font-size: 13px;
+                        color: Tema.texto;
+                        wrap: word-wrap;
+                    }
+
+                    if root.tarea_detalle != "": Text {
+                        text: root.tarea_detalle;
+                        font-size: 11px;
+                        color: Tema.texto_tenue;
+                        wrap: word-wrap;
+                    }
+                }
+            }
+
+            Rectangle {
+                height: 56px;
+                border-radius: Tema.radio_md;
+                background: Tema.superficie;
+                border-width: 1px;
+                border-color: Tema.borde;
+
+                HorizontalLayout {
+                    padding-left: Tema.espacio_lg;
+                    padding-right: Tema.espacio_lg;
+                    spacing: Tema.espacio_md;
+
+                    BotonPrimario {
+                        horizontal-stretch: 0;
+                        y: (parent.height - self.height) / 2;
+                        texto: root.tarea_estado_codigo == 1 ? "Enviando..." : "Enviar tarea";
+                        habilitado: root.puede_enviar_tareas
+                            && root.tarea_destino != ""
+                            && root.tarea_entrada != ""
+                            && root.tarea_estado_codigo != 1;
+                        pulsado => { root.enviar_tarea_ui(); }
                     }
                 }
             }

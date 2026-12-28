@@ -176,3 +176,28 @@ cargo run -p nexus-app
 3. Para cambios visuales, sigue las reglas de diseño de [`crates/nexus-ui/AGENTS.md`](crates/nexus-ui/AGENTS.md).
 4. Antes de cerrar un cambio de código ejecuta `cargo check`, `cargo test`, `cargo fmt --check` y `cargo clippy` con `--workspace`.
 5. Actualiza el `AGENTS.md` correspondiente y sube tu commit.
+
+## IA compartida en Windows y acceso móvil
+
+1. En el PC anfitrión descarga un modelo en **Chat**. En **Recursos** permite CPU, RAM suficiente (prueba 2048 MiB) y al menos un modelo. El modelo activo debe figurar entre los autorizados. Elige Híbrido, autoriza e inicia el nodo.
+2. En otro PC de confianza, si quieres repartir capas, autoriza CPU y RAM, elige Colaborador e inicia el nodo. En **Chat → Compartir IA → Aportar CPU y RAM** obtén el código temporal. El colaborador no descarga el GGUF. Entrega el código únicamente al anfitrión de confianza.
+3. En el anfitrión abre **Chat → Compartir IA**, pega los códigos separados por coma (hasta cuatro) y pulsa **Alojar modelo**. Puedes dejar el campo vacío. La primera pregunta carga el modelo. Solo se procesa una petición simultánea.
+4. En el celular o PC conectado a la misma LAN abre la URL HTTPS indicada. El certificado temporal es autofirmado. Comprueba la huella SHA-256 por un canal de confianza antes de introducir la clave. Si no puedes verificarla, no introduzcas la clave. El puerto del chat es 47802 y el túnel de colaboradores usa 47803.
+5. La clave es común a los clientes de esa sesión. Detén el servicio para invalidarla. El navegador mantiene hasta seis turnos de contexto en memoria y pierde el historial al recargar. El anfitrión ve el contenido procesado. Usa solo equipos de confianza.
+6. Wikipedia requiere permiso del anfitrión y activación por pregunta. Solo se consulta con la pregunta actual (hasta 250 caracteres). Si no hay resultados o falla la conexión, continúa el modelo local. Los enlaces son fuentes recuperadas, no validación de cada afirmación.
+
+Si falla una inferencia con colaboradores se reintenta en el anfitrión. Reinicia el servicio para reincorporarlos. Si cae el anfitrión, el chat deja de estar disponible. La RAM se comprueba periódicamente, no es una cuota estricta.
+
+### Preparar el servicio auxiliar
+
+Junto al ejecutable de Windows crea la carpeta `nexus-runtime` con `node.exe` de Node 24, `llama-server.exe`, `ggml-rpc-server.exe` y las DLL del [paquete CPU x64 b13735](https://github.com/ggml-org/llama.cpp/releases/download/b13735/llama-b13735-bin-win-cpu-x64.zip). SHA-256 del ZIP probado `00c6c040dd4937e81dd1a0c9960a2e7c26d6b72eb80c0c69d4c42e1f679c21fc`. El anfitrión requiere Git para Windows con OpenSSL en `C:\Program Files\Git\usr\bin\openssl.exe`. La carpeta generada en target no se versiona.
+
+## NEXUS para Android ARM64
+
+El APK de prueba está en `target/Nexus-Android.apk`. Requiere Android 9 o superior con sistema de 64 bits. La interfaz Java usa JNI para ejecutar la política de recursos y el servidor GGML desde Rust. Incluye las bibliotecas CPU y RPC de llama.cpp b13735. No contiene modelos ni descarga sus pesos completos.
+
+- **Usar el chat**. En el PC abre `target/debug/nexus-ai.exe`, activa el modelo y aloja la sesión desde Chat con los permisos de Recursos. En el teléfono introduce la IP privada, huella SHA-256 y clave del PC. El historial en memoria conserva seis turnos como contexto. La búsqueda Bing solo se solicita si ambos la permiten.
+- **Aportar CPU y RAM**. Antes de alojar la sesión, en la parte inferior de la app Android selecciona 256, 512 o 1024 MiB y autoriza el cálculo. Pulsa Aportar recursos y pasa el código completo por un canal privado al anfitrión. Pégalo en el campo de colaboradores y pulsa Alojar modelo. No compartas el código con terceros. Se necesita una Wi-Fi privada sin aislamiento entre clientes.
+- El proceso de cálculo utiliza uno o dos hilos y vigila la memoria PSS cada segundo. El límite es supervisado y puede superarse antes de la siguiente medición. Salir de la pantalla detiene la colaboración. El teléfono puede chatear o colaborar en primer plano, no ambas cosas a la vez. No hay conmutación automática si se apaga el PC.
+
+Compilación de prueba en Windows con PowerShell 7 y LLVM. El script `android/build.ps1` recibe la carpeta temporal de herramientas. Requiere el JDK 17 extraído en jdk-17*, ECJ 3.38.0 como ecj.jar, Build Tools 35.0.1 en android-15, android.jar en android-35, rust-std-1.101.0-aarch64-linux-android extraído y el archivo oficial llama-b13735-bin-android-arm64.tar.gz extraído en llama-b13735. La clave de firma de prueba cambia al recompilar. Una firma distinta impide actualizar directamente una instalación anterior.

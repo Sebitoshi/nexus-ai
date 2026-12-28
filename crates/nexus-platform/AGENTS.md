@@ -21,6 +21,16 @@ Paquete de abstracciones del sistema operativo (`Plataforma`) y detección real 
 - 2026-12-27 — **Modelos locales**: se buscan archivos con extensiones configurables (`gguf`, `ggml`, `safetensors` por defecto) en carpetas configurables (`ConfiguracionHardware`). Por defecto se usa la variable de entorno `NEXUS_RUTAS_MODELOS` (rutas separadas por `;`) o `<directorio_datos>/modelos`. Se recorre un máximo de 2 niveles y se listan hasta 256 modelos. `ModeloLocal` solo guarda nombre de archivo, formato y tamaño (sin ruta). Si ninguna carpeta existe: `NoDisponible`.
 - 2026-12-27 — Verificado en Windows el 2026-12-27: 13 pruebas pasan (incluidas CPU, memoria, almacenamiento y GPU con datos reales del equipo). En la ventana real se vio: AMD Ryzen 5 5600GT (12 lógicos, 6 físicos), 15.4 GiB de RAM, AMD Radeon(TM) Graphics (512 MiB) y 1 unidad de 301.4 GiB.
 
+- 2026-12-27 — Plataforma expone descarga HTTPS y SHA-256. Windows usa curl.exe y certutil.exe en segundo plano, sin ventanas adicionales.
+
+- 2026-12-27 — src/lib.rs, src/windows.rs, src/red.cjs y src/red.test.cjs — Servicio HTTPS Node 24, TLS-PSK para RPC, reintento local y Wikipedia opcional. Prueba real en loopback con un GGUF pequeño.
+
+- 2026-12-27 — src/red.cjs, src/lib.rs y src/windows.rs — Búsquedas opcionales por Bing RSS, Wikipedia en el navegador y tokens de llama-server.
+
+- 2026-12-27 — src/lib.rs, src/windows.rs y src/vscode.ps1 — Instala el VSIX integrado, comprueba versión y abre Code con perfil alternativo si falla el habitual.
+
+- 2026-12-27 — Por petición expresa se agrega android/AGENTS.md, APK ARM64 experimental y conexión desde src/red.cjs mediante TLS con huella y clave efímera. APK firmado y protocolo probado en loopback, pendiente dispositivo físico.
+
 ## Pendientes
 - [ ] Implementar y verificar Linux y Android (reservados).
 - [ ] Mejorar la memoria de GPU en Windows (por ejemplo con DXGI) porque `AdapterRAM` se limita a 4 GiB.

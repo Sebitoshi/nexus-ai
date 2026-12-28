@@ -27,3 +27,4 @@ nexus-ui = { path = "crates/nexus-ui" }
 nexus-resources = { path = "crates/nexus-resources" }
 nexus-p2p = { path = "crates/nexus-p2p" }
 nexus-platform = { path = "crates/nexus-platform" }
+nexus-ai = { path = "crates/nexus-ai" }

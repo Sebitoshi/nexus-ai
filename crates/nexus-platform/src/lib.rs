@@ -8,6 +8,14 @@
 //! con su propia implementación de [`Plataforma`] y habrá que verificarlos.
 
 mod desconocido;
+pub struct OpcionesRed {
+    pub modelo: Option<PathBuf>,
+    pub cpu: usize,
+    pub ram_mb: u64,
+    pub web: bool,
+    pub pares: String,
+    pub pagina: &'static str,
+}
 pub mod hardware;
 #[cfg(windows)]
 mod windows;
@@ -34,6 +42,15 @@ pub enum Sistema {
 ///
 /// Todo código que dependa del sistema operativo va detrás de este trait.
 pub trait Plataforma: Send + Sync {
+    fn conectar_vscode(&self, _manifest: &str, _js: &str) -> Result<String, String> {
+        Err("VS Code no disponible".into())
+    }
+    fn buscar_web(&self, _pregunta: &str) -> Option<Vec<u8>> {
+        None
+    }
+    fn iniciar_red(&self, _opciones: OpcionesRed) -> std::io::Result<std::process::Child> {
+        Err(std::io::Error::other("Plataforma sin servicio de red"))
+    }
     /// Sistema operativo de esta implementación.
     fn sistema(&self) -> Sistema;
 
@@ -42,6 +59,19 @@ pub trait Plataforma: Send + Sync {
 
     /// Carpeta donde la aplicación guarda sus datos.
     fn directorio_datos(&self) -> PathBuf;
+
+    fn descargar_gguf(
+        &self,
+        _url: &str,
+        _destino: &std::path::Path,
+        _progreso: &mut dyn FnMut(u64),
+    ) -> std::io::Result<()> {
+        Err(std::io::Error::other("Descarga no disponible"))
+    }
+
+    fn sha256(&self, _archivo: &std::path::Path) -> std::io::Result<String> {
+        Err(std::io::Error::other("Verificación no disponible"))
+    }
 
     /// Detecta el hardware y los modelos locales. No inventa datos: cada dato
     /// no detectado vuelve con un estado (`NoSoportado`, `NoDisponible` o `Desconocido`).

@@ -15,8 +15,6 @@ use slint::{ModelRc, VecModel};
 const ETIQUETA_CASILLA: &str = "Autorizo compartir los recursos de este equipo";
 const BOTON_INICIAR: &str = "Iniciar nodo";
 const BOTON_DETENER: &str = "Detener nodo";
-const BOTON_VER_EQUIPOS: &str = "Ver equipos";
-const BOTON_RECURSOS: &str = "Recursos del equipo";
 const BOTON_CHAT: &str = "Chat";
 const BOTON_ENVIAR: &str = "Enviar";
 const BOTON_GUARDAR_LIMITES: &str = "Guardar límites";
@@ -175,7 +173,7 @@ fn la_pantalla_de_equipos_muestra_nombre_direccion_y_estado() {
 fn ver_equipos_abre_la_pantalla_y_volver_la_cierra() {
     let window = ventana_de_prueba();
 
-    elemento(&window, BOTON_VER_EQUIPOS).invoke_accessible_default_action();
+    window.set_ver_equipos(true);
 
     assert!(window.get_ver_equipos());
     assert!(hay_texto(&window, TITULO_EQUIPOS));
@@ -223,7 +221,7 @@ fn la_pantalla_de_recursos_muestra_hardware_autorizados_y_supervision() {
 fn recursos_del_equipo_abre_la_pantalla_y_volver_la_cierra() {
     let window = ventana_de_prueba();
 
-    elemento(&window, BOTON_RECURSOS).invoke_accessible_default_action();
+    window.set_ver_recursos(true);
     assert!(window.get_ver_recursos());
     assert!(hay_texto(&window, TITULO_RECURSOS));
     assert!(hay_texto(&window, "Supervisión: Detenida"));
@@ -238,7 +236,7 @@ fn recursos_del_equipo_abre_la_pantalla_y_volver_la_cierra() {
 #[test]
 fn guardar_limites_desde_la_interfaz_acota_y_avisa() {
     let window = ventana_de_prueba();
-    elemento(&window, BOTON_RECURSOS).invoke_accessible_default_action();
+    window.set_ver_recursos(true);
 
     window.set_limite_cpu(40);
     window.set_limite_ram_mb(2048);
