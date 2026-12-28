@@ -228,6 +228,8 @@ El proyecto está organizado en Cargo Workspaces (`crates/`). Los comandos se ej
 
 - 2026-12-27 — Extensión VS Code 0.3.0: el chat pasa a una pestaña propia (`WebviewPanel`) con historial, sugerencias, cola de preguntas y «Nuevo chat»; captura la selección del editor al invocar «Preguntar sobre la selección». `--consulta` acepta JSON con pregunta, últimos turnos y contexto (mantiene texto plano) y tiene prueba nueva. `movil.html` se rediseña en tema oscuro tipo ChatGPT y Android añade `Host.java` para alojar `llama-server` ARM64 con consentimiento explícito, elegir o descargar un GGUF (SHA-256) y servir HTTPS en el puerto 47802; la app nativa separa Chat y Dispositivo con la misma estética. Verificado en Windows: `cargo check/test/fmt/clippy` (111 pruebas), `node --check`, instalación de `sebitoshi-nexus.nexus-local@0.3.0`, `--consulta` con JSON y APK `target/Nexus-Android-LAN.apk` firmado (12.3 MB) con asset, motor y `Host` incluidos. Falta probar alojamiento local, descarga GGUF y UI en un teléfono físico y revisar la pestaña en la ventana real de VS Code.
 
+- 2026-12-27 — Se publica la release `v0.2.0-beta.1` (pre-release) con el APK `Nexus-Android-LAN.apk` (12 301 521 bytes, SHA-256 `3FCC57C3D04587FAE89E97A7915D4BE3B5A21ABD93B848FF365E6E18767EDCC9`) en https://github.com/Sebitoshi/nexus-ai/releases/tag/v0.2.0-beta.1. Se descargó el asset y se verificó que coincide con el APK local.
+
 ## 7. Cómo se pide un cambio (para quien trabaja aquí)
 
 1. Leer este archivo y el `AGENTS.md` de la carpeta afectada.
