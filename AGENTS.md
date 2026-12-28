@@ -224,6 +224,8 @@ El proyecto está organizado en Cargo Workspaces (`crates/`). Los comandos se ej
 
 - 2026-12-27 — Por petición expresa se agrega android/AGENTS.md, APK ARM64 experimental y conexión desde src/red.cjs mediante TLS con huella y clave efímera. APK firmado y protocolo probado en loopback, pendiente dispositivo físico.
 
+- 2026-12-27 — El APK `target/Nexus-Android.apk` era anterior y no incluía la casilla «Mostrar mi celular en la red privada»; el APK con anuncio UDP es `target/Nexus-Android-LAN.apk`. Se endurece `android/Main.java` (respaldo `255.255.255.255` y envío directo a la IP del PC), se recompila el APK, se agrega prueba de compatibilidad del anuncio Android en `nexus-p2p` (110 pruebas pasan) y se actualizan README y la pista de «Equipos en la LAN». Verificado en Windows: `target/debug/nexus-ai.exe --conectar-vscode` instala la extensión `sebitoshi-nexus.nexus-local@0.2.0` y `--consulta` responde con el modelo Qwen 0.5B. Falta probar el anuncio UDP con un teléfono físico.
+
 ## 7. Cómo se pide un cambio (para quien trabaja aquí)
 
 1. Leer este archivo y el `AGENTS.md` de la carpeta afectada.

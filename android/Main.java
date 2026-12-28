@@ -47,6 +47,9 @@ public class Main extends Activity {
         super.onCreate(b);layout();title("NEXUS   /   IA local");
         add(new TextView(this),"Introduce los datos de Alojar modelo en el PC. El anfitrión procesa tus mensajes.");
         host=field("IP del PC · 192.168.1.10");
+        visible=add(new CheckBox(this),"Mostrar mi celular en la red privada");
+        discovery=add(new TextView(this),"Activa la visibilidad en la misma red del PC. Para enviar solo al PC, escribe antes su IP privada.");
+        visible.setOnCheckedChangeListener((v,on)->announce(on));
         pin=field("Huella SHA-256 del PC");
         key=field("Clave de la sesión");key.setInputType(129);
         button("Conectar y ver modelo",v->request(false));
@@ -79,6 +82,64 @@ public class Main extends Activity {
     }
     boolean busy;
     String value(EditText v){return v.getText().toString().trim();}
+    // Anuncio v1 de nexus.proto. Solo ASCII corto y puerto UDP de presencia.
+    static byte[] presence(String id,String label) throws IOException {
+        ByteArrayOutputStream out=new ByteArrayOutputStream();
+        out.write(8);out.write(1);
+        out.write(18);out.write(id.length());out.write(id.getBytes("US-ASCII"));
+        out.write(26);out.write(label.length());out.write(label.getBytes("US-ASCII"));
+        out.write(32);out.write(0xbb);out.write(0xf5);out.write(2);
+        return out.toByteArray();
+    }
+    final String device="android-"+UUID.randomUUID().toString();
+    CheckBox visible;
+    TextView discovery;
+    volatile Thread sender;
+    void announce(boolean enabled){
+        Thread previous=sender;
+        sender=null;
+        if(previous!=null)previous.interrupt();
+        discovery.setText("Visibilidad desactivada");
+        if(!enabled)return;
+        final String manual=value(host).replaceFirst("^https?://","").replaceFirst("/.*$","").replaceFirst(":.*$","");
+        sender=new Thread(()->{
+            Thread current=Thread.currentThread();
+            while(sender==current){
+                String result="Sin red privada. Revisa el Wi-Fi.";
+                try(DatagramSocket socket=new DatagramSocket()){
+                    socket.setBroadcast(true);
+                    byte[] data=presence(device,"Android "+device.substring(8,12));
+                    InetAddress pc=null;
+                    if(manual.matches("[0-9]{1,3}([.][0-9]{1,3}){3}")){
+                        InetAddress elegida=InetAddress.getByName(manual);
+                        if(elegida.isSiteLocalAddress())pc=elegida;
+                    }
+                    for(NetworkInterface nic:Collections.list(NetworkInterface.getNetworkInterfaces())){
+                        if(!nic.isUp()||nic.isLoopback())continue;
+                        for(InterfaceAddress addr:nic.getInterfaceAddresses()){
+                            InetAddress ip=addr.getAddress(),dest=addr.getBroadcast();
+                            if(!(ip instanceof Inet4Address)||!ip.isSiteLocalAddress())continue;
+                            if(pc!=null)dest=pc;
+                            else if(dest==null)dest=InetAddress.getByName("255.255.255.255");
+                            if(dest==null)continue;
+                            if(sender!=current)return;
+                            socket.send(new DatagramPacket(data,data.length,dest,47801));
+                            result="Anuncio enviado desde "+ip.getHostAddress()+(pc!=null?" al PC "+pc.getHostAddress():"")+". Busca Android "+device.substring(8,12)+" en Ver equipos. Falta conectar el chat.";
+                        }
+                    }
+                }catch(Exception e){result="No se pudo anunciar. Revisa la IP y el Wi-Fi.";}
+                final String message=result;
+                runOnUiThread(()->{if(sender==current)discovery.setText(message);});
+                try{Thread.sleep(2000);}catch(InterruptedException e){return;}
+            }
+        });
+        sender.start();
+    }
+    @Override protected void onStop(){
+        visible.setChecked(false);
+        announce(false);
+        super.onStop();
+    }
     void request(boolean send){
         if(busy)return;
         String ip=value(host).replaceFirst("^https://","").replaceFirst("(:47802)?/?$","");

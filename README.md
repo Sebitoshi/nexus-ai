@@ -54,7 +54,9 @@ NEXUS AI conecta equipos dentro de una misma red local (LAN) **sin depender de I
 - **Autorización y persistencia (SQLite)**: consentimiento explícito, historial de autorizaciones, límites configurables y **modos de participación** (`Consumidor`, `Colaborador`, `Híbrido`).
 - **Supervisión de hardware real**: detección periódica cada 5 s sin bloquear la interfaz.
 - **Red P2P (TCP + UDP)**: descubrimiento por difusión UDP (puerto `47801`), servidor TCP con Protocol Buffers (puerto `47800`) y flujo básico de tareas distribuidas (`PROMPT 4`).
-- **Pendientes**: inferencia real con `llama.cpp` (el apartado **Chat** muestra hoy el estado honesto del motor local pendiente), transporte `rust-libp2p` / Quinn (QUIC) y extensión para VS Code.
+- **IA local y compartida**: inferencia real con `llama.cpp` (Qwen 2.5 GGUF), IA compartida experimental con cliente web móvil, APK Android ARM64 y colaboradores por RPC.
+- **VS Code**: extensión `NEXUS AI local` instalada desde **Chat → Conectar VS Code**; consulta el modelo local con la selección actual.
+- **Pendientes**: transporte `rust-libp2p` / Quinn (QUIC) y validación en equipos físicos separados.
 
 Consulta [`TODO.md`](TODO.md) para las tareas pendientes y [`AGENTS.md`](AGENTS.md) para las reglas del proyecto.
 
@@ -71,7 +73,7 @@ flowchart LR
     RES --> PLAT
     P2P --> LAN[("Otros nodos en la LAN")]
     APP -. pendiente .-> AI["nexus-ai (llama.cpp + Rayon)"]
-    APP -. pendiente .-> VSC["nexus-vscode (integración VS Code)"]
+    APP --> VSC["nexus-vscode (extensión VS Code)"]
 ```
 
 ### Enfoque Windows primero
@@ -93,8 +95,8 @@ flowchart LR
 | Detección de hardware | `sysinfo` 0.40 + `Win32_VideoController` | Activo |
 | Red P2P / transporte | `rust-libp2p` + Quinn (QUIC) | Pendiente |
 | Cómputo paralelo local | Rayon | Pendiente |
-| Inferencia local | `llama.cpp` | Pendiente |
-| Integración | VS Code | Pendiente |
+| Inferencia local | `llama.cpp` | Activo |
+| Integración | VS Code | Activo |
 
 ---
 
@@ -129,7 +131,7 @@ La casilla **Autorizo compartir los recursos de este equipo** guarda el consenti
 - **Windows 10/11** de 64 bits
 - **Rust 1.101.0 stable** con toolchain MSVC (`stable-x86_64-pc-windows-msvc`) — `winget install Rustlang.Rustup` o <https://rustup.rs>
 - **Visual Studio Community 2026** con MSVC 14.52 (carga de trabajo C++)
-- **VS Code** (opcional, para la futura integración)
+- **VS Code** (para la integración desde **Chat → Conectar VS Code**)
 
 ### Compilar, probar y ejecutar
 
@@ -164,8 +166,8 @@ cargo run -p nexus-app
 | [`crates/nexus-resources/`](crates/nexus-resources/AGENTS.md) | Librería `nexus_resources` | Autorizaciones en SQLite, modos y límites |
 | [`crates/nexus-platform/`](crates/nexus-platform/AGENTS.md) | Librería `nexus_platform` | Abstracciones por SO y detección real de hardware |
 | [`crates/nexus-p2p/`](crates/nexus-p2p/AGENTS.md) | Librería `nexus_p2p` | Nodo P2P TCP/UDP y Protocol Buffers |
-| [`crates/nexus-ai/`](crates/nexus-ai/AGENTS.md) | Librería `nexus_ai_engine` | Motor de IA distribuida con modelos locales *(pendiente)* |
-| [`crates/nexus-vscode/`](crates/nexus-vscode/AGENTS.md) | Librería `nexus_vscode` | Integración con VS Code *(pendiente)* |
+| [`crates/nexus-ai/`](crates/nexus-ai/AGENTS.md) | Librería `nexus_ai_engine` | Motor de IA con modelos locales (`llama.cpp`) |
+| [`crates/nexus-vscode/`](crates/nexus-vscode/AGENTS.md) | Librería `nexus_vscode` | Extensión e integración con VS Code |
 
 ---
 
@@ -194,10 +196,18 @@ Junto al ejecutable de Windows crea la carpeta `nexus-runtime` con `node.exe` de
 
 ## NEXUS para Android ARM64
 
-El APK de prueba está en `target/Nexus-Android.apk`. Requiere Android 9 o superior con sistema de 64 bits. La interfaz Java usa JNI para ejecutar la política de recursos y el servidor GGML desde Rust. Incluye las bibliotecas CPU y RPC de llama.cpp b13735. No contiene modelos ni descarga sus pesos completos.
+El APK de prueba con anuncio en la red está en `target/Nexus-Android-LAN.apk`. Requiere Android 9 o superior con sistema de 64 bits. La interfaz Java usa JNI para ejecutar la política de recursos y el servidor GGML desde Rust. Incluye las bibliotecas CPU y RPC de llama.cpp b13735. No contiene modelos ni descarga sus pesos completos.
 
-- **Usar el chat**. En el PC abre `target/debug/nexus-ai.exe`, activa el modelo y aloja la sesión desde Chat con los permisos de Recursos. En el teléfono introduce la IP privada, huella SHA-256 y clave del PC. El historial en memoria conserva seis turnos como contexto. La búsqueda Bing solo se solicita si ambos la permiten.
+> Si en `target/` también existe `Nexus-Android.apk`, es una compilación anterior sin la casilla **Mostrar mi celular en la red privada**. Instala `Nexus-Android-LAN.apk`.
+
+- **Ver el celular en el PC**. Conecta PC y celular a la misma Wi-Fi privada. En el PC marca **Autorizo compartir los recursos de este equipo**, pulsa **Iniciar nodo** y abre **Ver equipos**. En el celular instala `Nexus-Android-LAN.apk`, escribe la IP del PC (por ejemplo `192.168.18.30`) en **IP del PC** y marca **Mostrar mi celular en la red privada**. El celular se anuncia cada 2 s por UDP al puerto 47801; si la difusión no llega, la app envía el anuncio directamente a la IP escrita. Debe aparecer como `Android xxxx`. Mantén la pantalla del celular activa: al salir se desactiva la visibilidad. El botón **Iniciar nodo** solo se habilita tras marcar la autorización.
+
+- **Usar el chat**. En el PC activa el modelo y pulsa **Alojar modelo** desde **Chat → Compartir IA** con los permisos de Recursos. En el teléfono introduce la IP privada, huella SHA-256 y clave del PC. El historial en memoria conserva seis turnos como contexto. La búsqueda Bing solo se solicita si ambos la permiten.
 - **Aportar CPU y RAM**. Antes de alojar la sesión, en la parte inferior de la app Android selecciona 256, 512 o 1024 MiB y autoriza el cálculo. Pulsa Aportar recursos y pasa el código completo por un canal privado al anfitrión. Pégalo en el campo de colaboradores y pulsa Alojar modelo. No compartas el código con terceros. Se necesita una Wi-Fi privada sin aislamiento entre clientes.
 - El proceso de cálculo utiliza uno o dos hilos y vigila la memoria PSS cada segundo. El límite es supervisado y puede superarse antes de la siguiente medición. Salir de la pantalla detiene la colaboración. El teléfono puede chatear o colaborar en primer plano, no ambas cosas a la vez. No hay conmutación automática si se apaga el PC.
+
+## VS Code con IA de NEXUS
+
+En la app del PC abre **Chat** y pulsa **Conectar VS Code**. Instala la extensión `NEXUS AI local` (embute una copia de `nexus-ai.exe`), abre VS Code y muestra **NEXUS AI** en la barra inferior (o **NEXUS sin modelo** si no hay `seleccion.txt` en `%APPDATA%\nexus-ai\modelos`). Al pulsarla, pide una pregunta, adjunta hasta 2500 caracteres de la selección activa y ejecuta la inferencia local con el modelo activado en la app. El comando también aparece como **NEXUS AI: Preguntar sobre la selección** en la paleta. Si tu perfil habitual no permite instalar extensiones, se abre VS Code con un perfil aislado de NEXUS.
 
 Compilación de prueba en Windows con PowerShell 7 y LLVM. El script `android/build.ps1` recibe la carpeta temporal de herramientas. Requiere el JDK 17 extraído en jdk-17*, ECJ 3.38.0 como ecj.jar, Build Tools 35.0.1 en android-15, android.jar en android-35, rust-std-1.101.0-aarch64-linux-android extraído y el archivo oficial llama-b13735-bin-android-arm64.tar.gz extraído en llama-b13735. La clave de firma de prueba cambia al recompilar. Una firma distinta impide actualizar directamente una instalación anterior.

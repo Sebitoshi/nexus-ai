@@ -174,6 +174,27 @@ mod tests {
         assert_eq!(Anuncio::decodificar(&[255, 255, 255]), None);
     }
 
+    #[test]
+    fn anuncio_del_cliente_android_se_decodifica() {
+        // Mismos bytes que arma `presence` en android/Main.java: versión 1,
+        // id "android-<uuid>", nombre "Android xxxx" y puerto 47803.
+        let id = "android-12345678-1234-1234-1234-123456789abc";
+        let nombre = "Android 1234";
+        let mut datos = vec![0x08, 0x01, 0x12, id.len() as u8];
+        datos.extend_from_slice(id.as_bytes());
+        datos.push(0x1a);
+        datos.push(nombre.len() as u8);
+        datos.extend_from_slice(nombre.as_bytes());
+        datos.extend_from_slice(&[0x20, 0xbb, 0xf5, 0x02]);
+
+        let anuncio = Anuncio::decodificar(&datos).expect("anuncio de Android válido");
+
+        assert_eq!(anuncio.version_protocolo, 1);
+        assert_eq!(anuncio.id_nodo, id);
+        assert_eq!(anuncio.nombre_equipo, nombre);
+        assert_eq!(anuncio.puerto, 47803);
+    }
+
     #[tokio::test]
     async fn dos_nodos_se_descubren_por_udp() {
         let socket_a = abrir_socket_difusion("127.0.0.1:0").await.unwrap();

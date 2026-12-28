@@ -17,7 +17,7 @@ Paquete del motor de IA distribuida con modelos locales: carga de modelos y repa
 - 2026-12-27 — El nombre de librería `nexus_ai_engine` evita confusión con el binario `nexus-ai`.
 - 2026-12-27 — LLVM/libclang y CMake instalados en Windows para compilar llama.cpp con MSVC.
 
-- 2026-12-27 — src/lib.rs — Muestreo con penalización de repetición y conteo de tokens generados.
+- 2026-12-27 — src/lib.rs — Muestreo con penalización de repetición y conteo de tokens generados. Se quita una conversión innecesaria a `i32` para dejar `cargo clippy` sin avisos.
 
 ## Pendientes
 - [ ] Definir cómo se reparten las tareas entre nodos autorizados.

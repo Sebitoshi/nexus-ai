@@ -179,7 +179,7 @@ impl MotorIA for MotorLlamaCpp {
         })?;
 
         let mut sampler = LlamaSampler::chain_simple([
-            LlamaSampler::penalties(vocab.n_tokens() as i32, 64, 1.15, 0.0, 0.0),
+            LlamaSampler::penalties(vocab.n_tokens(), 64, 1.15, 0.0, 0.0),
             LlamaSampler::top_k(40),
             LlamaSampler::top_p(0.9, 1),
             LlamaSampler::temp(0.65),

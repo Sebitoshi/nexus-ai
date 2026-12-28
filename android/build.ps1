@@ -11,7 +11,7 @@ $libs="$work\lib\arm64-v8a"
 New-Item -Type Directory -Path $libs,"$work\classes" | Out-Null
 $env:Path="$jdk\bin;$env:USERPROFILE\.cargo\bin;C:\Program Files\LLVM\bin;$env:Path"
 $env:JAVA_HOME=$jdk
-$out=Join-Path $root '..\target\Nexus-Android.apk'
+$out=Join-Path $root '..\target\Nexus-Android-LAN.apk'
 Push-Location $work
 try{
     Copy-Item "$Tools\llama-b13735\libggml-base.so","$Tools\llama-b13735\libggml-rpc.so","$Tools\llama-b13735\libggml-cpu-android_armv8.0_1.so" $libs

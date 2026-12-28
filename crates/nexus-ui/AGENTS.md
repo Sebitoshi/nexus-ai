@@ -38,6 +38,7 @@ Paquete de interfaz de usuario con Slint. La ventana `MainWindow` está en `ui/m
 - 2026-12-27 — ui/movil.html y ui/main.slint — Muestra el modelo compartido, tokens y opción de búsqueda. Contexto móvil por coincidencia de palabras con permiso.
 
 - 2026-12-27 — ui/main.slint — Botón Conectar VS Code en Chat y estado de instalación.
+- 2026-12-27 — ui/main.slint — El estado vacío de «Equipos en la LAN» explica los pasos para ver el celular (autorización, Iniciar nodo, misma Wi‑Fi, casilla de visibilidad) y el subtítulo de Chat menciona la conexión con VS Code.
 
 ## Pendientes
 - [x] 2026-12-27 — Selector en Chat con tamaño, descarga, progreso en MB y activación de modelos instalados.
