@@ -230,6 +230,8 @@ El proyecto está organizado en Cargo Workspaces (`crates/`). Los comandos se ej
 
 - 2026-12-27 — Se publica la release `v0.2.0-beta.1` (pre-release) con el APK `Nexus-Android-LAN.apk` (12 301 521 bytes, SHA-256 `3FCC57C3D04587FAE89E97A7915D4BE3B5A21ABD93B848FF365E6E18767EDCC9`) en https://github.com/Sebitoshi/nexus-ai/releases/tag/v0.2.0-beta.1. Se descargó el asset y se verificó que coincide con el APK local.
 
+- 2026-12-27 — Se agrega la pestaña **LAN** en Android (`android/Main.java`, `android/Lan.java`): escucha anuncios UDP 47801, lista equipos activos/inactivos y mueve allí la casilla **Mostrar mi celular en la red privada**; `Lan.java` arma y decodifica el anuncio v1 (probado en JVM con anuncios PC y Android). En Windows, la tarjeta **Conectar VS Code** aparece en la pantalla principal además de Chat, con prueba headless nueva. `target/Nexus-Android-LAN.apk` versión 0.2.0-beta.2 (código 4) pesa 12 301 522 bytes (SHA-256 `3412500C2902567878460089685417C5F33975F49AFAB8A58B079E95E70D32B5`) y `target/Nexus-Windows-x64.zip` pesa 73 987 516 bytes (SHA-256 `ADD9B7140A60A9C552D22EBFB69662D78DE8BF85B2903B450513EC88A7E587B6`). `cargo check`, `fmt --check`, `clippy --workspace --all-targets -D warnings` y `cargo test --workspace` (112 pruebas) pasan en Windows; el APK se recompiló, firmó y contiene `Lan`. Se publica la release `v0.2.0-beta.2` (pre-release) con `Nexus-Android-LAN.apk` y `Nexus-Windows-x64.zip` en https://github.com/Sebitoshi/nexus-ai/releases/tag/v0.2.0-beta.2. Falta probar la recepción LAN en un teléfono físico.
+
 ## 7. Cómo se pide un cambio (para quien trabaja aquí)
 
 1. Leer este archivo y el `AGENTS.md` de la carpeta afectada.

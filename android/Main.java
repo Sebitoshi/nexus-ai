@@ -35,10 +35,10 @@ public class Main extends Activity {
     static final String MODEL_URL = "https://huggingface.co/Qwen/Qwen2.5-0.5B-Instruct-GGUF/resolve/main/qwen2.5-0.5b-instruct-q4_k_m.gguf";
     static final String MODEL_HASH = "74a4da8c9fdbcd15bd1f6d01d621410d31c6fc00986f5eb687824e7b93d7a9db";
 
-    LinearLayout raiz, panelChat, panelDispositivo, mensajes;
+    LinearLayout raiz, panelChat, panelDispositivo, panelLan, mensajes, lanLista;
     ScrollView scrollChat;
-    TextView tabChat, tabDispositivo, estadoChat, pensando, nuevo;
-    TextView modeloEstado, hostEstado, estadoPc, discovery;
+    TextView tabChat, tabDispositivo, tabLan, estadoChat, pensando, nuevo;
+    TextView modeloEstado, hostEstado, estadoPc, discovery, lanEstado;
     EditText pcHost, pin, key, q;
     CheckBox visible, hostAllow, web, allow;
     Spinner limites;
@@ -51,7 +51,29 @@ public class Main extends Activity {
     JSONArray turns = new JSONArray();
     String session = "";
     volatile Thread sender;
+    volatile boolean lanActivo;
+    volatile DatagramSocket lanSocket;
+    Thread lanReceptor;
+    final Map<String, EquipoLan> equiposLanMap = new LinkedHashMap<>();
     final String device = "android-" + UUID.randomUUID().toString();
+    final Runnable lanTicker = new Runnable() {
+        public void run() {
+            if (!lanActivo) return;
+            pintarLan();
+            handler.postDelayed(this, 2000);
+        }
+    };
+
+    static final class EquipoLan {
+        final String id, nombre, direccion;
+        final long visto;
+        EquipoLan(String id, String nombre, String direccion, long visto) {
+            this.id = id;
+            this.nombre = nombre;
+            this.direccion = direccion;
+            this.visto = visto;
+        }
+    }
 
     int dp(int n) {
         return (int) (n * getResources().getDisplayMetrics().density);
@@ -171,10 +193,14 @@ public class Main extends Activity {
 
         tabChat = tabButton("Chat", 0);
         tabDispositivo = tabButton("Dispositivo", 1);
+        tabLan = tabButton("LAN", 2);
         barra.addView(tabChat);
         LinearLayout.LayoutParams tabLp = new LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT);
-        tabLp.leftMargin = dp(6);
+        tabLp.leftMargin = dp(5);
         barra.addView(tabDispositivo, tabLp);
+        LinearLayout.LayoutParams lanLp = new LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+        lanLp.leftMargin = dp(5);
+        barra.addView(tabLan, lanLp);
         raiz.addView(barra, new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT));
 
         View linea = new View(this);
@@ -184,8 +210,10 @@ public class Main extends Activity {
         FrameLayout main = new FrameLayout(this);
         panelChat = construirChat();
         panelDispositivo = construirDispositivo();
+        panelLan = construirLan();
         main.addView(panelChat, new FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT));
         main.addView(panelDispositivo, new FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT));
+        main.addView(panelLan, new FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT));
         raiz.addView(main, new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f));
         setContentView(raiz);
         mostrarTab(0);
@@ -193,7 +221,8 @@ public class Main extends Activity {
 
     TextView tabButton(String texto, int indice) {
         final TextView t = textoBase(texto, 13, TENUE, false);
-        t.setPadding(dp(12), dp(7), dp(12), dp(7));
+        t.setSingleLine(true);
+        t.setPadding(dp(10), dp(7), dp(10), dp(7));
         t.setClickable(true);
         t.setFocusable(true);
         t.setOnClickListener(v -> mostrarTab(indice));
@@ -210,9 +239,12 @@ public class Main extends Activity {
     void mostrarTab(int indice) {
         panelChat.setVisibility(indice == 0 ? View.VISIBLE : View.GONE);
         panelDispositivo.setVisibility(indice == 1 ? View.VISIBLE : View.GONE);
+        panelLan.setVisibility(indice == 2 ? View.VISIBLE : View.GONE);
         estiloTab(tabChat, indice == 0);
         estiloTab(tabDispositivo, indice == 1);
+        estiloTab(tabLan, indice == 2);
         if (indice == 0) actualizarEstadoChat();
+        if (indice == 2) pintarLan();
     }
 
     LinearLayout construirChat() {
@@ -334,14 +366,133 @@ public class Main extends Activity {
         addFull(inner, allow);
         addFull(inner, boton("Aportar recursos", false, v -> aportarRecursos()));
 
-        seccion(inner, "Visibilidad en la LAN");
+        seccion(inner, "LAN y VS Code");
+        nota(inner, "Para ver los equipos de tu Wi-Fi y mostrarte en la red abre la pestaña LAN. El chat con VS Code se conecta desde el NEXUS AI del PC (Chat → Conectar VS Code).");
+        addFull(inner, boton("Abrir LAN y equipos", false, v -> mostrarTab(2)));
+        return contenedor;
+    }
+
+    LinearLayout construirLan() {
+        LinearLayout contenedor = new LinearLayout(this);
+        contenedor.setOrientation(LinearLayout.VERTICAL);
+        contenedor.setBackgroundColor(FONDO);
+        ScrollView scroll = new ScrollView(this);
+        scroll.setFillViewport(true);
+        LinearLayout inner = new LinearLayout(this);
+        inner.setOrientation(LinearLayout.VERTICAL);
+        inner.setPadding(dp(16), dp(8), dp(16), dp(34));
+        scroll.addView(inner, new ScrollView.LayoutParams(ScrollView.LayoutParams.MATCH_PARENT, ScrollView.LayoutParams.WRAP_CONTENT));
+        contenedor.addView(scroll, new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.MATCH_PARENT));
+
+        seccion(inner, "Equipos en la LAN");
+        nota(inner, "Misma Wi-Fi privada. El PC aparece cuando pulsas «Iniciar nodo» con la autorización marcada; otros celulares aparecen al activar su visibilidad.");
+        lanEstado = textoBase("Buscando equipos en la red…", 12, ACENTO, false);
+        addFull(inner, lanEstado);
+        lanLista = new LinearLayout(this);
+        lanLista.setOrientation(LinearLayout.VERTICAL);
+        addFull(inner, lanLista);
+        addFull(inner, boton("Actualizar lista", false, v -> pintarLan()));
+
+        seccion(inner, "Visibilidad de este celular");
         visible = check("Mostrar mi celular en la red privada");
         addFull(inner, visible);
-        discovery = textoBase("Activa la visibilidad en la misma red del PC. Para enviar solo al PC, escribe antes su IP privada.", 12, TENUE, false);
+        discovery = textoBase("Activa la visibilidad en la misma red del PC. Para enviar solo al PC, escribe antes su IP privada en Dispositivo.", 12, TENUE, false);
         addFull(inner, discovery);
-        nota(inner, "El anuncio se envía cada 2 s. Al salir se desactiva.");
+        nota(inner, "El anuncio se envía cada 2 s. Este celular escucha a los demás equipos en UDP 47801. Al salir se desactiva.");
         visible.setOnCheckedChangeListener((v, on) -> announce(on));
         return contenedor;
+    }
+
+    void iniciarReceptorLan() {
+        if (lanActivo) return;
+        lanActivo = true;
+        handler.removeCallbacks(lanTicker);
+        handler.postDelayed(lanTicker, 1000);
+        lanReceptor = new Thread(() -> {
+            try {
+                DatagramSocket socket = new DatagramSocket(null);
+                socket.setReuseAddress(true);
+                socket.setBroadcast(true);
+                socket.bind(new InetSocketAddress(Lan.PUERTO));
+                lanSocket = socket;
+                byte[] buf = new byte[1024];
+                while (lanActivo) {
+                    DatagramPacket p = new DatagramPacket(buf, buf.length);
+                    socket.receive(p);
+                    final Lan.Anuncio a = Lan.parse(p.getData(), p.getLength());
+                    if (a == null || device.equals(a.id)) continue;
+                    String dir = p.getAddress().getHostAddress() + ":" + a.puerto;
+                    synchronized (equiposLanMap) {
+                        equiposLanMap.put(a.id, new EquipoLan(a.id, a.nombre, dir, System.currentTimeMillis()));
+                    }
+                    runOnUiThread(() -> pintarLan());
+                }
+            } catch (Exception ignored) {
+            } finally {
+                DatagramSocket s = lanSocket;
+                lanSocket = null;
+                if (s != null) s.close();
+            }
+        }, "nexus-lan");
+        lanReceptor.setDaemon(true);
+        lanReceptor.start();
+    }
+
+    void detenerReceptorLan() {
+        lanActivo = false;
+        handler.removeCallbacks(lanTicker);
+        DatagramSocket s = lanSocket;
+        lanSocket = null;
+        if (s != null) s.close();
+        if (lanReceptor != null) {
+            lanReceptor.interrupt();
+            lanReceptor = null;
+        }
+    }
+
+    void pintarLan() {
+        if (lanLista == null) return;
+        long ahora = System.currentTimeMillis();
+        List<EquipoLan> lista;
+        synchronized (equiposLanMap) {
+            lista = new ArrayList<>(equiposLanMap.values());
+        }
+        Collections.sort(lista, (a, b) -> a.nombre.compareToIgnoreCase(b.nombre));
+        int activos = 0;
+        lanLista.removeAllViews();
+        if (lista.isEmpty()) {
+            TextView vacio = textoBase("No se encontraron equipos todavía. Enciende el PC, marca la autorización, pulsa «Iniciar nodo» y abre esta pestaña en la misma Wi-Fi.", 13, TENUE, false);
+            vacio.setPadding(dp(12), dp(12), dp(12), dp(12));
+            vacio.setBackground(fondo(SUPERFICIE, 14));
+            lanLista.addView(vacio, new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT));
+        } else {
+            for (EquipoLan e : lista) {
+                boolean activo = ahora - e.visto <= 6000;
+                if (activo) activos++;
+                LinearLayout fila = new LinearLayout(this);
+                fila.setOrientation(LinearLayout.HORIZONTAL);
+                fila.setGravity(Gravity.CENTER_VERTICAL);
+                fila.setPadding(dp(12), dp(10), dp(12), dp(10));
+                fila.setBackground(fondoBorde(SUPERFICIE, 14, BORDE, 1));
+                LinearLayout textos = new LinearLayout(this);
+                textos.setOrientation(LinearLayout.VERTICAL);
+                TextView nombre = textoBase(e.nombre, 14, TEXTO, true);
+                TextView detalle = textoBase(e.direccion + " · " + e.id, 11, TENUE, false);
+                textos.addView(nombre);
+                textos.addView(detalle);
+                fila.addView(textos, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+                TextView estado = textoBase(activo ? "Activo" : "Inactivo", 12, activo ? ACENTO : TENUE, true);
+                estado.setPadding(dp(10), dp(4), dp(10), dp(4));
+                estado.setBackground(fondoBorde(activo ? 0xff10281f : 0xff2a2a2a, 999, activo ? 0xff1d5c43 : BORDE, 1));
+                fila.addView(estado);
+                LinearLayout.LayoutParams flp = new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+                flp.bottomMargin = dp(8);
+                lanLista.addView(fila, flp);
+            }
+        }
+        if (lanEstado != null) {
+            lanEstado.setText(activos + " activo(s) · " + lista.size() + " encontrado(s) · escuchando UDP " + Lan.PUERTO);
+        }
     }
 
     void mostrarBienvenida() {
@@ -972,23 +1123,6 @@ public class Main extends Activity {
     }
 
     // Anuncio v1 de nexus.proto. Solo ASCII corto y puerto UDP de presencia.
-    static byte[] presence(String id, String label) throws IOException {
-        ByteArrayOutputStream out = new ByteArrayOutputStream();
-        out.write(8);
-        out.write(1);
-        out.write(18);
-        out.write(id.length());
-        out.write(id.getBytes("US-ASCII"));
-        out.write(26);
-        out.write(label.length());
-        out.write(label.getBytes("US-ASCII"));
-        out.write(32);
-        out.write(0xbb);
-        out.write(0xf5);
-        out.write(2);
-        return out.toByteArray();
-    }
-
     void announce(boolean enabled) {
         Thread previous = sender;
         sender = null;
@@ -1002,7 +1136,7 @@ public class Main extends Activity {
                 String result = "Sin red privada. Revisa el Wi-Fi.";
                 try (DatagramSocket socket = new DatagramSocket()) {
                     socket.setBroadcast(true);
-                    byte[] data = presence(device, "Android " + device.substring(8, 12));
+                    byte[] data = Lan.presence(device, "Android " + device.substring(8, 12));
                     InetAddress pc = null;
                     if (manual.matches("[0-9]{1,3}([.][0-9]{1,3}){3}")) {
                         InetAddress elegida = InetAddress.getByName(manual);
@@ -1017,7 +1151,7 @@ public class Main extends Activity {
                             else if (dest == null) dest = InetAddress.getByName("255.255.255.255");
                             if (dest == null) continue;
                             if (sender != current) return;
-                            socket.send(new DatagramPacket(data, data.length, dest, 47801));
+                            socket.send(new DatagramPacket(data, data.length, dest, Lan.PUERTO));
                             result = "Anuncio enviado desde " + ip.getHostAddress()
                                 + (pc != null ? " al PC " + pc.getHostAddress() : "")
                                 + ". Busca Android " + device.substring(8, 12)
@@ -1041,7 +1175,13 @@ public class Main extends Activity {
         sender.start();
     }
 
+    @Override protected void onStart() {
+        super.onStart();
+        iniciarReceptorLan();
+    }
+
     @Override protected void onStop() {
+        detenerReceptorLan();
         if (visible != null) visible.setChecked(false);
         announce(false);
         if ((anfitrion != null && anfitrion.isActive()) || hostBusy) detenerHost();
@@ -1049,6 +1189,7 @@ public class Main extends Activity {
     }
 
     @Override protected void onDestroy() {
+        detenerReceptorLan();
         if (sender != null) sender.interrupt();
         if (anfitrion != null) anfitrion.stop();
         super.onDestroy();

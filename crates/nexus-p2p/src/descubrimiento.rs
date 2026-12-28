@@ -176,7 +176,7 @@ mod tests {
 
     #[test]
     fn anuncio_del_cliente_android_se_decodifica() {
-        // Mismos bytes que arma `presence` en android/Main.java: versión 1,
+        // Mismos bytes que arma `presence` en android/Lan.java: versión 1,
         // id "android-<uuid>", nombre "Android xxxx" y puerto 47803.
         let id = "android-12345678-1234-1234-1234-123456789abc";
         let nombre = "Android 1234";

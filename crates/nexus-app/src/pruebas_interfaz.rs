@@ -153,6 +153,13 @@ fn volver_a_marcar_la_autorizacion_permite_iniciar_otra_vez() {
 }
 
 #[test]
+fn la_pantalla_principal_muestra_conectar_vscode() {
+    let window = ventana_de_prueba();
+
+    assert!(hay_texto(&window, "Conectar VS Code"));
+}
+
+#[test]
 fn la_pantalla_de_equipos_muestra_nombre_direccion_y_estado() {
     let window = ventana_de_prueba();
     window.set_equipos(ModelRc::new(VecModel::from(vec![Equipo {

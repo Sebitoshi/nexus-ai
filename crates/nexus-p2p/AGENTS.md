@@ -24,7 +24,7 @@ Paquete del nodo P2P para la red local (LAN sin Internet): mensajes con Protocol
 - 2026-12-27 — Descubrimiento: difusión UDP en `0.0.0.0:47801` hacia `255.255.255.255:47801`; ignora su propio id y otras versiones de protocolo.
 - 2026-12-27 — Tareas distribuidas (PROMPT 4): `SolicitudTarea` y `RespuestaTarea` en el protocolo; un nodo colaborador o híbrido ejecuta tareas (echo) y devuelve el resultado; un nodo consumidor no acepta tareas. `enviar_tarea` conecta, intercambia saludos y valida la respuesta.
 - 2026-12-27 — Verificado en Windows el 2026-12-27: 21 pruebas en este paquete.
-- 2026-12-27 — Prueba de compatibilidad: los bytes que arma `android/Main.java` (`presence`) se decodifican con `Anuncio::decodificar` (versión 1, id `android-…`, nombre `Android xxxx`, puerto 47803).
+- 2026-12-27 — Prueba de compatibilidad: los bytes que arma `android/Lan.java` (`presence`) se decodifican con `Anuncio::decodificar` (versión 1, id `android-…`, nombre `Android xxxx`, puerto 47803).
 
 ## Pendientes
 - [ ] Reemplazar o ampliar el transporte con rust-libp2p y Quinn; verificar su compilación con MSVC en Windows.

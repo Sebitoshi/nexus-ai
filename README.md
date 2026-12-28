@@ -50,12 +50,12 @@ NEXUS AI conecta equipos dentro de una misma red local (LAN) **sin depender de I
 
 ## Estado actual
 
-- **Interfaz nativa (Slint 1.19.1)**: tema oscuro moderno (`global Tema`) con cuatro pantallas: **Inicio**, **Chat**, **Recursos del equipo** y **Equipos en la LAN**.
+- **Interfaz nativa (Slint 1.19.1)**: tema oscuro moderno (`global Tema`) con cuatro pantallas: **Inicio**, **Chat**, **Recursos del equipo** y **Equipos en la LAN**. La pantalla principal incluye una tarjeta visible **Conectar VS Code** además de **Chat**.
 - **Autorización y persistencia (SQLite)**: consentimiento explícito, historial de autorizaciones, límites configurables y **modos de participación** (`Consumidor`, `Colaborador`, `Híbrido`).
 - **Supervisión de hardware real**: detección periódica cada 5 s sin bloquear la interfaz.
 - **Red P2P (TCP + UDP)**: descubrimiento por difusión UDP (puerto `47801`), servidor TCP con Protocol Buffers (puerto `47800`) y flujo básico de tareas distribuidas (`PROMPT 4`).
-- **IA local y compartida**: inferencia real con `llama.cpp` (Qwen 2.5 GGUF), IA compartida experimental con cliente web móvil, APK Android ARM64 que también puede alojar un modelo local y colaboradores por RPC.
-- **VS Code**: extensión `NEXUS AI local` (0.3.0) instalada desde **Chat → Conectar VS Code**; el chat vive en una pestaña propia con historial y adjunta la selección del editor.
+- **IA local y compartida**: inferencia real con `llama.cpp` (Qwen 2.5 GGUF), IA compartida experimental con cliente web móvil, APK Android ARM64 que también puede alojar un modelo local y colaboradores por RPC. El APK incluye una pestaña **LAN** para ver los equipos de la Wi-Fi y mostrarse en la red.
+- **VS Code**: extensión `NEXUS AI local` (0.3.0) instalada desde la tarjeta **Conectar VS Code** de la pantalla principal o desde **Chat → Conectar VS Code**; el chat vive en una pestaña propia con historial y adjunta la selección del editor.
 - **Pendientes**: transporte `rust-libp2p` / Quinn (QUIC) y validación en equipos físicos separados.
 
 Consulta [`TODO.md`](TODO.md) para las tareas pendientes y [`AGENTS.md`](AGENTS.md) para las reglas del proyecto.
@@ -152,6 +152,13 @@ cargo run -p nexus-app
 
 > La versión final está pensada para instalarse y ejecutarse **sin Internet** una vez preparados instaladores, dependencias y modelos locales.
 
+### Descargas de prueba
+
+La última versión de prueba es [`v0.2.0-beta.2`](https://github.com/Sebitoshi/nexus-ai/releases/tag/v0.2.0-beta.2):
+
+- [`Nexus-Windows-x64.zip`](https://github.com/Sebitoshi/nexus-ai/releases/download/v0.2.0-beta.2/Nexus-Windows-x64.zip): `nexus-ai.exe` con la tarjeta **Conectar VS Code** en la pantalla principal y la carpeta `nexus-runtime`. No incluye modelos; se descargan desde **Chat**.
+- [`Nexus-Android-LAN.apk`](https://github.com/Sebitoshi/nexus-ai/releases/download/v0.2.0-beta.2/Nexus-Android-LAN.apk): app Android ARM64 con pestañas **Chat**, **Dispositivo** y **LAN**; esta última lista los equipos de la Wi-Fi y permite mostrarse en la red.
+
 ---
 
 ## Estructura del workspace
@@ -200,10 +207,11 @@ El APK de prueba con anuncio en la red está en `target/Nexus-Android-LAN.apk`. 
 
 - **Alojar IA en el celular**. En la pestaña **Dispositivo**, elige un GGUF o descarga el modelo, marca la autorización explícita de CPU y RAM y pulsa **Alojar IA en el celular**. La app mantiene `llama-server` en primer plano, muestra la URL HTTPS, la clave y la huella SHA-256, y atiende el chat y las peticiones de otros equipos de la misma Wi-Fi. Mientras está activa, la pestaña **Chat** usa el modelo del teléfono aunque no haya Wi-Fi. Al salir de la app se detiene el motor y se invalida la clave. Deja al menos 700 MB libres. El teléfono también sirve la página móvil HTTPS en el puerto 47802.
 - **Chat tipo ChatGPT**. La pestaña **Chat** de la app y `crates/nexus-ui/ui/movil.html` usan tema oscuro, bienvenida con sugerencias, burbujas de usuario a la derecha, respuestas con avatar, compositor redondeado y botón **Nuevo chat**. El historial de la app conserva seis turnos en memoria.
+- **Ver la LAN desde el celular**. La pestaña **LAN** escucha los anuncios UDP del puerto 47801 y muestra los equipos de la misma Wi-Fi con nombre, dirección y estado (`Activo`/`Inactivo`). La casilla **Mostrar mi celular en la red privada** está en esa misma pestaña y anuncia el teléfono cada 2 s. El PC aparece cuando tiene el nodo iniciado y la autorización marcada.
 
-> Si en `target/` también existe `Nexus-Android.apk`, es una compilación anterior sin la casilla **Mostrar mi celular en la red privada**. Instala `Nexus-Android-LAN.apk`.
+> Si en `target/` también existe `Nexus-Android.apk`, es una compilación anterior sin la casilla **Mostrar mi celular en la red privada** ni la pestaña **LAN**. Instala `Nexus-Android-LAN.apk`.
 
-- **Ver el celular en el PC**. Conecta PC y celular a la misma Wi-Fi privada. En el PC marca **Autorizo compartir los recursos de este equipo**, pulsa **Iniciar nodo** y abre **Ver equipos**. En el celular instala `Nexus-Android-LAN.apk`, escribe la IP del PC (por ejemplo `192.168.18.30`) en **IP del PC** y marca **Mostrar mi celular en la red privada**. El celular se anuncia cada 2 s por UDP al puerto 47801; si la difusión no llega, la app envía el anuncio directamente a la IP escrita. Debe aparecer como `Android xxxx`. Mantén la pantalla del celular activa: al salir se desactiva la visibilidad. El botón **Iniciar nodo** solo se habilita tras marcar la autorización.
+- **Ver el celular en el PC**. Conecta PC y celular a la misma Wi-Fi privada. En el PC marca **Autorizo compartir los recursos de este equipo**, pulsa **Iniciar nodo** y abre **Ver equipos**. En el celular instala `Nexus-Android-LAN.apk`, abre la pestaña **LAN**, escribe la IP del PC (por ejemplo `192.168.18.30`) en **IP del PC** dentro de **Dispositivo** y marca **Mostrar mi celular en la red privada**. El celular se anuncia cada 2 s por UDP al puerto 47801; si la difusión no llega, la app envía el anuncio directamente a la IP escrita. Debe aparecer como `Android xxxx`. Mantén la pantalla del celular activa: al salir se desactiva la visibilidad. El botón **Iniciar nodo** solo se habilita tras marcar la autorización.
 
 - **Usar el chat con el PC**. En el PC activa el modelo y pulsa **Alojar modelo** desde **Chat → Compartir IA** con los permisos de Recursos. En el teléfono introduce la IP privada, huella SHA-256 y clave del PC. El historial en memoria conserva seis turnos como contexto. La búsqueda Bing solo se solicita si ambos la permiten.
 - **Aportar CPU y RAM**. Antes de alojar la sesión, en la parte inferior de la app Android selecciona 256, 512 o 1024 MiB y autoriza el cálculo. Pulsa Aportar recursos y pasa el código completo por un canal privado al anfitrión. Pégalo en el campo de colaboradores y pulsa Alojar modelo. No compartas el código con terceros. Se necesita una Wi-Fi privada sin aislamiento entre clientes.
@@ -211,6 +219,6 @@ El APK de prueba con anuncio en la red está en `target/Nexus-Android-LAN.apk`. 
 
 ## VS Code con IA de NEXUS
 
-En la app del PC abre **Chat** y pulsa **Conectar VS Code**. Instala la extensión `NEXUS AI local` 0.3.0 (embute una copia de `nexus-ai.exe`), abre VS Code y muestra **NEXUS AI** en la barra inferior (o **NEXUS sin modelo** si no hay `seleccion.txt` en `%APPDATA%\nexus-ai\modelos`). Al pulsarla se abre la pestaña **NEXUS AI** en el área de editores, con bienvenida, sugerencias, historial de la conversación en memoria, botón **Nuevo chat** y compositor fijo. Cada mensaje adjunta hasta 2500 caracteres de la selección del editor y se ejecuta con el modelo activado en la app (la extensión envía pregunta, últimos turnos y contexto a `nexus-ai.exe --consulta`). El comando **NEXUS AI: Preguntar sobre la selección** de la paleta pide la pregunta, captura la selección actual y la envía en esa pestaña. Si tu perfil habitual no permite instalar extensiones, se abre VS Code con un perfil aislado de NEXUS.
+En la app del PC pulsa la tarjeta **Conectar VS Code** de la pantalla principal (o abre **Chat** y pulsa **Conectar VS Code**). Instala la extensión `NEXUS AI local` 0.3.0 (embute una copia de `nexus-ai.exe`), abre VS Code y muestra **NEXUS AI** en la barra inferior (o **NEXUS sin modelo** si no hay `seleccion.txt` en `%APPDATA%\nexus-ai\modelos`). Al pulsarla se abre la pestaña **NEXUS AI** en el área de editores, con bienvenida, sugerencias, historial de la conversación en memoria, botón **Nuevo chat** y compositor fijo. Cada mensaje adjunta hasta 2500 caracteres de la selección del editor y se ejecuta con el modelo activado en la app (la extensión envía pregunta, últimos turnos y contexto a `nexus-ai.exe --consulta`). El comando **NEXUS AI: Preguntar sobre la selección** de la paleta pide la pregunta, captura la selección actual y la envía en esa pestaña. Si tu perfil habitual no permite instalar extensiones, se abre VS Code con un perfil aislado de NEXUS.
 
 Compilación de prueba en Windows con PowerShell 7 y LLVM. El script `android/build.ps1` recibe la carpeta temporal de herramientas. Requiere el JDK 17 extraído en jdk-17*, ECJ 3.38.0 como ecj.jar, Build Tools 35.0.1 en android-15, android.jar en android-35, rust-std-1.101.0-aarch64-linux-android extraído y el archivo oficial llama-b13735-bin-android-arm64.tar.gz extraído en llama-b13735. La clave de firma de prueba cambia al recompilar. Una firma distinta impide actualizar directamente una instalación anterior.
