@@ -3,17 +3,17 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<meta name="theme-color" content="#212121">
+<meta name="theme-color" content="#0b1018">
 <title>NEXUS AI</title>
 <style>
-:root{color-scheme:dark;--fondo:#212121;--panel:#171717;--superficie:#2f2f2f;--borde:#3f3f3f;--texto:#ececec;--tenue:#b4b4b4;--acento:#19c37d;--peligro:#f87171}
+:root{color-scheme:dark;--fondo:#0b1018;--panel:#101925;--superficie:#172333;--borde:#29384a;--texto:#f2f6fc;--tenue:#a6b7cd;--acento:#61e5ce;--peligro:#f87171}
 *{box-sizing:border-box}
 html,body{margin:0;min-height:100%}
 body{background:var(--fondo);color:var(--texto);font:16px/1.55 -apple-system,BlinkMacSystemFont,"Segoe UI",system-ui,sans-serif;-webkit-font-smoothing:antialiased}
 button,input,textarea,select{font:inherit;color:inherit}
 button{cursor:pointer}
 button:disabled{opacity:.45;cursor:default}
-.barra{position:sticky;top:0;z-index:5;display:flex;align-items:center;justify-content:space-between;gap:12px;padding:10px 14px;background:rgba(33,33,33,.94);backdrop-filter:blur(10px);border-bottom:1px solid rgba(255,255,255,.07)}
+.barra{position:sticky;top:0;z-index:5;display:flex;align-items:center;justify-content:space-between;gap:12px;padding:10px 14px;background:rgba(11,16,24,.94);backdrop-filter:blur(10px);border-bottom:1px solid rgba(255,255,255,.07)}
 .marca{display:flex;align-items:center;gap:10px;font-size:16px;font-weight:600;letter-spacing:.01em}
 .logo,.avatar{display:inline-flex;align-items:center;justify-content:center;flex:none;width:28px;height:28px;border-radius:50%;background:var(--acento);color:#06251a;font-size:13px;font-weight:800}
 .acciones{display:flex;align-items:center;gap:6px}
@@ -56,7 +56,7 @@ input:focus,textarea:focus,select:focus{border-color:#6b6b6b}
 .pensando{color:var(--tenue)}
 .pensando::after{content:"";display:inline-block;width:1.2em;text-align:left;animation:puntos 1.2s steps(4,end) infinite}
 @keyframes puntos{0%{content:""}25%{content:"."}50%{content:".."}75%{content:"..."}}
-footer{position:fixed;left:0;right:0;bottom:0;z-index:6;background:linear-gradient(to top,var(--fondo) 68%,rgba(33,33,33,0))}
+footer{position:fixed;left:0;right:0;bottom:0;z-index:6;background:linear-gradient(to top,var(--fondo) 68%,rgba(11,16,24,0))}
 .estado{max-width:48rem;margin:0 auto;padding:0 16px 4px;color:var(--tenue);font-size:12px;min-height:1.2em}
 .compositor{display:flex;align-items:flex-end;gap:8px;max-width:48rem;margin:0 auto;padding:0 12px;width:100%}
 .compositor textarea{flex:1;resize:none;max-height:170px;min-height:46px;border-radius:24px;padding:12px 16px;line-height:1.4;background:var(--superficie);border-color:var(--borde)}
@@ -64,6 +64,32 @@ footer{position:fixed;left:0;right:0;bottom:0;z-index:6;background:linear-gradie
 .compositor button:hover:not(:disabled){filter:brightness(1.08)}
 .pie{display:block;max-width:48rem;margin:4px auto 0;padding:0 16px 10px;color:#8f8f8f;font-size:11px;text-align:center}
 @media (min-width:700px){.barra{padding:12px 22px}.ajustes{padding:0 22px}#chat{padding:24px 22px 180px}}
+
+[hidden]{display:none!important}
+body{background:radial-gradient(ellipse at 50% 14%,#13303570,transparent 440px),var(--fondo)}
+button:focus-visible,summary:focus-visible,textarea:focus,input:focus{outline:2px solid var(--acento);outline-offset:2px}
+.marca b,.ajustes summary,.texto button{color:var(--acento)}
+.logo,.avatar{border-radius:10px;background:linear-gradient(135deg,#a2f6d8,#50cbd1);color:#082329}
+.barra button,.fila button{min-height:42px}
+.ajustes summary{display:flex;align-items:center;gap:8px;overflow-wrap:anywhere}
+.ajustes summary:before{content:"";width:7px;height:7px;flex:none;background:var(--tenue);border-radius:50%}
+.ajustes[data-ok] summary:before{background:var(--acento);box-shadow:0 0 0 4px #61e5ce18}
+.ajustes summary:after{content:"⌄";margin-left:auto}
+.ajustes[open] summary:after{transform:rotate(180deg)}
+#models{background:var(--acento);color:#082329;font-weight:650}
+.bienvenida{padding:clamp(16px,8vh,78px) 0 24px;gap:10px}
+.bienvenida .logo{border-radius:17px;width:54px;height:54px;box-shadow:0 0 0 9px #62e6ce0a,0 0 0 20px #62e6ce06;margin:16px 0 20px}
+.bienvenida h1{font-size:clamp(22px,6vw,30px);line-height:1.2;letter-spacing:-.035em}
+.sugerencias{width:min(100%,390px);display:grid;grid-template-columns:1fr;margin-top:18px}
+.sugerencias button{display:flex;gap:14px;align-items:center;text-align:left;padding:14px 16px;background:var(--panel);border-radius:16px;font-size:15px}
+.sugerencias button:before{content:attr(data-icon);font-size:18px;color:var(--acento);width:24px;text-align:center}
+.sugerencias button:after{content:"↗";margin-left:auto;color:var(--tenue)}
+.texto button{display:block;background:transparent;border:none;padding:10px 0;font-size:13px}
+footer{padding-bottom:env(safe-area-inset-bottom)}
+#chat{padding-bottom:calc(var(--pie,120px) + 24px);min-height:0}
+.compositor textarea{border-radius:18px}
+.check{flex-wrap:wrap}
+@media(max-width:360px){.marca{font-size:13px;gap:6px}.barra{gap:4px;padding-inline:9px}.ghost{padding-inline:6px}}
 </style>
 </head>
 <body>
@@ -74,11 +100,11 @@ footer{position:fixed;left:0;right:0;bottom:0;z-index:6;background:linear-gradie
     <button id="clear" class="ghost" type="button">＋ Nuevo chat</button>
   </div>
 </header>
-<details id="ajustes" class="ajustes" open>
-  <summary>Ajustes de conexión</summary>
+<details id="ajustes" class="ajustes">
+  <summary>Conectar con el anfitrión</summary>
   <div class="rejilla">
     <label class="campo"><span>Clave del anfitrión</span><input type="password" id="key" autocomplete="off" placeholder="Clave de la sesión" aria-label="Clave"></label>
-    <div class="fila"><button id="models" type="button">Ver IA disponible</button><small id="active"></small></div>
+    <div class="fila"><button id="models" type="button">Conectar y ver modelo</button><small id="active"></small></div>
     <label id="web-row" class="check"><input type="checkbox" id="web"> Buscar esta pregunta en <select id="provider" aria-label="Buscador"><option>Bing</option><option>Wikipedia</option></select></label>
     <label class="check"><input type="checkbox" id="cpu"> Usar la CPU de este dispositivo para recuperar contexto de mi chat</label>
     <p class="nota">El anfitrión procesa tu pregunta y hasta seis turnos. El historial solo permanece en esta pestaña hasta recargarla. Verifica la huella del certificado antes de escribir la clave.</p>
@@ -88,11 +114,11 @@ footer{position:fixed;left:0;right:0;bottom:0;z-index:6;background:linear-gradie
   <section id="bienvenida" class="bienvenida">
     <span class="logo">N</span>
     <h1>¿En qué puedo ayudarte?</h1>
-    <p>Pregunta al modelo local del anfitrión. Tus mensajes viajan solo por la red privada.</p>
+    <p>Elige una idea o escribe tu pregunta.</p>
     <div class="sugerencias">
-      <button type="button" data-prompt="Explícame algo interesante en pocas palabras.">Explícame algo interesante</button>
-      <button type="button" data-prompt="Ayúdame a escribir un mensaje claro y breve.">Ayúdame a escribir</button>
-      <button type="button" data-prompt="Dame ideas prácticas para organizar una tarea.">Dame ideas prácticas</button>
+      <button type="button" data-icon="✧" data-prompt="Explícame algo interesante en pocas palabras.">Entender un concepto</button>
+      <button type="button" data-icon="✎" data-prompt="Ayúdame a escribir un mensaje claro y breve.">Redactar un mensaje</button>
+      <button type="button" data-icon="☷" data-prompt="Dame ideas prácticas para organizar una tarea.">Organizar una tarea</button>
     </div>
   </section>
 </main>
@@ -108,7 +134,19 @@ footer{position:fixed;left:0;right:0;bottom:0;z-index:6;background:linear-gradie
 const $=s=>document.querySelector(s);
 const chat=$('#chat'),bienvenida=$('#bienvenida'),form=$('#form'),pregunta=$('#pregunta'),web=$('#web'),statusLine=$('#status'),enviar=$('#enviar'),ajustes=$('#ajustes');
 const turns=[];
-let generando=false;
+let generando=false,revision=0;
+const resumen=ajustes.querySelector('summary');
+if(window.ResizeObserver)new ResizeObserver(([entry])=>{
+  document.documentElement.style.setProperty('--pie',entry.target.offsetHeight+'px');
+}).observe(document.querySelector('footer'));
+function reiniciarConexion(){
+  revision++;delete ajustes.dataset.ok;
+  resumen.textContent='Conectar con el anfitrión';
+  $('#active').textContent='';
+  try{sessionStorage.removeItem('nexus-key')}catch{}
+  nuevoChat();
+  ajustes.open=true;
+}
 function scrollAbajo(){requestAnimationFrame(()=>window.scrollTo({top:document.documentElement.scrollHeight,behavior:'smooth'}));}
 function ocultarBienvenida(){if(bienvenida) bienvenida.hidden=true;}
 function mostrarBienvenida(){if(bienvenida) bienvenida.hidden=false;}
@@ -129,19 +167,25 @@ function agregarAsistente(texto,extra){
 function guardarClave(){try{sessionStorage.setItem('nexus-key',$('#key').value.trim())}catch(_){}}
 async function cargarModelo(){
   const clave=$('#key').value.trim();
-  if(!clave){$('#active').textContent='';return}
+  if(!clave){$('#active').textContent='Escribe la clave de la sesión';return}
+  const actual=++revision;
+  $('#active').textContent='Conectando…';
   try{
     const r=await fetch('/modelos',{headers:{Authorization:'Bearer '+clave}});
     if(!r.ok)throw Error();
     const data=await r.json();
-    $('#active').textContent='En uso · '+data.activo;
+    if(actual!==revision)return;
+    ajustes.dataset.ok='true';resumen.textContent='Modelo · '+data.activo;
+    $('#active').textContent='Conectado';
     guardarClave();ajustes.open=false;
-  }catch{$('#active').textContent='Verifica la clave o la conexión'}
+  }catch{if(actual!==revision)return;delete ajustes.dataset.ok;resumen.textContent='Sin conexión';ajustes.open=true;$('#active').textContent='Verifica la clave o la conexión'}
 }
-$('#ajustes-btn').onclick=()=>{ajustes.open=!ajustes.open;};
+$('#ajustes-btn').onclick=()=>{ajustes.open=!ajustes.open;if(ajustes.open)window.scrollTo(0,0);};
 $('#models').onclick=cargarModelo;
-$('#key').onchange=cargarModelo;
-if($('#key').value||sessionStorage.getItem('nexus-key')){$('#key').value=$('#key').value||sessionStorage.getItem('nexus-key');cargarModelo();}
+$('#key').oninput=()=>{if(ajustes.dataset.ok||turns.length)reiniciarConexion();else revision++};
+$('#key').onkeydown=e=>{if(e.key==='Enter')cargarModelo()};
+try{$('#key').value=sessionStorage.getItem('nexus-key')||''}catch{}
+if($('#key').value)cargarModelo();
 function nuevoChat(){
   turns.length=0;generando=false;enviar.disabled=false;pregunta.disabled=false;
   chat.querySelectorAll('.mensaje').forEach(n=>n.remove());
@@ -165,8 +209,10 @@ form.onsubmit=async event=>{
   if(generando)return;
   const question=pregunta.value.trim(),online=web.checked;
   if(!question){statusLine.textContent='Escribe un mensaje.';return}
-  if(!$('#key').value.trim()){statusLine.textContent='Introduce la clave del anfitrión en Ajustes.';ajustes.open=true;return}
-  generando=true;enviar.disabled=true;pregunta.disabled=true;
+  if(!$('#key').value.trim()){statusLine.textContent='Introduce la clave del anfitrión en Ajustes.';ajustes.open=true;$('#key').focus();window.scrollTo(0,0);return}
+  generando=true;
+  for(const el of [$('#clear'),$('#key'),$('#models')])el.disabled=true;
+  enviar.disabled=true;pregunta.disabled=true;
   web.checked=false;statusLine.textContent='Generando…';
   agregarUsuario(question);
   const pensando=agregarAsistente('Pensando',null);
@@ -181,12 +227,20 @@ form.onsubmit=async event=>{
     if(Number.isInteger(data.tokens)){const count=document.createElement('small');count.className='tokens';count.textContent='Tokens generados · '+data.tokens+' / 300';pensando.cuerpo.append(count);}
     (data.sources||[]).forEach((src,i)=>{const link=document.createElement('a');link.textContent='['+(i+1)+'] '+src.title;link.href=src.url;link.target='_blank';link.rel='noopener noreferrer';pensando.cuerpo.append(link);});
     statusLine.textContent=(data.recovered?'Colaborador desconectado · reintento local':data.distributed?'Capas distribuidas':'Modelo del anfitrión')+(online&&!(data.sources||[]).length?' · Sin fuentes web disponibles':'');
+    const copiar=document.createElement('button');
+    copiar.type='button';copiar.textContent='Copiar respuesta';
+    copiar.onclick=async()=>{
+      try{await navigator.clipboard.writeText(data.text);copiar.textContent='Copiada'}
+      catch{copiar.textContent='Selecciona el texto para copiarlo'}
+    };
+    pensando.cuerpo.append(copiar);
     pregunta.value='';autoAlto();
   }catch(e){
     pensando.fila.classList.add('error');pensando.cuerpo.classList.remove('pensando');
     pensando.cuerpo.textContent=e.message||'Error de conexión';
     statusLine.textContent=pensando.cuerpo.textContent;
   }finally{
+    for(const el of [$('#clear'),$('#key'),$('#models')])el.disabled=false;
     generando=false;enviar.disabled=false;pregunta.disabled=false;pregunta.focus();scrollAbajo();
   }
 };

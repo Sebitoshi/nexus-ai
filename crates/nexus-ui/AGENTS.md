@@ -44,6 +44,8 @@ Paquete de interfaz de usuario con Slint. La ventana `MainWindow` está en `ui/m
 - 2026-12-27 — ui/movil.html — Rediseño tipo ChatGPT en tema oscuro (cabecera con «Nuevo chat», bienvenida con sugerencias, ajustes plegables, burbujas diferenciadas, compositor redondeado y tokens/fuentes). `red.cjs` y el anfitrión Android ocultan la fila web si no está disponible. El historial sigue solo en memoria de la pestaña.
 - 2026-12-27 — ui/main.slint — Tarjeta «Conectar VS Code» visible en la pantalla principal (icono `IconoVscode` tipo 3) junto a «Chat», «Recursos del equipo» y «Ver equipos»; reutiliza `conectar_vscode`, `instalando_vscode` y `aviso_vscode`. También sigue disponible en Chat. Verificado en la ventana real y en prueba headless (`la_pantalla_principal_muestra_conectar_vscode`).
 
+- 2026-12-30 — ui/movil.html · Chat adaptable azul y turquesa, estado del modelo, copiar respuesta y protección del historial al cambiar de clave. Prueba de lógica con servidor simulado.
+
 ## Pendientes
 - [x] 2026-12-27 — Selector en Chat con tamaño, descarga, progreso en MB y activación de modelos instalados.
 - [ ] Mostrar el historial de autorizaciones.
