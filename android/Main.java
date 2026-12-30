@@ -265,7 +265,7 @@ public class Main extends Activity {
         estadoChat.setMinHeight(dp(44));
         estadoChat.setGravity(Gravity.CENTER_VERTICAL);
         estadoChat.setTextColor(ACENTO);
-        estadoChat.setOnClickListener(v -> mostrarTab(1));
+        estadoChat.setOnClickListener(v -> mostrarTab(pcConectado || anfitrion.isActive() || vinculando ? 1 : 2));
         LinearLayout.LayoutParams estLp = new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f);
         cabecera.addView(estadoChat, estLp);
         nuevo = textoBase("＋ Nuevo chat", 12, TEXTO, false);
@@ -339,7 +339,7 @@ public class Main extends Activity {
         addFull(inner, botonElegir);
         botonDescargar = boton("Descargar Qwen 2.5 0.5B (491 MB)", false, v -> descargarModelo());
         addFull(inner, botonDescargar);
-        hostAllow = check("Autorizo usar CPU y RAM de este celular para alojar la IA");
+        hostAllow = check("Autorizo CPU y RAM para alojar IA y anunciar el modelo en mi LAN privada");
         addFull(inner, hostAllow);
         hostAllow.setOnCheckedChangeListener((v, on) -> {
             if (!on && anfitrion != null && anfitrion.isActive()) detenerHost();
@@ -349,16 +349,30 @@ public class Main extends Activity {
         hostEstado = textoBase("", 12, ACENTO, false);
         hostEstado.setTextIsSelectable(true);
         addFull(inner, hostEstado);
+        addFull(inner, boton("Revocar accesos vinculados", false, v -> {
+            anfitrion.revoke();
+            Toast.makeText(this,"Accesos revocados. Para invalidar la clave manual detén la IA.",Toast.LENGTH_LONG).show();
+        }));
 
-        seccion(inner, "Conectar al PC (anfitrión)");
-        nota(inner, "El PC procesa los mensajes si no alojas la IA aquí. Introduce la IP privada, la huella SHA-256 y la clave que muestra el PC.");
+        seccion(inner, "Usar otro nodo");
+        addFull(inner, boton("Elegir IA en LAN", true, v -> mostrarTab(2)));
+        nota(inner, "Toca un equipo activo en LAN. El anfitrión verá tus mensajes. Para versiones anteriores puedes usar los campos manuales.");
+        addFull(inner, boton("Desconectar o cancelar solicitud", false, v -> {
+            if (!busy) cancelarVinculo();
+        }));
+        LinearLayout manual = new LinearLayout(this);
+        manual.setOrientation(LinearLayout.VERTICAL);
+        manual.setVisibility(View.GONE);
+        addFull(inner, boton("Conexión manual avanzada", false, v ->
+            manual.setVisibility(manual.getVisibility() == View.VISIBLE ? View.GONE : View.VISIBLE)));
+        addFull(inner, manual);
         pcHost = field("IP del PC · 192.168.1.10", false);
-        addFull(inner, pcHost);
+        addFull(manual, pcHost);
         pin = field("Huella SHA-256 del PC", false);
-        addFull(inner, pin);
+        addFull(manual, pin);
         key = field("Clave de la sesión", true);
-        addFull(inner, key);
-        addFull(inner, boton("Conectar y ver modelo", false, v -> verificarPc()));
+        addFull(manual, key);
+        addFull(manual, boton("Conectar y ver modelo", false, v -> verificarPc()));
         estadoPc = textoBase("Sin conexión", 12, TENUE, false);
         estadoPc.setTextIsSelectable(true);
         android.text.TextWatcher cambio = new android.text.TextWatcher() {
@@ -504,21 +518,11 @@ public class Main extends Activity {
                 estado.setPadding(dp(10), dp(4), dp(10), dp(4));
                 estado.setBackground(fondoBorde(activo ? 0xff10302f : 0xff172333, 999, activo ? 0xff216254 : BORDE, 1));
                 fila.addView(estado);
-                if (activo && e.direccion.endsWith(":47800") && e.direccion.indexOf(':') == e.direccion.lastIndexOf(':')) {
+                if (activo && e.direccion.indexOf(':') == e.direccion.lastIndexOf(':')) {
                     String ip = e.direccion.substring(0, e.direccion.indexOf(':'));
-                    detalle.setText(ip + "  ·  Toca para configurar el chat");
+                    detalle.setText(ip + "  ·  Usar IA");
                     fila.setFocusable(true);
-                    fila.setOnClickListener(v -> {
-                        if (busy) return;
-                        if (!ip.equals(valor(pcHost))) {
-                            pin.setText("");
-                            key.setText("");
-                            pcHost.setText(ip);
-                        }
-                        mostrarTab(1);
-                        pin.requestFocus();
-                        pin.post(() -> pin.requestRectangleOnScreen(new android.graphics.Rect(0,0,pin.getWidth(),pin.getHeight())));
-                    });
+                    fila.setOnClickListener(v -> vincular(ip));
                 }
                 LinearLayout.LayoutParams flp = new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
                 flp.bottomMargin = dp(8);
@@ -618,7 +622,7 @@ public class Main extends Activity {
     }
 
     void nuevoChat() {
-        if (busy) return;
+        if (busy || vinculando) return;
         turns = new JSONArray();
         session = "";
         mensajes.removeAllViews();
@@ -630,18 +634,18 @@ public class Main extends Activity {
 
     String estadoConexion() {
         if (anfitrion != null && anfitrion.isActive()) return "IA en este celular · lista";
-        if (pcConectado && datosPcValidos()) return "PC · " + pcModelo;
+        if (pcConectado && datosPcValidos()) return "LAN · " + pcModelo;
         if (datosPcValidos()) return "PC configurado · pulsa Conectar";
-        return "Sin conexión · abre Dispositivo";
+        return "Sin conexión · elige un equipo en LAN";
     }
 
     void actualizarEstadoChat() {
-        if (busy) return;
+        if (busy || vinculando) return;
         if (estadoChat != null) estadoChat.setText(estadoConexion());
     }
 
     void enviarChat() {
-        if (busy) return;
+        if (busy || vinculando) return;
         final String question = q.getText().toString().trim();
         if (question.isEmpty()) return;
         if (question.length() > 2000) {
@@ -652,7 +656,7 @@ public class Main extends Activity {
         String ip = "", hash = "", token = "";
         if (!local) {
             if (!datosPcValidos()) {
-                estadoChat.setText("Configura el PC en Dispositivo o aloja la IA en este celular.");
+                estadoChat.setText("Elige un equipo en LAN o aloja la IA en este celular.");
                 mostrarTab(1);
                 return;
             }
@@ -748,7 +752,7 @@ public class Main extends Activity {
         String[] v = datosPc();
         return v[0].matches("(10\\.\\d{1,3}|192\\.168|172\\.(1[6-9]|2\\d|3[01]))\\.\\d{1,3}\\.\\d{1,3}")
             && v[1].matches("[A-F0-9]{64}")
-            && v[2].matches("[\\w-]{24}");
+            && v[2].matches("[\\w-]{24}|[\\w-]{32}");
     }
 
     SSLContext contextoPc(final String hash) throws Exception {
@@ -773,8 +777,7 @@ public class Main extends Activity {
         HttpsURLConnection conn = null;
         try {
             conn = (HttpsURLConnection) new URL("https://" + ip + ":47802/chat").openConnection();
-            conn.setSSLSocketFactory(tls.getSocketFactory());
-            conn.setInstanceFollowRedirects(false);
+            fijarIdentidad(conn, tls, hash);
             conn.setConnectTimeout(8000);
             conn.setReadTimeout(180000);
             conn.setRequestProperty("Authorization", "Bearer " + token);
@@ -798,8 +801,128 @@ public class Main extends Activity {
         }
     }
 
+    private volatile int intento;
+    private boolean vinculando;
+
+    void cancelarVinculo() {
+        intento++;
+        vinculando = false;
+        pcConectado = false;
+        pcModelo = "";
+        pin.setText("");
+        key.setText("");
+        pcHost.setText("");
+        estadoPc.setText("Sin conexión");
+        actualizarEstadoChat();
+    }
+
+    void avisoVinculo(int actual, String mensaje) {
+        if (actual != intento) return;
+        vinculando = false;
+        estadoChat.setText(mensaje);
+        estadoPc.setText(mensaje);
+    }
+    // Descubrir la identidad sin enviar HTTP ni secretos en la primera conexión.
+    private String observar(String ip) throws Exception {
+        final String[] observed = {null};
+        SSLContext probe = SSLContext.getInstance("TLS");
+        probe.init(null, new TrustManager[]{new X509TrustManager() {
+            public X509Certificate[] getAcceptedIssuers() { return new X509Certificate[0]; }
+            public void checkClientTrusted(X509Certificate[] chain, String type) throws CertificateException {
+                throw new CertificateException();
+            }
+            public void checkServerTrusted(X509Certificate[] chain, String type) throws CertificateException {
+                try {
+                    chain[0].checkValidity();
+                    observed[0] = fingerprint(chain[0]);
+                } catch (Exception e) { throw new CertificateException(e); }
+                throw new CertificateException("Solo descubrimiento");
+            }
+        }}, null);
+        try (SSLSocket socket = (SSLSocket) probe.getSocketFactory().createSocket()) {
+            socket.connect(new InetSocketAddress(ip, 47802), 5000);
+            socket.setSoTimeout(5000);
+            try { socket.startHandshake(); }
+            catch (IOException e) { if (observed[0] == null) throw e; }
+        }
+        if (observed[0] == null) throw new IOException("Sin identidad");
+        return observed[0];
+    }
+
+    static void fijarIdentidad(HttpsURLConnection conn, SSLContext tls, String expected) {
+        conn.setSSLSocketFactory(tls.getSocketFactory());
+        // AndroidKeyStore usa un certificado sin el nombre DNS de la red.
+        conn.setHostnameVerifier((host, session) -> {
+            try { return expected.equals(fingerprint((X509Certificate) session.getPeerCertificates()[0])); }
+            catch (Exception e) { return false; }
+        });
+        conn.setInstanceFollowRedirects(false);
+    }
+
+    void vincular(String ip) {
+        if (busy || hostBusy || anfitrion.isActive()) {
+            Toast.makeText(this, "Finaliza la tarea o detén el alojamiento antes de cambiar de nodo.", Toast.LENGTH_LONG).show();
+            return;
+        }
+        cancelarVinculo();
+        final int actual = ++intento;
+        vinculando = true;
+        mostrarTab(0);
+        estadoChat.setText("Buscando IA en " + ip);
+        pcConectado = false;
+        new Thread(() -> {
+            try {
+                if (!InetAddress.getByName(ip).isSiteLocalAddress()) throw new IOException();
+                String huella = observar(ip);
+                String token = prefs().getString("lan-" + huella, secret(18));
+                String id = Lan.digest(token);
+                SSLContext tls = contextoPc(huella);
+                runOnUiThread(() -> {
+                    if (actual == intento) estadoChat.setText("Compara " + Lan.code(huella, id) + " con el anfitrión. Esperando permiso…");
+                });
+                for (int i = 0; i < 40 && actual == intento; i++) {
+                    HttpsURLConnection c = (HttpsURLConnection) new URL("https://" + ip + ":47802/pair").openConnection();
+                    try {
+                        fijarIdentidad(c, tls, huella);
+                        c.setRequestMethod("POST");
+                        c.setConnectTimeout(5000);
+                        c.setReadTimeout(6000);
+                        c.setRequestProperty("X-Nexus-Id", id);
+                        int status = c.getResponseCode();
+                        if (status == 200) {
+                            runOnUiThread(() -> {
+                                if (actual != intento) return;
+                                vinculando = false;
+                                if (busy || anfitrion.isActive()) return;
+                                prefs().edit().putString("lan-" + huella, token).apply();
+                                if (!session.equals(huella + token)) nuevoChat();
+                                pcHost.setText(ip);
+                                pin.setText(huella);
+                                key.setText(token);
+                                estadoChat.setText("Verificando modelo…");
+                                verificarPc();
+                            });
+                            return;
+                        }
+                        if (status != 202) {
+                            String error = status == 429 ? "Otra solicitud en curso." : "Acceso rechazado o versión incompatible.";
+                            runOnUiThread(() -> { avisoVinculo(actual, error); });
+                            return;
+                        }
+                    } finally { c.disconnect(); }
+                    Thread.sleep(1500);
+                }
+                throw new IOException();
+            } catch (Exception ex) {
+                runOnUiThread(() -> {
+                    avisoVinculo(actual, "Sin acceso. Comprueba que el nodo esté alojando IA y vuelve a LAN.");
+                });
+            }
+        }, "nexus-pair").start();
+    }
+
     void verificarPc() {
-        if (busy) return;
+        if (busy || vinculando) return;
         if (!datosPcValidos()) {
             estadoPc.setText("Revisa la IP privada, huella de 64 caracteres y clave.");
             return;
@@ -811,8 +934,7 @@ public class Main extends Activity {
             try {
                 SSLContext tls = contextoPc(v[1]);
                 conn = (HttpsURLConnection) new URL("https://" + v[0] + ":47802/modelos").openConnection();
-                conn.setSSLSocketFactory(tls.getSocketFactory());
-                conn.setInstanceFollowRedirects(false);
+                fijarIdentidad(conn, tls, v[1]);
                 conn.setConnectTimeout(8000);
                 conn.setReadTimeout(15000);
                 conn.setRequestProperty("Authorization", "Bearer " + v[2]);
@@ -859,7 +981,7 @@ public class Main extends Activity {
     }
 
     void alternarHost() {
-        if (hostBusy) return;
+        if (hostBusy || vinculando || busy) return;
         if (anfitrion != null && anfitrion.isActive()) {
             detenerHost();
             return;
@@ -896,7 +1018,16 @@ public class Main extends Activity {
                     botonHost.setEnabled(true);
                     botonHost.setAlpha(1f);
                     botonHost.setText("Detener IA en el celular");
-                    hostEstado.setText(info);
+                    hostEstado.setText("Modelo activo · " + anfitrion.getModelName() + "\nToca aquí para consultar el acceso manual al navegador.");
+                    hostEstado.setOnClickListener(v -> {
+                        if (anfitrion.isActive()) new AlertDialog.Builder(Main.this)
+                            .setTitle("Acceso manual al navegador").setMessage(info)
+                            .setPositiveButton("Cerrar", null).show();
+                    });
+                    if (anfitrion.getUrl().endsWith(":47802")) {
+                        if (visible.isChecked()) announce(true);
+                        else visible.setChecked(true);
+                    }
                     actualizarEstadoChat();
                     Toast.makeText(Main.this, "IA local lista", Toast.LENGTH_SHORT).show();
                 });
@@ -915,6 +1046,7 @@ public class Main extends Activity {
     }
 
     void detenerHost() {
+        if (visible != null) visible.setChecked(false);
         if (anfitrion != null) anfitrion.stop();
         hostBusy = false;
         if (botonHost != null) {
@@ -923,7 +1055,7 @@ public class Main extends Activity {
             botonHost.setText("Alojar IA en el celular");
         }
         if (hostAllow != null) hostAllow.setChecked(false);
-        if (hostEstado != null) hostEstado.setText("IA local detenida.");
+        if (hostEstado != null) { hostEstado.setOnClickListener(null); hostEstado.setText("IA local detenida."); }
         actualizarEstadoChat();
     }
 
@@ -1171,14 +1303,19 @@ public class Main extends Activity {
         if (previous != null) previous.interrupt();
         if (discovery != null) discovery.setText("Visibilidad desactivada");
         if (!enabled) return;
-        final String manual = valor(pcHost).replaceFirst("^https?://", "").replaceFirst("/.*$", "").replaceFirst(":.*$", "");
+        final String manual = anfitrion.isActive() ? "" : valor(pcHost).replaceFirst("^https?://", "").replaceFirst("/.*$", "").replaceFirst(":.*$", "");
         sender = new Thread(() -> {
             Thread current = Thread.currentThread();
             while (sender == current) {
                 String result = "Sin red privada. Revisa el Wi-Fi.";
                 try (DatagramSocket socket = new DatagramSocket()) {
                     socket.setBroadcast(true);
-                    byte[] data = Lan.presence(device, "Android " + device.substring(8, 12));
+                    String label = "Android " + device.substring(8, 12);
+                    if (anfitrion.isActive() && anfitrion.getUrl().endsWith(":47802")) {
+                        String name = anfitrion.getModelName().replaceAll("[^a-zA-Z0-9._-]", "_");
+                        label += " - " + name.substring(0, Math.min(40, name.length()));
+                    }
+                    byte[] data = Lan.presence(device, label);
                     InetAddress pc = null;
                     if (manual.matches("[0-9]{1,3}([.][0-9]{1,3}){3}")) {
                         InetAddress elegida = InetAddress.getByName(manual);
@@ -1197,7 +1334,7 @@ public class Main extends Activity {
                             result = "Anuncio enviado desde " + ip.getHostAddress()
                                 + (pc != null ? " al PC " + pc.getHostAddress() : "")
                                 + ". Busca Android " + device.substring(8, 12)
-                                + " en Ver equipos. El chat se conecta en Dispositivo.";
+                                + " en Ver equipos. Para conversar elige Usar IA.";
                         }
                     }
                 } catch (Exception e) {
@@ -1223,6 +1360,8 @@ public class Main extends Activity {
     }
 
     @Override protected void onStop() {
+        intento++;
+        vinculando = false;
         detenerReceptorLan();
         if (visible != null) visible.setChecked(false);
         announce(false);

@@ -104,6 +104,10 @@ impl Plataforma for Windows {
             .env_remove("NX_TEST")
             .env_remove("NX_MODULE")
             .env_remove("NODE_OPTIONS")
+            .env(
+                "NX_REMOTE",
+                opciones.remoto.map(|ip| ip.to_string()).unwrap_or_default(),
+            )
             .env("NX_TOOLS", &dir)
             .env("NX_OPENSSL", ssl)
             .env("NX_MODEL", opciones.modelo.unwrap_or_default())

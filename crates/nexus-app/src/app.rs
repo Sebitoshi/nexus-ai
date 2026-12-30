@@ -48,6 +48,12 @@ pub struct NodoEnEjecucion {
 }
 
 impl NodoEnEjecucion {
+    pub fn anunciar_modelo(&self, nombre: &str) {
+        if let Some(d) = &self.descubrimiento {
+            d.modelo(nombre);
+        }
+    }
+
     /// Dirección local donde escucha el servidor.
     pub fn direccion(&self) -> SocketAddr {
         self.servidor.direccion()

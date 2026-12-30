@@ -152,6 +152,7 @@ final class Host {
     }
 
     void stop() {
+        synchronized(this) { pending = null; }
         cancelled = true;
         active = false;
         if (server != null) {
@@ -203,6 +204,52 @@ final class Host {
 
     private synchronized void end() {
         busy = false;
+    }
+
+    private String pending, denied;
+    private long expires, retryAfter;
+
+    private android.content.SharedPreferences allowed() {
+        return activity.getSharedPreferences("chat-allowed", Activity.MODE_PRIVATE);
+    }
+
+    synchronized void revoke() {
+        pending = null;
+        allowed().edit().clear().apply();
+    }
+
+    private synchronized void decide(String id, boolean accept) {
+        if (!active || !id.equals(pending) || android.os.SystemClock.elapsedRealtime() >= expires) return;
+        pending = null;
+        if (accept) allowed().edit().putBoolean(id, true).apply();
+        else {
+            denied = id;
+            retryAfter = android.os.SystemClock.elapsedRealtime() + 60000;
+        }
+    }
+
+    private synchronized int pair(String id, String address) {
+        if (!active || id == null || !id.matches("[A-F0-9]{64}")) return 400;
+        if (allowed().getBoolean(id, false)) return 200;
+        long now = android.os.SystemClock.elapsedRealtime();
+        if (id.equals(denied) && now < retryAfter) return 403;
+        if (pending != null && now < expires) return id.equals(pending) ? 202 : 429;
+        pending = id;
+        expires = now + 60000;
+        final String code = Lan.code(fingerprint, id);
+        activity.runOnUiThread(() -> {
+            if (!active || activity.isFinishing() || activity.isDestroyed()) return;
+            android.app.AlertDialog prompt = new android.app.AlertDialog.Builder(activity)
+                .setTitle("Solicitud de chat · " + code)
+                .setMessage(address + " quiere usar tu modelo. Acepta solo si ves el mismo código en el otro dispositivo. El permiso se recordará hasta que lo revoques.")
+                .setPositiveButton("Aceptar", (dialog, which) -> decide(id, true))
+                .setNegativeButton("Rechazar", (dialog, which) -> decide(id, false))
+                .setOnCancelListener(dialog -> decide(id, false)).show();
+            prompt.getWindow().getDecorView().postDelayed(() -> {
+                if (prompt.isShowing() && !activity.isDestroyed()) prompt.dismiss();
+            }, 60000);
+        });
+        return 202;
     }
 
     private void acceptLoop() {
@@ -316,8 +363,17 @@ final class Host {
             write(out, 200, "text/html; charset=utf-8", page.getBytes(StandardCharsets.UTF_8));
             return;
         }
+        if (method.equals("POST") && path.equals("/pair")) {
+            int status = pair(headers.get("x-nexus-id"), socket.getInetAddress().getHostAddress());
+            JSONObject result = new JSONObject();
+            if (status == 200) result.put("activo", modelName);
+            write(out, status, "application/json", result.toString().getBytes(StandardCharsets.UTF_8));
+            return;
+        }
         String auth = headers.get("authorization");
-        if (auth == null || !MessageDigest.isEqual(auth.getBytes(StandardCharsets.UTF_8),
+        boolean linked = auth != null && auth.matches("Bearer [a-zA-Z0-9_-]{24}")
+            && allowed().getBoolean(Lan.digest(auth.substring(7)), false);
+        if (auth == null || !linked && !MessageDigest.isEqual(auth.getBytes(StandardCharsets.UTF_8),
                 ("Bearer " + hostKey).getBytes(StandardCharsets.UTF_8))) {
             write(out, 403, "application/json", jsonError("Clave incorrecta o caducada"));
             return;
@@ -517,7 +573,7 @@ final class Host {
     }
 
     private static void write(OutputStream out, int status, String type, byte[] body) throws IOException {
-        String reason = status == 200 ? "OK" : status == 400 ? "Bad Request"
+        String reason = status == 200 ? "OK" : status == 202 ? "Accepted" : status == 400 ? "Bad Request"
             : status == 403 ? "Forbidden" : status == 404 ? "Not Found"
             : status == 429 ? "Too Many Requests" : "Service Unavailable";
         String head = "HTTP/1.1 " + status + " " + reason + "\r\n"

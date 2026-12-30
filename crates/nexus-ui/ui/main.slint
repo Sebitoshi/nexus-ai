@@ -712,6 +712,11 @@ export component MainWindow inherits Window {
     in property <bool> instalando_vscode;
     in property <string> aviso_vscode;
     callback compartir_ia(bool);
+    callback usar_nodo(string);
+    callback permiso_lan(string);
+    in property <bool> remoto;
+    in property <bool> listo_lan;
+    in property <string> solicitud;
     in property <bool> servicio_activo;
     in property <bool> anfitrion;
     in-out property <bool> consultar_web;
@@ -719,6 +724,7 @@ export component MainWindow inherits Window {
     in-out property <string> pares_rpc;
     in property <string> acceso_red;
     in-out property <bool> panel_red;
+    in-out property <bool> ver_acceso_manual;
     callback enviar_mensaje(string);
     callback guardar_limites();
     callback cambio_autorizacion();
@@ -775,6 +781,17 @@ export component MainWindow inherits Window {
                 height: 1px;
                 width: parent.width;
                 background: Tema.borde;
+            }
+        }
+
+        if root.solicitud != "" && !root.ver_chat: BotonSecundario {
+            texto: "Solicitud de acceso · Revisar en Chat";
+            pulsado => {
+                root.ver_recursos = false;
+                root.ver_equipos = false;
+                root.ver_tarea = false;
+                root.ver_chat = true;
+                root.panel_red = true;
             }
         }
 
@@ -1166,6 +1183,7 @@ export component MainWindow inherits Window {
 
                                 Text {
                                     text: equipo.nombre;
+                                    overflow: elide;
                                     font-size: 14px;
                                     font-weight: 600;
                                     color: Tema.texto;
@@ -1179,6 +1197,7 @@ export component MainWindow inherits Window {
 
                                 if equipo.id != "": Text {
                                     text: equipo.id;
+                                    overflow: elide;
                                     font-size: 11px;
                                     color: Tema.texto_tenue;
                                 }
@@ -1197,7 +1216,15 @@ export component MainWindow inherits Window {
                                 compacto: true;
                                 horizontal-stretch: 0;
                                 y: (parent.height - self.height) / 2;
+                                texto: "Usar IA";
+                                habilitado: equipo.estado == "Activo" && !root.servicio_activo && !root.generando && !root.descargando;
+                                pulsado => { root.usar_nodo(equipo.direccion); }
+                            }
+                            BotonSecundario {
+                                compacto: true;
+                                horizontal-stretch: 0;
                                 texto: "Enviar tarea";
+                                habilitado: equipo.estado == "Activo" && !equipo.id.starts-with("android-");
                                 pulsado => { root.abrir_tarea(equipo.nombre, equipo.direccion); }
                             }
                         }
@@ -1472,7 +1499,7 @@ export component MainWindow inherits Window {
                 }
             }
 
-            HorizontalLayout {
+            if !root.servicio_activo: HorizontalLayout {
                 spacing: Tema.espacio_md;
                 ComboBox {
                     horizontal-stretch: 1;
@@ -1487,20 +1514,20 @@ export component MainWindow inherits Window {
                     pulsado => { root.instalar_modelo(); }
                 }
             }
-            Text {
+            if !root.remoto: Text {
                 text: root.detalle_modelo;
                 color: Tema.texto_secundario;
                 font-size: 13px;
                 wrap: word-wrap;
             }
             BotonSecundario {
-                texto: root.panel_red ? "Ocultar conexión" : "Compartir IA · Celular y otros equipos";
+                texto: root.panel_red ? "Ocultar conexión" : root.remoto ? "Ver conexión LAN" : "Compartir IA · Celular y otros equipos";
                 pulsado => { root.panel_red = !root.panel_red; }
             }
             if root.panel_red: VerticalLayout {
                 spacing: Tema.espacio_sm;
                 Text {
-                    text: "Solo equipos de confianza. El anfitrión procesa los mensajes. Comparte la clave en privado.";
+                    text: root.remoto ? "El anfitrión verá tus mensajes. Comprueba el código en ambos equipos." : "Desde otro dispositivo abre LAN y elige Usar IA. La clave manual es solo para navegadores y versiones anteriores.";
                     color: Tema.texto_secundario;
                     wrap: word-wrap;
                     font-size: 13px;
@@ -1516,7 +1543,7 @@ export component MainWindow inherits Window {
                 HorizontalLayout {
                     spacing: Tema.espacio_sm;
                     BotonSecundario {
-                        texto: root.servicio_activo ? "Detener servicio" : "Alojar modelo";
+                        texto: root.remoto ? "Desconectar" : root.servicio_activo ? "Detener servicio" : "Alojar modelo";
                         pulsado => { root.compartir_ia(true); }
                     }
                     if !root.servicio_activo: BotonSecundario {
@@ -1524,14 +1551,35 @@ export component MainWindow inherits Window {
                         pulsado => { root.compartir_ia(false); }
                     }
                 }
+                if root.anfitrion: CheckBox {
+                    text: "Mostrar clave y huella para el navegador";
+                    checked <=> root.ver_acceso_manual;
+                }
                 Text {
-                    text: root.acceso_red;
+                    text: root.anfitrion && !root.ver_acceso_manual && root.acceso_red.starts-with("https://")
+                        ? "Modelo disponible en la LAN. Esperando solicitudes." : root.acceso_red;
                     color: Tema.acento;
                     font-size: 13px;
                     wrap: char-wrap;
                 }
             }
-            if !root.anfitrion || root.permitir_web: CheckBox {
+            if root.solicitud != "": VerticalLayout {
+                spacing: Tema.espacio_sm;
+                Text {
+                    text: "Solicitud de chat · código e IP  " + root.solicitud + "  · Acepta solo si los códigos coinciden.";
+                    color: Tema.acento;
+                    wrap: word-wrap;
+                }
+                HorizontalLayout {
+                    BotonSecundario { texto: "Aceptar y recordar"; pulsado => { root.permiso_lan("allow"); } }
+                    BotonSecundario { texto: "Rechazar"; pulsado => { root.permiso_lan("deny"); } }
+                }
+            }
+            if root.anfitrion && root.panel_red: BotonSecundario {
+                texto: "Revocar accesos vinculados";
+                pulsado => { root.permiso_lan("revoke"); }
+            }
+            if !root.remoto && (!root.anfitrion || root.permitir_web): CheckBox {
                 text: "Buscar esta pregunta en la web con Bing";
                 checked <=> root.consultar_web;
             }
@@ -1670,7 +1718,7 @@ export component MainWindow inherits Window {
                         text <=> root.borrador_chat;
                         placeholder-text: "Escribe un mensaje...";
                         accepted(texto) => {
-                            if (!root.descargando && !root.generando && texto != "") {
+                            if ((!root.remoto || root.listo_lan) && !root.descargando && !root.generando && texto != "") {
                                 root.enviar_mensaje(texto);
                                 root.borrador_chat = "";
                             }
@@ -1682,9 +1730,9 @@ export component MainWindow inherits Window {
                         min-width: 96px;
                         y: (parent.height - self.height) / 2;
                         texto: "Enviar";
-                        habilitado: !root.descargando && !root.generando && root.borrador_chat != "";
+                        habilitado: (!root.remoto || root.listo_lan) && !root.descargando && !root.generando && root.borrador_chat != "";
                         pulsado => {
-                            if (!root.descargando && !root.generando && root.borrador_chat != "") {
+                            if ((!root.remoto || root.listo_lan) && !root.descargando && !root.generando && root.borrador_chat != "") {
                                 root.enviar_mensaje(root.borrador_chat);
                                 root.borrador_chat = "";
                             }

@@ -3,9 +3,47 @@ const assert=require('node:assert/strict'),https=require('node:https');
 process.env.NX_MODULE='test';
 process.env.NX_TEST='1';
 process.env.NX_WEB='0';
+const fs=require('node:fs'),os=require('node:os'),path=require('node:path');
+process.env.NX_TEST_STORE=fs.mkdtempSync(path.join(os.tmpdir(),'nexus-pair-test-'));
+process.on('exit',()=>fs.rmSync(process.env.NX_TEST_STORE,{force:true,recursive:true}));
 const n=require('./red.cjs');
 const local='127.0.0.1';
+async function pairing(){
+  const host=await n.serve(local,0,__filename,[], '');
+  const port=host.server.address().port;
+  const pin=new (require('node:crypto').X509Certificate)(host.cert).fingerprint256.replaceAll(':','');
+  const pair=id=>n.remoteRequest(local,port,pin,'/pair',{'X-Nexus-Id':id});
+  const id=n.digest('a'.repeat(24));
+  try{
+    assert.equal((await pair('invalid')).status,400);
+    assert.equal((await pair(id)).status,202);
+    assert.equal((await pair(n.digest('b'))).status,429);
+    host.decide('allow','wrong');
+    assert.equal((await pair(id)).status,202);
+    host.decide('deny',n.digest(pin+id).slice(0,10));
+    assert.equal((await pair(id)).status,403);
+    await assert.rejects(n.remoteRequest(local,port,'wrong','/chat',{},{}));
+    const notifications=[];
+    const pending=n.connectPeer(local,port,line=>notifications.push(line));
+    while(!notifications.length)await new Promise(r=>setTimeout(r,10));
+    const code=notifications[0].split(' ')[1];
+    const timer=setInterval(()=>host.decide('allow',code),50);
+    const peer=await pending.finally(()=>clearInterval(timer));
+    assert(notifications.at(-1).includes(path.basename(__filename)));
+    host.motor.ask=async()=>({text:'demo'});
+    assert.equal((await peer.chat({q:'hola',history:[]})).text,'demo');
+    const stored=fs.readFileSync(path.join(process.env.NX_TEST_STORE,pin+'.token'),'utf8');
+    assert(n.permissions(pin,()=>{}).valid('Bearer '+stored));
+    const second=await n.connectPeer(local,port,()=>{});
+    assert.equal((await second.chat({q:'hola',history:[]})).text,'demo');
+    host.decide('revoke');
+    assert(!n.permissions(pin,()=>{}).valid('Bearer '+stored));
+    assert.match((await second.chat({q:'hola',history:[]})).error,/retirado/);
+    console.log('OK: HTTPS, rechazo, aceptación, chat simulado, reconexión y revocación');
+  }finally{host.server.close();}
+}
 async function test(){
+  if(process.argv[2]==='--pair')return pairing();
   const h=n.messages({q:'2',history:[['1','uno']]},[]);
   assert.equal(h[1].content,'1');
   assert.equal(n.messages({q:'2',history:[]},[]).length,2);

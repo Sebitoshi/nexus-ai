@@ -101,6 +101,8 @@ where
     F: FnMut(Anuncio, SocketAddr) + Send + 'static,
 {
     let direccion = socket.local_addr()?;
+    let modelo = std::sync::Arc::new(std::sync::Mutex::new(String::new()));
+    let compartido = modelo.clone();
     let tarea = tokio::spawn(async move {
         let mut temporizador = tokio::time::interval(intervalo);
         temporizador.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
@@ -108,7 +110,12 @@ where
         loop {
             tokio::select! {
                 _ = temporizador.tick() => {
-                    let datos = anuncio_propio.codificar();
+                    let mut actual = anuncio_propio.clone();
+                    if let Some(nombre) = compartido.lock().ok().filter(|s| !s.is_empty()) {
+                        actual.nombre_equipo = format!("{} · IA {}", actual.nombre_equipo, nombre)
+                            .chars().take(96).collect();
+                    }
+                    let datos = actual.codificar();
                     let _ = socket.send_to(&datos, &destino).await;
                 }
                 resultado = socket.recv_from(&mut buffer) => {
@@ -129,17 +136,29 @@ where
             }
         }
     });
-    Ok(Descubrimiento { direccion, tarea })
+    Ok(Descubrimiento {
+        direccion,
+        tarea,
+        modelo,
+    })
 }
 
 /// Descubrimiento activo. Al soltarlo, se detiene.
 #[derive(Debug)]
 pub struct Descubrimiento {
+    modelo: std::sync::Arc<std::sync::Mutex<String>>,
     direccion: SocketAddr,
     tarea: JoinHandle<()>,
 }
 
 impl Descubrimiento {
+    /// Solo se anuncia el nombre mientras el servicio está disponible.
+    pub fn modelo(&self, nombre: &str) {
+        if let Ok(mut modelo) = self.modelo.lock() {
+            *modelo = nombre.to_owned();
+        }
+    }
+
     /// Dirección UDP local donde escucha.
     pub fn direccion(&self) -> SocketAddr {
         self.direccion

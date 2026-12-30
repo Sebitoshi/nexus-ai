@@ -201,6 +201,16 @@ Si falla una inferencia con colaboradores se reintenta en el anfitrión. Reinici
 
 Junto al ejecutable de Windows crea la carpeta `nexus-runtime` con `node.exe` de Node 24, `llama-server.exe`, `ggml-rpc-server.exe` y las DLL del [paquete CPU x64 b13735](https://github.com/ggml-org/llama.cpp/releases/download/b13735/llama-b13735-bin-win-cpu-x64.zip). SHA-256 del ZIP probado `00c6c040dd4937e81dd1a0c9960a2e7c26d6b72eb80c0c69d4c42e1f679c21fc`. El anfitrión requiere Git para Windows con OpenSSL en `C:\Program Files\Git\usr\bin\openssl.exe`. La carpeta generada en target no se versiona.
 
+## Usar IA de otro nodo sin Internet · beta 4
+
+1. Conecta ambos equipos a la misma LAN privada. Activa el nodo en Windows. El descubrimiento usa UDP 47801 y el chat HTTPS usa TCP 47802. Las redes de invitados pueden aislar los equipos.
+2. En el equipo que tiene el modelo, autoriza el alojamiento. En Windows elige Híbrido, habilita CPU, RAM y modelo e inicia Chat → Compartir IA → Alojar modelo. En Android elige un GGUF en Dispositivo, autoriza y pulsa Alojar IA en el celular. Mantén NEXUS en primer plano.
+3. En el otro equipo abre Ver equipos en Windows o LAN en Android y pulsa Usar IA en el equipo que anuncia el modelo. El listado es informativo y no verifica la identidad.
+4. Compara el código mostrado en ambas pantallas. Solo si coincide, acepta la solicitud en el anfitrión antes de un minuto. El acceso permite consultar el modelo que aloje ese equipo, incluso si cambia. No habilita el uso de CPU o RAM del cliente. Al volver a elegirlo, se reutiliza el permiso mientras se conserven las credenciales y el certificado.
+5. Para retirar todos los permisos de chat guardados pulsa Revocar accesos vinculados. Para invalidar también la clave manual de la web, detén el alojamiento. La clave del navegador se mantiene como opción avanzada. Los colaboradores de cómputo siguen usando su propio código.
+
+Solo el anfitrión necesita el modelo. Cada cliente conserva su propio contexto, pero el anfitrión procesa las preguntas y el contexto enviado. Usa solo equipos de confianza. En Windows protege el directorio privado nexus-ai/lan de LocalAppData. Reinstalar Android, borrar datos o renovar el certificado puede requerir una nueva aprobación. Si se apaga el anfitrión, elige otro nodo activo. No hay migración automática del chat.
+
 ## NEXUS para Android ARM64
 
 El APK de prueba con anuncio en la red está en `target/Nexus-Android-LAN.apk`. Requiere Android 9 o superior con sistema de 64 bits. La interfaz Java usa JNI para ejecutar la política de recursos y el servidor GGML desde Rust. Incluye las bibliotecas CPU y RPC de llama.cpp b13735 y el motor `llama-server` ARM64. No contiene modelos: permite elegir un GGUF del teléfono o descargar Qwen 2.5 0.5B (~491 MB) bajo petición, verificando su SHA-256; solo la descarga necesita Internet. El alojamiento local y la descarga aún no se han probado en un teléfono físico.

@@ -103,7 +103,7 @@ function certificate(host){
   const dir=fs.mkdtempSync(path.join(os.tmpdir(),'nexus-'));
   const key=path.join(dir,'key.pem'),cert=path.join(dir,'cert.pem');
   try{
-    execFileSync(config.NX_OPENSSL,['req','-x509','-newkey','rsa:2048','-noenc','-days','1',
+    execFileSync(config.NX_OPENSSL,['req','-x509','-newkey','rsa:2048','-noenc','-days','365',
       '-subj','/CN=NEXUS','-addext','subjectAltName=IP:'+host,'-keyout',key,'-out',cert],
       {windowsHide:true,stdio:'ignore'});
     return {key:fs.readFileSync(key),cert:fs.readFileSync(cert)};
@@ -195,8 +195,113 @@ function engine(model,peers){
     }
   }};
 }
+
+const digest = value => require('node:crypto').createHash('sha256').update(value).digest('hex').toUpperCase();
+const pairingCode = (pin,id) => digest(pin+id).slice(0,10);
+function storage(){
+  const dir=config.NX_TEST?config.NX_TEST_STORE:path.join(config.LOCALAPPDATA||config.APPDATA,'nexus-ai','lan');
+  fs.mkdirSync(dir,{recursive:true,mode:0o700});
+  return dir;
+}
+function identity(host){
+  if(config.NX_TEST)return certificate(host);
+  const file=path.join(storage(),'identity.json');
+  if(fs.existsSync(file)){
+    const pair=JSON.parse(fs.readFileSync(file,'utf8'));
+    if(Date.parse(new X509Certificate(pair.cert).validTo)>Date.now()+86400000)return pair;
+  }
+  const {key,cert}=certificate(host);
+  fs.writeFileSync(file,JSON.stringify({key:key.toString(),cert:cert.toString()}),{mode:0o600});
+  return {key,cert};
+}
+function permissions(pin,notify){
+  let pending=null, refused='',until=0;
+  const file=path.join(storage(),'allowed.json');
+  const allowed=new Set(fs.existsSync(file)?JSON.parse(fs.readFileSync(file,'utf8')):[]);
+  function clear(){pending=null;notify('PAIR|');}
+  function save(){fs.writeFileSync(file,JSON.stringify([...allowed]),{mode:0o600});}
+  function decide(action,code){
+    if(action==='revoke'){allowed.clear();save();clear();return}
+    if(!pending||code!==pending.code||Date.now()>=pending.end)return;
+    if(action==='allow'){allowed.add(pending.id);save();}
+    else {refused=pending.id;until=Date.now()+60000;}
+    clear();
+  }
+  function request(id,address){
+    if(typeof id!=='string'||!/^[0-9A-F]{64}$/.test(id))return 400;
+    if(allowed.has(id))return 200;
+    if(refused===id&&until>Date.now())return 403;
+    if(pending&&pending.end>Date.now())return pending.id===id?202:429;
+    const ticket={id,code:pairingCode(pin,id),end:Date.now()+60000};
+    pending=ticket;
+    notify('PAIR|'+ticket.code+'|'+address);
+    setTimeout(()=>{if(pending===ticket)clear()},60000).unref();
+    return 202;
+  }
+  return {request,decide,valid:auth=>/^Bearer [\w-]{24}$/.test(auth)&&allowed.has(digest(auth.slice(7)))};
+}
+// La primera conexión no transmite credenciales. El código cotejado vincula
+// el certificado observado y el identificador aleatorio del solicitante.
+function discoverPin(host,port){
+  return new Promise((resolve,reject)=>{
+    const s=tls.connect({host,port,rejectUnauthorized:false,minVersion:'TLSv1.2'},()=>{
+      const pin=s.getPeerCertificate().fingerprint256.replaceAll(':','');
+      s.destroy();resolve(pin);
+    });
+    s.setTimeout(5000,()=>s.destroy(Error('Tiempo agotado')));
+    s.on('error',reject);
+  });
+}
+function remoteRequest(host,port,pin,route,headers,body){
+  return new Promise((resolve,reject)=>{
+    const socket=tls.connect({host,port,rejectUnauthorized:false,minVersion:'TLSv1.2'},()=>{
+      if(socket.getPeerCertificate().fingerprint256?.replaceAll(':','')!==pin){
+        socket.destroy();reject(Error('Cambió la identidad del equipo'));return;
+      }
+      const agent=new https.Agent({keepAlive:false});
+      agent.createConnection=()=>socket;
+      const raw=body?Buffer.from(JSON.stringify(body)):Buffer.alloc(0);
+      const req=https.request({agent,host,port,path:route,method:'POST',
+        headers:{...headers,'Content-Type':'application/json','Content-Length':raw.length}},res=>{
+        let data='';res.setEncoding('utf8');
+        res.on('data',part=>{data+=part;if(data.length>262144)res.destroy(Error('Respuesta demasiado larga'));});
+        res.on('error',reject);
+        res.on('end',()=>{try{resolve({status:res.statusCode,data:JSON.parse(data)})}catch{reject(Error('Respuesta inválida'))}});
+      });
+      req.on('error',reject);req.end(raw);
+    });
+    socket.setTimeout(body?180000:6000,()=>socket.destroy(Error('Tiempo agotado')));
+    socket.on('error',reject);
+  });
+}
+async function connectPeer(host,port=47802,notify=report){
+  if(!privateIP(host)&&!(config.NX_TEST&&host===loop))throw Error('Usa una IP privada');
+  const pin=await discoverPin(host,port);
+  const file=path.join(storage(),pin+'.token');
+  const token=fs.existsSync(file)?fs.readFileSync(file,'utf8'):secret();
+  const id=digest(token);
+  notify('Compara '+pairingCode(pin,id)+' con el anfitrión. Esperando permiso…');
+  for(let i=0;i<40;i++){
+    const {status,data}=await remoteRequest(host,port,pin,'/pair',{'X-Nexus-Id':id});
+    if(status===200&&typeof data.activo==='string'){
+      fs.writeFileSync(file,token,{mode:0o600});
+      notify('READY|'+host+' · '+data.activo.replace(/[\x00-\x1f]/g,' ').slice(0,96));
+      return {chat:async body=>{
+        const result=await remoteRequest(host,port,pin,'/chat',{Authorization:'Bearer '+token},body);
+        if(result.status===403)return {error:'Permiso retirado. Desconecta y solicita acceso de nuevo.'};
+        if(typeof result.data.text!=='string')return {error:result.data.error||'El modelo no está disponible'};
+        return result.data;
+      }};
+    }
+    if(status!==202)throw Error(status===429?'Otra solicitud en curso':'Solicitud rechazada o versión incompatible');
+    await delay(1500);
+  }
+  throw Error('La solicitud expiró');
+}
+
 async function serve(host,port,model,peers,html){
-  const code=secret(),cert=certificate(host);
+  const code=secret(),cert=identity(host);
+  const access=permissions(new X509Certificate(cert.cert).fingerprint256.replaceAll(':',''),report);
   const motor=engine(model,peers);
   let busy=false;
   async function chat(body){
@@ -215,10 +320,15 @@ async function serve(host,port,model,peers,html){
     res.setHeader('Content-Security-Policy',"default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'");
     const answer=(status,obj)=>{res.writeHead(status,{'Content-Type':'application/json'});res.end(JSON.stringify(obj))};
     if(req.method==='GET'&&req.url==='/'){res.writeHead(200,{'Content-Type':'text/html; charset=utf-8'});return res.end(config.NX_WEB==='1'?html:html.replace('<label id="web-row" class="check">','<label id="web-row" class="check" hidden style="display:none">'));}
-    if(req.method==='GET'&&req.url==='/modelos'&&req.headers.authorization==='Bearer '+code){
+    if(req.method==='POST'&&req.url==='/pair'){
+      const status=access.request(req.headers['x-nexus-id'],req.socket.remoteAddress);
+      return answer(status,status===200?{activo:path.basename(model)}:{});
+    }
+    const authorized=req.headers.authorization==='Bearer '+code||access.valid(req.headers.authorization);
+    if(req.method==='GET'&&req.url==='/modelos'&&authorized){
       return answer(200,{activo:path.basename(model),disponibles:fs.readdirSync(path.dirname(model)).filter(x=>x===path.basename(model))});
     }
-    if(req.method!=='POST'||req.url!=='/chat'||req.headers.authorization!=='Bearer '+code)return answer(403,{error:'Clave incorrecta o caducada'});
+    if(req.method!=='POST'||req.url!=='/chat'||!authorized)return answer(403,{error:'Clave incorrecta o caducada'});
     if(busy)return answer(429,{error:'Modelo ocupado. Reintenta en unos segundos.'});
     let body;
     try{
@@ -233,7 +343,7 @@ async function serve(host,port,model,peers,html){
   const bound=await listen(server,host,port);
   const fingerprint=new X509Certificate(cert.cert).fingerprint256.replaceAll(':','');
   report('https://'+host+':'+bound+' · Clave '+code+' · SHA256 '+fingerprint);
-  return {server,motor,chat,code,cert:cert.cert};
+  return {server,motor,chat,code,cert:cert.cert,decide:access.decide};
 }
 async function main(html){
   if(!config.NX_TEST){
@@ -249,6 +359,7 @@ async function main(html){
       }catch{report('Servicio detenido por límite de RAM o fallo de medición');stop()}
     },4000);
   }
+  if(config.NX_REMOTE)return connectPeer(config.NX_REMOTE);
   if(!ip)throw Error('Conecta el equipo a una LAN privada');
   if(config.NX_MODEL)return serve(ip,47802,config.NX_MODEL,config.NX_PEERS.split(',').map(x=>x.trim()).filter(Boolean).slice(0,4),html);
   else await worker(ip,47803);
@@ -257,7 +368,7 @@ if(config.NX_MODULE==='search'){
   let q='';process.stdin.setEncoding('utf8');
   process.stdin.on('data',c=>q+=c);
   process.stdin.on('end',()=>buscar(q).then(items=>console.log(JSON.stringify(items))).catch(()=>console.log('[]')));
-}else if(config.NX_MODULE==='test')module.exports={serve,worker,engine,stop,wiki,buscar,messages,certificate,children};
+}else if(config.NX_MODULE==='test')module.exports={connectPeer,permissions,digest,remoteRequest,serve,worker,engine,stop,wiki,buscar,messages,certificate,children};
 else {
   process.stdin.once('end',stop);
   process.stdin.on('error',stop);
@@ -271,9 +382,14 @@ else {
       if(!ready){
         const cut=data.indexOf('\n');
         config.NX_PEERS=data.slice(0,cut);
-        ready=main(data.slice(cut+1)).catch(e=>{report(e.code||e.message.split('\n')[0]);stop()});
+        ready=main(data.slice(cut+1)).catch(e=>{report(config.NX_REMOTE?'No se pudo conectar. Comprueba que el nodo aloja un modelo. '+(e.code||e.message):e.code||e.message.split('\n')[0]);stop()});
       }else{
-        ready.then(s=>s.chat(JSON.parse(data)))
+        const command=JSON.parse(data);
+        if(command.pair){
+          ready.then(s=>s.decide?.(command.pair,command.code)).catch(()=>report('No se pudo guardar el permiso'));
+          continue;
+        }
+        ready.then(s=>s.chat(command))
           .then(r=>report(JSON.stringify(r)))
           .catch(()=>report(JSON.stringify({error:'Motor ocupado o sin memoria. Inténtalo de nuevo.'})));
       }

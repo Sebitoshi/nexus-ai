@@ -32,6 +32,7 @@ pub(crate) struct EstadoAplicacion {
     pub(crate) mensajes_chat: Vec<MensajeChat>,
     pub(crate) contador_tareas: u64,
     servicio: Option<std::process::Child>,
+    chat_previo: Option<Vec<MensajeChat>>,
 }
 
 fn candado<T>(valor: &Mutex<T>) -> MutexGuard<'_, T> {
@@ -182,13 +183,16 @@ fn mostrar_modelo(w: &MainWindow, indice: i32) {
 }
 
 fn cerrar_red(estado: &mut EstadoAplicacion, w: &MainWindow) {
+    if let Some(nodo) = &estado.nodo {
+        nodo.anunciar_modelo("");
+    }
     if let Some(mut proceso) = estado.servicio.take() {
         drop(proceso.stdin.take());
         std::thread::spawn(move || {
             let _ = proceso.wait();
         });
     }
-    if w.get_anfitrion() && w.get_generando() {
+    if (w.get_anfitrion() || w.get_remoto()) && w.get_generando() {
         if let Some(msg) = estado.mensajes_chat.last_mut() {
             msg.texto = "Servicio detenido".into();
             msg.es_aviso = true;
@@ -197,6 +201,19 @@ fn cerrar_red(estado: &mut EstadoAplicacion, w: &MainWindow) {
         w.set_generando(false);
         w.set_estado_ia("Servicio detenido".into());
     }
+    if let Some(local) = estado.chat_previo.take() {
+        estado.mensajes_chat = local;
+        aplicar_mensajes_chat(w, &estado.mensajes_chat);
+        w.set_borrador_chat("".into());
+        mostrar_modelo(w, w.get_elegido());
+        let listo = activo(&carpeta_modelos()).is_some();
+        w.set_estado_ia(if listo { "Modelo local" } else { "Sin modelo" }.into());
+        w.set_ia_disponible(listo);
+    }
+    w.set_ver_acceso_manual(false);
+    w.set_remoto(false);
+    w.set_listo_lan(false);
+    w.set_solicitud("".into());
     w.set_anfitrion(false);
     w.set_consultar_web(false);
     w.set_servicio_activo(false);
@@ -258,6 +275,7 @@ fn opciones_red(
         None
     };
     Ok(nexus_platform::OpcionesRed {
+        remoto: None,
         modelo,
         cpu,
         ram_mb,
@@ -321,7 +339,8 @@ fn conectar_red(w: &MainWindow, estado: &Arc<Mutex<EstadoAplicacion>>) {
     use std::io::{BufRead, BufReader};
     let weak = w.as_weak();
     let estado = Arc::clone(estado);
-    w.on_compartir_ia(move |anfitrion| {
+    let permisos = Arc::clone(&estado);
+    let iniciar = move |anfitrion: bool, remoto: Option<std::net::Ipv4Addr>| {
         let Some(w) = weak.upgrade() else { return };
         let mut guard = candado(&estado);
         if guard.servicio.is_some() {
@@ -335,7 +354,30 @@ fn conectar_red(w: &MainWindow, estado: &Arc<Mutex<EstadoAplicacion>>) {
         if w.get_generando() {
             return;
         }
-        let resultado = opciones_red(&guard, &w, anfitrion).and_then(|op| {
+        let opciones = if let Some(ip) = remoto {
+            if !ip.is_private() {
+                return;
+            }
+            Ok(nexus_platform::OpcionesRed {
+                remoto: Some(ip),
+                modelo: None,
+                cpu: 0,
+                ram_mb: 0,
+                web: false,
+                pares: String::new(),
+                pagina: "",
+            })
+        } else {
+            opciones_red(&guard, &w, anfitrion)
+        };
+        let publicado = opciones
+            .as_ref()
+            .ok()
+            .and_then(|op| op.modelo.as_ref())
+            .and_then(|p| p.file_stem())
+            .map(|s| s.to_string_lossy().into_owned())
+            .unwrap_or_default();
+        let resultado = opciones.and_then(|op| {
             nexus_platform::plataforma_actual()
                 .iniciar_red(op)
                 .map_err(|e| e.to_string())
@@ -349,6 +391,15 @@ fn conectar_red(w: &MainWindow, estado: &Arc<Mutex<EstadoAplicacion>>) {
         };
         let id = child.id();
         let out = child.stdout.take().unwrap();
+        if remoto.is_some() {
+            guard.chat_previo = Some(std::mem::take(&mut guard.mensajes_chat));
+            aplicar_mensajes_chat(&w, &[]);
+            w.set_ia_disponible(false);
+            w.set_remoto(true);
+            w.set_consultar_web(false);
+            w.set_borrador_chat("".into());
+            w.set_estado_ia("Solicitando acceso".into());
+        }
         guard.servicio = Some(child);
         w.set_anfitrion(anfitrion);
         w.set_servicio_activo(true);
@@ -372,6 +423,7 @@ fn conectar_red(w: &MainWindow, estado: &Arc<Mutex<EstadoAplicacion>>) {
                     continue;
                 }
                 ultimo = linea.clone();
+                let publicado = publicado.clone();
                 let estado = Arc::clone(&control);
                 let _ = destino.upgrade_in_event_loop(move |w| {
                     if candado(&estado)
@@ -379,7 +431,27 @@ fn conectar_red(w: &MainWindow, estado: &Arc<Mutex<EstadoAplicacion>>) {
                         .as_ref()
                         .is_some_and(|p| p.id() == id)
                     {
-                        w.set_acceso_red(linea.into());
+                        if linea.starts_with("https://") && !publicado.is_empty() {
+                            if let Some(nodo) = &candado(&estado).nodo {
+                                nodo.anunciar_modelo(&publicado);
+                            }
+                        }
+                        if let Some(ticket) = linea.strip_prefix("PAIR|") {
+                            w.set_solicitud(ticket.into());
+                            if !ticket.is_empty() {
+                                w.set_panel_red(true);
+                            }
+                        } else if let Some(modelo) = linea.strip_prefix("READY|") {
+                            w.set_listo_lan(true);
+                            w.set_ia_disponible(true);
+                            w.set_estado_ia("IA en LAN".into());
+                            w.set_acceso_red(
+                                format!("Conectado a {modelo}. El anfitrión procesa este chat.")
+                                    .into(),
+                            );
+                        } else {
+                            w.set_acceso_red(linea.into());
+                        }
                     }
                 });
             }
@@ -394,6 +466,38 @@ fn conectar_red(w: &MainWindow, estado: &Arc<Mutex<EstadoAplicacion>>) {
                 }
             });
         });
+    };
+    let accion = iniciar.clone();
+    w.on_compartir_ia(move |host| accion(host, None));
+    let weak = w.as_weak();
+    w.on_usar_nodo(move |direccion| {
+        let Some(w) = weak.upgrade() else { return };
+        if w.get_servicio_activo() || w.get_generando() || w.get_descargando() {
+            return;
+        }
+        if let Ok(addr) = direccion.parse::<std::net::SocketAddrV4>() {
+            if !addr.ip().is_private() {
+                return;
+            }
+            w.set_ver_equipos(false);
+            w.set_ver_chat(true);
+            w.set_panel_red(true);
+            iniciar(false, Some(*addr.ip()));
+        }
+    });
+    let weak = w.as_weak();
+    w.on_permiso_lan(move |accion| {
+        use std::io::Write;
+        let Some(w) = weak.upgrade() else { return };
+        let mut estado = candado(&permisos);
+        if let Some(stdin) = estado.servicio.as_mut().and_then(|c| c.stdin.as_mut()) {
+            let ticket = w.get_solicitud();
+            let code = ticket.split('|').next().unwrap_or_default();
+            let cmd = serde_json::json!({"pair":accion.as_str(),"code":code});
+            if write!(stdin, "{cmd}\0").is_err() {
+                w.set_acceso_red("Servicio no disponible".into());
+            }
+        }
     });
 }
 
@@ -595,7 +699,16 @@ fn finalizar_chat(
     let ok = resultado.is_ok();
     window.set_generando(false);
     window.set_ia_disponible(ok);
-    window.set_estado_ia(if ok { "IA local" } else { "Revisar modelo" }.into());
+    window.set_estado_ia(
+        if !ok {
+            "Revisar modelo"
+        } else if window.get_remoto() {
+            "IA en LAN"
+        } else {
+            "IA local"
+        }
+        .into(),
+    );
     let mut guard = candado(estado);
     if let Some(mensaje) = guard.mensajes_chat.last_mut() {
         mensaje.es_aviso = !ok;
@@ -738,6 +851,7 @@ pub(crate) fn conectar_ventana_con_almacen(
         mensajes_chat: Vec::new(),
         contador_tareas: 0,
         servicio: None,
+        chat_previo: None,
     }));
     window.set_autorizado(autorizado);
     aplicar_modo_ventana(window, modo);
@@ -961,6 +1075,7 @@ pub(crate) fn conectar_ventana_con_almacen(
         if window.get_generando() || window.get_descargando() {
             return;
         }
+        if window.get_remoto() && !window.get_listo_lan() {return;}
         let mut guard = candado(&estado_enviar);
         guard.mensajes_chat.push(MensajeChat {
             autor: "Tú".into(),
@@ -976,7 +1091,7 @@ pub(crate) fn conectar_ventana_con_almacen(
             es_aviso: true,
         });
         aplicar_mensajes_chat(&window, &guard.mensajes_chat);
-        if window.get_anfitrion() {
+        if window.get_anfitrion() || window.get_remoto() {
             let resultado = enviar_red(&mut guard, limpio, window.get_consultar_web());
             window.set_consultar_web(false);
             drop(guard);
@@ -1269,6 +1384,19 @@ fn main() -> Result<(), slint::PlatformError> {
         window.set_mensaje_error(true);
         window.set_mensaje_recursos(aviso.into());
     }
+    let refresco = slint::Timer::default();
+    let weak = window.as_weak();
+    let red = Arc::clone(&estado);
+    refresco.start(
+        slint::TimerMode::Repeated,
+        std::time::Duration::from_secs(2),
+        move || {
+            if let Some(w) = weak.upgrade().filter(|w| w.get_ver_equipos()) {
+                let lista = candado(&red).equipos.listar(ahora_unix());
+                aplicar_equipos(&w, &lista);
+            }
+        },
+    );
     iniciar_supervision(&window, estado);
     window.run()
 }

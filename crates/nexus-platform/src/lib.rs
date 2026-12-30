@@ -9,6 +9,7 @@
 
 mod desconocido;
 pub struct OpcionesRed {
+    pub remoto: Option<std::net::Ipv4Addr>,
     pub modelo: Option<PathBuf>,
     pub cpu: usize,
     pub ram_mb: u64,

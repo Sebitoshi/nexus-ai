@@ -6,6 +6,22 @@ import java.nio.charset.StandardCharsets;
 
 /** Anuncio UDP de presencia compatible con nexus.proto (Protocol Buffers). */
 final class Lan {
+    static String digest(String value) {
+        try {
+            byte[] bytes = java.security.MessageDigest.getInstance("SHA-256")
+                .digest(value.getBytes(StandardCharsets.US_ASCII));
+            StringBuilder result = new StringBuilder();
+            for (byte b : bytes) result.append(String.format(java.util.Locale.US, "%02X", b & 255));
+            return result.toString();
+        } catch (java.security.NoSuchAlgorithmException impossible) {
+            throw new AssertionError(impossible);
+        }
+    }
+
+    static String code(String fingerprint, String id) {
+        return digest(fingerprint + id).substring(0, 10);
+    }
+
     static final int PUERTO = 47801;
 
     static final class Anuncio {
