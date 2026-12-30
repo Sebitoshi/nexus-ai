@@ -119,8 +119,11 @@ where
                     let _ = socket.send_to(&datos, &destino).await;
                 }
                 resultado = socket.recv_from(&mut buffer) => {
-                    let Ok((cantidad, origen)) = resultado else {
-                        break;
+                    let (cantidad, origen) = match resultado {
+                        Ok(par) => par,
+                        // Un destino UDP que se desconecta puede devolver un ICMP tardío.
+                        Err(e) if matches!(e.kind(), io::ErrorKind::ConnectionReset | io::ErrorKind::ConnectionRefused) => continue,
+                        Err(_) => break,
                     };
                     let Some(anuncio) = Anuncio::decodificar(&buffer[..cantidad]) else {
                         continue;

@@ -29,6 +29,7 @@ pub(crate) struct EstadoAplicacion {
     pub(crate) admin: AdministradorRecursos,
     pub(crate) nodo: Option<NodoEnEjecucion>,
     pub(crate) equipos: EquiposDescubiertos,
+    receptor: Option<std::net::UdpSocket>,
     pub(crate) mensajes_chat: Vec<MensajeChat>,
     pub(crate) contador_tareas: u64,
     servicio: Option<std::process::Child>,
@@ -180,6 +181,67 @@ fn mostrar_modelo(w: &MainWindow, indice: i32) {
         Some(i) => format!("Modelo activo · {}", MODELOS[i].nombre).into(),
         None => "Descarga desde Hugging Face. El modelo se guarda en este equipo.".into(),
     });
+}
+
+// Un consumidor solo recibe anuncios. No abre el servidor TCP ni publica capacidades.
+fn refrescar_lan(w: &MainWindow, estado: &mut EstadoAplicacion) {
+    if !w.get_ver_equipos() {
+        estado.receptor = None;
+        return;
+    }
+    let ahora = ahora_unix();
+    if estado.nodo.is_none() {
+        if estado.receptor.is_none() {
+            match std::net::UdpSocket::bind(app::escucha_descubrimiento()).and_then(|s| {
+                s.set_nonblocking(true)?;
+                Ok(s)
+            }) {
+                Ok(s) => {
+                    estado.receptor = Some(s);
+                    w.set_aviso_lan(
+                        "Solo escucha · Puedes usar otra IA sin compartir recursos.".into(),
+                    );
+                }
+                Err(e) => {
+                    w.set_aviso_lan(
+                        format!("No se pudo escuchar la LAN por UDP 47801. {e}").into(),
+                    );
+                    return;
+                }
+            }
+        }
+        if let Some(socket) = &estado.receptor {
+            let mut buf = [0u8; 1024];
+            for _ in 0..64 {
+                let (n, origen) = match socket.recv_from(&mut buf) {
+                    Ok(datos) => datos,
+                    Err(e) if e.kind() == std::io::ErrorKind::WouldBlock => break,
+                    Err(e) => {
+                        w.set_aviso_lan(format!("No se pueden recibir anuncios. {e}").into());
+                        estado.receptor = None;
+                        break;
+                    }
+                };
+                let Some(a) = Anuncio::decodificar(&buf[..n]) else {
+                    continue;
+                };
+                if a.version_protocolo == nexus_p2p::mensajes::VERSION_PROTOCOLO
+                    && a.id_nodo != estado.id_nodo
+                    && !a.id_nodo.is_empty()
+                    && a.id_nodo.len() <= 128
+                    && !a.nombre_equipo.is_empty()
+                    && a.nombre_equipo.len() <= 128
+                    && (1..=65535).contains(&a.puerto)
+                {
+                    estado.equipos.registrar(a, origen, ahora);
+                }
+            }
+        }
+    } else {
+        estado.receptor = None;
+        w.set_aviso_lan("Nodo activo · Elige Usar IA para solicitar acceso al chat.".into());
+    }
+    aplicar_equipos(w, &estado.equipos.listar(ahora));
 }
 
 fn cerrar_red(estado: &mut EstadoAplicacion, w: &MainWindow) {
@@ -392,6 +454,7 @@ fn conectar_red(w: &MainWindow, estado: &Arc<Mutex<EstadoAplicacion>>) {
         let id = child.id();
         let out = child.stdout.take().unwrap();
         if remoto.is_some() {
+            guard.receptor = None;
             guard.chat_previo = Some(std::mem::take(&mut guard.mensajes_chat));
             aplicar_mensajes_chat(&w, &[]);
             w.set_ia_disponible(false);
@@ -848,6 +911,7 @@ pub(crate) fn conectar_ventana_con_almacen(
         admin,
         nodo: None,
         equipos: EquiposDescubiertos::default(),
+        receptor: None,
         mensajes_chat: Vec::new(),
         contador_tareas: 0,
         servicio: None,
@@ -906,6 +970,7 @@ pub(crate) fn conectar_ventana_con_almacen(
         if guard.nodo.is_some() {
             return; // El nodo ya está iniciado.
         }
+        guard.receptor = None;
         let instantanea = guard.admin.ultima().cloned();
         let acepta_tareas = app::acepta_tareas_segun_modo(&guard.almacen);
         match app::iniciar_nodo_con(window.get_autorizado(), instantanea.as_ref(), acepta_tareas) {
@@ -950,7 +1015,7 @@ pub(crate) fn conectar_ventana_con_almacen(
     window.on_detener(move || {
         let mut guard = candado(&estado_detener);
         let estado = &mut *guard;
-        if let Some(w) = weak.upgrade() {
+        if let Some(w) = weak.upgrade().filter(|w| !w.get_remoto()) {
             cerrar_red(estado, &w);
         }
         if let Some(nodo) = estado.nodo.take() {
@@ -973,7 +1038,7 @@ pub(crate) fn conectar_ventana_con_almacen(
         };
         let mut guard = candado(&estado_cambio);
         let estado = &mut *guard;
-        if !window.get_autorizado() {
+        if !window.get_autorizado() && !window.get_remoto() {
             cerrar_red(estado, &window);
         }
         let resultado = if window.get_autorizado() {
@@ -1012,19 +1077,14 @@ pub(crate) fn conectar_ventana_con_almacen(
         let Some(window) = weak.upgrade() else {
             return;
         };
-        let mut abrir = !window.get_ver_equipos();
+        let abrir = !window.get_ver_equipos();
         if abrir {
             window.set_ver_recursos(false);
             window.set_ver_chat(false);
             window.set_ver_tarea(false);
         }
         window.set_ver_equipos(abrir);
-        if abrir {
-            let guard = candado(&estado_vista);
-            let lista = guard.equipos.listar(ahora_unix());
-            aplicar_equipos(&window, &lista);
-        }
-        let _ = &mut abrir;
+        refrescar_lan(&window, &mut candado(&estado_vista));
     });
 
     // Botón "Recursos del equipo" y "Volver" de la pantalla de recursos.
@@ -1186,7 +1246,9 @@ pub(crate) fn conectar_ventana_con_almacen(
         let mut guard = candado(&estado_modo);
         match app::guardar_modo_participacion(&mut guard.almacen, modo) {
             Ok(guardado) => {
-                cerrar_red(&mut guard, &window);
+                if !window.get_remoto() {
+                    cerrar_red(&mut guard, &window);
+                }
                 aplicar_modo_ventana(&window, guardado);
                 let aviso = if guard.nodo.is_some() {
                     "Guardado · reinicia el nodo para aplicar"
@@ -1391,9 +1453,8 @@ fn main() -> Result<(), slint::PlatformError> {
         slint::TimerMode::Repeated,
         std::time::Duration::from_secs(2),
         move || {
-            if let Some(w) = weak.upgrade().filter(|w| w.get_ver_equipos()) {
-                let lista = candado(&red).equipos.listar(ahora_unix());
-                aplicar_equipos(&w, &lista);
+            if let Some(w) = weak.upgrade() {
+                refrescar_lan(&w, &mut candado(&red));
             }
         },
     );

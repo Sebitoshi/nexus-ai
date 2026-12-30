@@ -717,6 +717,7 @@ export component MainWindow inherits Window {
     in property <bool> remoto;
     in property <bool> listo_lan;
     in property <string> solicitud;
+    in property <string> aviso_lan;
     in property <bool> servicio_activo;
     in property <bool> anfitrion;
     in-out property <bool> consultar_web;
@@ -1069,7 +1070,7 @@ export component MainWindow inherits Window {
                         TarjetaNavegacion {
                             horizontal-stretch: 1;
                             titulo: "Ver equipos";
-                            subtitulo: "Nodos descubiertos en tu LAN";
+                            subtitulo: "Usar IA sin compartir recursos";
                             tipo_icono: 1;
                             pulsado => { root.cambiar_vista(); }
                         }
@@ -1129,6 +1130,12 @@ export component MainWindow inherits Window {
                     spacing: Tema.espacio_md;
                     alignment: start;
 
+                    Text {
+                        text: root.aviso_lan;
+                        color: Tema.acento;
+                        font-size: 13px;
+                        wrap: word-wrap;
+                    }
                     if root.equipos.length == 0: Tarjeta {
                         radio: Tema.radio_lg;
 
@@ -1155,7 +1162,7 @@ export component MainWindow inherits Window {
                             }
 
                             Text {
-                                text: "Marca la autorización y pulsa «Iniciar nodo». En el celular usa la misma Wi‑Fi y activa «Mostrar mi celular en la red privada». Si no aparece, escribe la IP del PC en la app del celular.";
+                                text: "Abre NEXUS en el otro equipo y aloja un modelo en la misma red privada. Aquí basta con esperar y elegir Usar IA.";
                                 font-size: 12px;
                                 color: Tema.texto_secundario;
                                 horizontal-alignment: center;

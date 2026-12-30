@@ -224,7 +224,7 @@ fn direccion_escucha() -> String {
     String::from(DIRECCION_ESCUCHA)
 }
 
-fn escucha_descubrimiento() -> String {
+pub(crate) fn escucha_descubrimiento() -> String {
     #[cfg(test)]
     {
         if let Some((escucha, _)) = DESCUBRIMIENTO_DE_PRUEBA.with(|actual| actual.borrow().clone())

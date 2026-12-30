@@ -340,3 +340,34 @@ fn chat_abre_cierra_y_responde_con_estado_honesto_del_motor() {
     assert!(!window.get_ver_chat());
     assert!(hay_texto(&window, ESTADO_DETENIDO));
 }
+
+#[test]
+fn consumidor_descubre_sin_autorizar_ni_abrir_servidor() {
+    iniciar_backend();
+    crate::app::usar_descubrimiento_de_prueba(DIRECCION_PRUEBA, "127.0.0.1:1");
+    let window = MainWindow::new().unwrap();
+    let estado = conectar_ventana(&window);
+    assert!(!window.get_autorizado());
+    window.invoke_cambiar_vista();
+    let destino = crate::candado(&estado)
+        .receptor
+        .as_ref()
+        .unwrap()
+        .local_addr()
+        .unwrap();
+    let emisor = std::net::UdpSocket::bind(DIRECCION_PRUEBA).unwrap();
+    let anuncio = nexus_p2p::Anuncio::nuevo("android-1", "Android · Qwen", 47803);
+    emisor.send_to(&anuncio.codificar(), destino).unwrap();
+    {
+        let mut guard = crate::candado(&estado);
+        crate::refrescar_lan(&window, &mut guard);
+        assert!(guard.nodo.is_none());
+        assert!(!guard.admin.autorizado());
+        assert_eq!(guard.equipos.listar(crate::ahora_unix()).len(), 1);
+    }
+    assert!(hay_texto(&window, "Android · Qwen"));
+    assert!(hay_texto(&window, "Usar IA"));
+    window.invoke_cambiar_vista();
+    assert!(crate::candado(&estado).receptor.is_none());
+    std::net::UdpSocket::bind(destino).unwrap();
+}

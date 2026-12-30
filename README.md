@@ -203,8 +203,8 @@ Junto al ejecutable de Windows crea la carpeta `nexus-runtime` con `node.exe` de
 
 ## Usar IA de otro nodo sin Internet · beta 4
 
-1. Conecta ambos equipos a la misma LAN privada. Activa el nodo en Windows. El descubrimiento usa UDP 47801 y el chat HTTPS usa TCP 47802. Las redes de invitados pueden aislar los equipos.
-2. En el equipo que tiene el modelo, autoriza el alojamiento. En Windows elige Híbrido, habilita CPU, RAM y modelo e inicia Chat → Compartir IA → Alojar modelo. En Android elige un GGUF en Dispositivo, autoriza y pulsa Alojar IA en el celular. Mantén NEXUS en primer plano.
+1. Conecta ambos equipos a la misma LAN privada. Para consumir una IA, abre Ver equipos en Windows o LAN en Android. Deja desmarcado el permiso para compartir recursos. Solo el PC que aloja el modelo o aporta procesamiento debe iniciar su nodo. El descubrimiento usa UDP 47801 y el chat HTTPS usa TCP 47802. Las redes de invitados pueden aislar los equipos.
+2. En el equipo que tiene el modelo, autoriza el alojamiento. En Windows elige Híbrido, habilita CPU, RAM y modelo, inicia el nodo y abre Chat → Compartir IA → Alojar modelo. En Android elige un GGUF en Dispositivo, autoriza y pulsa Alojar IA en el celular. Mantén NEXUS en primer plano.
 3. En el otro equipo abre Ver equipos en Windows o LAN en Android y pulsa Usar IA en el equipo que anuncia el modelo. El listado es informativo y no verifica la identidad.
 4. Compara el código mostrado en ambas pantallas. Solo si coincide, acepta la solicitud en el anfitrión antes de un minuto. El acceso permite consultar el modelo que aloje ese equipo, incluso si cambia. No habilita el uso de CPU o RAM del cliente. Al volver a elegirlo, se reutiliza el permiso mientras se conserven las credenciales y el certificado.
 5. Para retirar todos los permisos de chat guardados pulsa Revocar accesos vinculados. Para invalidar también la clave manual de la web, detén el alojamiento. La clave del navegador se mantiene como opción avanzada. Los colaboradores de cómputo siguen usando su propio código.
