@@ -2867,6 +2867,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "nexus-editor"
+version = "0.1.0"
+dependencies = [
+ "serde_json",
+ "slint",
+ "slint-build",
+]
+
+[[package]]
 name = "nexus-p2p"
 version = "0.1.0"
 dependencies = [

@@ -1,0 +1,407 @@
+import { LineEdit, Palette, ScrollView, TextEdit } from "std-widgets.slint";
+
+export struct MensajeEditor {
+    autor: string,
+    texto: string,
+    es_usuario: bool,
+    es_aviso: bool,
+}
+
+global TemaEditor {
+    out property <color> fondo: #0b0f17;
+    out property <color> cabecera: #0f1522;
+    out property <color> superficie: #121826;
+    out property <color> superficie_alt: #182132;
+    out property <color> superficie_hover: #1e293b;
+    out property <color> superficie_activa: #243247;
+    out property <color> borde: #243044;
+    out property <color> borde_fuerte: #33445f;
+    out property <color> borde_acento: #0ea5e966;
+    out property <color> acento: #38bdf8;
+    out property <color> acento_fondo: #0c4a6e55;
+    out property <color> primario: #0284c7;
+    out property <color> primario_hover: #0ea5e9;
+    out property <color> primario_activo: #0369a1;
+    out property <color> deshabilitado_fondo: #1e293b;
+    out property <color> deshabilitado_texto: #64748b;
+    out property <color> exito: #34d399;
+    out property <color> exito_fondo: #064e3b66;
+    out property <color> exito_borde: #10b98166;
+    out property <color> aviso: #fbbf24;
+    out property <color> aviso_fondo: #78350f44;
+    out property <color> aviso_borde: #f59e0b55;
+    out property <color> peligro: #f87171;
+    out property <color> texto: #f1f5f9;
+    out property <color> texto_secundario: #94a3b8;
+    out property <color> texto_tenue: #64748b;
+    out property <color> texto_sobre_primario: #f8fafc;
+    out property <length> radio_sm: 8px;
+    out property <length> radio_md: 12px;
+    out property <length> radio_lg: 16px;
+}
+
+component BotonEditor inherits Rectangle {
+    in property <string> texto;
+    in property <bool> habilitado: true;
+    in property <bool> principal: false;
+    callback pulsado();
+
+    height: 34px;
+    border-radius: TemaEditor.radio_sm;
+    background: !root.habilitado
+        ? TemaEditor.deshabilitado_fondo
+        : root.principal
+            ? (area.pressed ? TemaEditor.primario_activo : area.has-hover ? TemaEditor.primario_hover : TemaEditor.primario)
+            : (area.pressed ? TemaEditor.superficie_activa : area.has-hover ? TemaEditor.superficie_hover : TemaEditor.superficie_alt);
+    border-width: 1px;
+    border-color: root.principal ? transparent : (area.has-hover && root.habilitado ? TemaEditor.borde_fuerte : TemaEditor.borde);
+
+    accessible-role: button;
+    accessible-label: root.texto;
+    accessible-enabled: root.habilitado;
+    accessible-action-default => {
+        if (root.habilitado) {
+            root.pulsado();
+        }
+    }
+
+    HorizontalLayout {
+        padding-left: 14px;
+        padding-right: 14px;
+        alignment: center;
+        Text {
+            text: root.texto;
+            font-size: 13px;
+            font-weight: 600;
+            color: !root.habilitado ? TemaEditor.deshabilitado_texto
+                : root.principal ? TemaEditor.texto_sobre_primario
+                : TemaEditor.texto;
+            horizontal-alignment: center;
+            vertical-alignment: center;
+        }
+    }
+
+    area := TouchArea {
+        enabled: root.habilitado;
+        mouse-cursor: root.habilitado ? pointer : not-allowed;
+        clicked => { root.pulsado(); }
+    }
+}
+
+component InsigniaEditor inherits Rectangle {
+    in property <string> texto;
+    in property <color> color_punto;
+    in property <color> color_texto;
+    in property <color> color_fondo;
+    in property <color> color_borde;
+
+    height: 26px;
+    border-radius: 999px;
+    background: root.color_fondo;
+    border-width: 1px;
+    border-color: root.color_borde;
+
+    HorizontalLayout {
+        padding-left: 10px;
+        padding-right: 10px;
+        spacing: 6px;
+        alignment: center;
+        Rectangle {
+            width: 6px;
+            height: 6px;
+            border-radius: 3px;
+            background: root.color_punto;
+            y: (parent.height - self.height) / 2;
+        }
+        Text {
+            text: root.texto;
+            font-size: 11px;
+            font-weight: 600;
+            color: root.color_texto;
+            vertical-alignment: center;
+        }
+    }
+}
+
+export component EditorWindow inherits Window {
+    title: "NEXUS Editor";
+    preferred-width: 1120px;
+    preferred-height: 740px;
+    min-width: 800px;
+    min-height: 560px;
+    background: TemaEditor.fondo;
+    default-font-size: 13px;
+
+    init => {
+        Palette.color-scheme = ColorScheme.dark;
+    }
+
+    in-out property <string> ruta_archivo: "";
+    in-out property <string> codigo: "";
+    in-out property <bool> modificado: false;
+    in-out property <string> estado: "Listo";
+    in-out property <string> pregunta: "";
+    in-out property <bool> generando: false;
+    in-out property <bool> ia_disponible: false;
+    in-out property <string> ia_estado: "IA local";
+    in-out property <string> ultima_respuesta: "";
+    in-out property <[MensajeEditor]> mensajes;
+
+    callback abrir();
+    callback guardar();
+    callback nuevo();
+    callback enviar_ia(string);
+    callback aplicar_respuesta();
+
+    VerticalLayout {
+        spacing: 0px;
+
+        // Cabecera
+        Rectangle {
+            height: 56px;
+            background: TemaEditor.cabecera;
+
+            HorizontalLayout {
+                padding-left: 18px;
+                padding-right: 18px;
+                spacing: 12px;
+
+                Text {
+                    text: "NEXUS Editor";
+                    font-size: 15px;
+                    font-weight: 700;
+                    color: TemaEditor.texto;
+                    vertical-alignment: center;
+                }
+
+                Text {
+                    text: root.modificado ? "● Modificado" : "Sin cambios";
+                    font-size: 11px;
+                    color: root.modificado ? TemaEditor.aviso : TemaEditor.texto_tenue;
+                    vertical-alignment: center;
+                    horizontal-stretch: 1;
+                }
+
+                InsigniaEditor {
+                    y: (parent.height - self.height) / 2;
+                    texto: root.ia_estado;
+                    color_punto: root.ia_disponible ? TemaEditor.exito : TemaEditor.aviso;
+                    color_texto: root.ia_disponible ? TemaEditor.exito : TemaEditor.aviso;
+                    color_fondo: root.ia_disponible ? TemaEditor.exito_fondo : TemaEditor.aviso_fondo;
+                    color_borde: root.ia_disponible ? TemaEditor.exito_borde : TemaEditor.aviso_borde;
+                }
+            }
+        }
+
+        // Barra de archivo
+        Rectangle {
+            height: 54px;
+            background: TemaEditor.superficie;
+            border-width: 1px;
+            border-color: TemaEditor.borde;
+
+            HorizontalLayout {
+                padding-left: 14px;
+                padding-right: 14px;
+                spacing: 8px;
+
+                LineEdit {
+                    horizontal-stretch: 1;
+                    height: 34px;
+                    y: (parent.height - self.height) / 2;
+                    text <=> root.ruta_archivo;
+                    placeholder-text: "Ruta del archivo, ej. C:\\proyecto\\src\\main.rs";
+                    accepted(_) => {
+                        if (root.ruta_archivo != "") {
+                            root.abrir();
+                        }
+                    }
+                }
+
+                BotonEditor {
+                    y: (parent.height - self.height) / 2;
+                    texto: "Abrir";
+                    habilitado: root.ruta_archivo != "";
+                    pulsado => { root.abrir(); }
+                }
+
+                BotonEditor {
+                    y: (parent.height - self.height) / 2;
+                    texto: "Guardar";
+                    principal: true;
+                    habilitado: root.ruta_archivo != "";
+                    pulsado => { root.guardar(); }
+                }
+
+                BotonEditor {
+                    y: (parent.height - self.height) / 2;
+                    texto: "Nuevo";
+                    pulsado => { root.nuevo(); }
+                }
+            }
+        }
+
+        // Zona principal: editor + IA
+        HorizontalLayout {
+            vertical-stretch: 1;
+            spacing: 0px;
+
+            // Editor de código
+            VerticalLayout {
+                horizontal-stretch: 1;
+                vertical-stretch: 1;
+                padding: 12px;
+                spacing: 8px;
+
+                Rectangle {
+                    horizontal-stretch: 1;
+                    vertical-stretch: 1;
+                    background: TemaEditor.superficie_alt;
+                    border-radius: TemaEditor.radio_sm;
+                    border-width: 1px;
+                    border-color: TemaEditor.borde;
+
+                    TextEdit {
+                        x: 8px;
+                        y: 8px;
+                        width: parent.width - 16px;
+                        height: parent.height - 16px;
+                        text <=> root.codigo;
+                        font-family: "Cascadia Mono";
+                        font-size: 14px;
+                        wrap: no-wrap;
+                        edited(_) => { root.modificado = true; }
+                    }
+                }
+
+                Text {
+                    text: root.estado;
+                    font-size: 11px;
+                    color: TemaEditor.texto_secundario;
+                    wrap: word-wrap;
+                }
+            }
+
+            // Panel de IA
+            Rectangle {
+                width: 360px;
+                background: TemaEditor.superficie;
+                border-width: 1px;
+                border-color: TemaEditor.borde;
+
+                VerticalLayout {
+                    padding: 12px;
+                    spacing: 8px;
+
+                    HorizontalLayout {
+                        spacing: 8px;
+                        Text {
+                            text: "NEXUS AI";
+                            font-size: 12px;
+                            font-weight: 700;
+                            color: TemaEditor.acento;
+                            horizontal-stretch: 1;
+                            vertical-alignment: center;
+                        }
+                        BotonEditor {
+                            texto: "Aplicar al editor";
+                            habilitado: root.ultima_respuesta != "" && root.ultima_respuesta != "Generando respuesta…" && !root.generando;
+                            pulsado => { root.aplicar_respuesta(); }
+                        }
+                    }
+
+                    ScrollView {
+                        vertical-stretch: 1;
+
+                        VerticalLayout {
+                            spacing: 8px;
+                            alignment: start;
+
+                            if root.mensajes.length == 0: Text {
+                                text: "Pregunta sobre el código. La IA local responde con el archivo abierto como contexto.";
+                                font-size: 12px;
+                                color: TemaEditor.texto_secundario;
+                                wrap: word-wrap;
+                            }
+
+                            for mensaje in root.mensajes: Rectangle {
+                                border-radius: TemaEditor.radio_sm;
+                                background: mensaje.es_usuario ? TemaEditor.acento_fondo
+                                    : mensaje.es_aviso ? TemaEditor.aviso_fondo
+                                    : TemaEditor.superficie_alt;
+                                border-width: 1px;
+                                border-color: mensaje.es_usuario ? TemaEditor.borde_acento
+                                    : mensaje.es_aviso ? TemaEditor.aviso_borde
+                                    : TemaEditor.borde;
+
+                                VerticalLayout {
+                                    padding: 10px;
+                                    spacing: 4px;
+                                    alignment: start;
+
+                                    Text {
+                                        text: mensaje.autor;
+                                        font-size: 10px;
+                                        font-weight: 700;
+                                        color: mensaje.es_usuario ? TemaEditor.acento
+                                            : mensaje.es_aviso ? TemaEditor.aviso
+                                            : TemaEditor.exito;
+                                    }
+
+                                    Text {
+                                        text: mensaje.texto;
+                                        font-size: 12px;
+                                        color: TemaEditor.texto;
+                                        wrap: word-wrap;
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    Rectangle {
+                        height: 48px;
+                        border-radius: TemaEditor.radio_sm;
+                        background: TemaEditor.superficie_alt;
+                        border-width: 1px;
+                        border-color: TemaEditor.borde;
+
+                        HorizontalLayout {
+                            padding-left: 6px;
+                            padding-right: 6px;
+                            spacing: 6px;
+
+                            LineEdit {
+                                horizontal-stretch: 1;
+                                height: 34px;
+                                y: (parent.height - self.height) / 2;
+                                text <=> root.pregunta;
+                                placeholder-text: "Pregunta a la IA...";
+                                enabled: !root.generando;
+                                accepted(texto) => {
+                                    if (texto != "" && !root.generando) {
+                                        root.enviar_ia(texto);
+                                        root.pregunta = "";
+                                    }
+                                }
+                            }
+
+                            BotonEditor {
+                                y: (parent.height - self.height) / 2;
+                                texto: root.generando ? "..." : "Enviar";
+                                principal: true;
+                                habilitado: !root.generando && root.pregunta != "";
+                                pulsado => {
+                                    if (root.pregunta != "" && !root.generando) {
+                                        root.enviar_ia(root.pregunta);
+                                        root.pregunta = "";
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}

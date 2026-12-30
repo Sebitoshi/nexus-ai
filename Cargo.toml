@@ -8,6 +8,7 @@ members = [
     "crates/nexus-resources",
     "crates/nexus-platform",
     "crates/nexus-vscode",
+    "crates/nexus-editor",
 ]
 
 [workspace.package]
