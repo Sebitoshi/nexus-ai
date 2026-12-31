@@ -29,7 +29,7 @@ try{
     }
     Checked { rustc --edition=2021 --target aarch64-linux-android --sysroot $sys --crate-type lib --emit=obj -C panic=abort -C opt-level=3 -C relocation-model=pic "$root\lib.rs" -o nexus.o }
     Checked { ld.lld -shared -z defs -z max-page-size=16384 -soname libnexus.so nexus.o "-L$libs" -l:libggml-base.so -l:libggml-cpu-android_armv8.0_1.so -l:libggml-rpc.so -o "$libs\libnexus.so" }
-    Checked { java -jar "$Tools\ecj.jar" -1.8 -encoding UTF-8 -bootclasspath "$jar;$bin\core-lambda-stubs.jar" -d classes "$root\Main.java" "$root\Lan.java" "$root\Host.java" "$root\Worker.java" }
+    Checked { java -jar "$Tools\ecj.jar" -1.8 -encoding UTF-8 -bootclasspath "$jar;$bin\core-lambda-stubs.jar" -d classes "$root\Main.java" "$root\Lan.java" "$root\NodoRed.java" "$root\Host.java" "$root\Worker.java" }
     Checked { jar cf classes.jar -C classes . }
     Checked { java -cp "$bin\lib\d8.jar" com.android.tools.r8.D8 --min-api 28 --lib $jar --output . classes.jar }
     Checked { & "$bin\aapt2.exe" link -I $jar --manifest "$root\AndroidManifest.xml" -o app.apk }

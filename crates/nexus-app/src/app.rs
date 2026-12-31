@@ -48,6 +48,10 @@ pub struct NodoEnEjecucion {
 }
 
 impl NodoEnEjecucion {
+    pub fn aplicar_acepta_tareas(&self, acepta: bool) {
+        self.nodo.establecer_acepta_tareas(acepta);
+    }
+
     pub fn anunciar_modelo(&self, nombre: &str) {
         if let Some(d) = &self.descubrimiento {
             d.modelo(nombre);
@@ -235,7 +239,7 @@ pub(crate) fn escucha_descubrimiento() -> String {
     String::from(ESCUCHA_DESCUBRIMIENTO)
 }
 
-fn destino_difusion() -> String {
+pub(crate) fn destino_difusion() -> String {
     #[cfg(test)]
     {
         if let Some((_, destino)) = DESCUBRIMIENTO_DE_PRUEBA.with(|actual| actual.borrow().clone())
@@ -778,7 +782,7 @@ pub fn iniciar_nodo_con_instantanea(
     let runtime =
         Runtime::new().map_err(|error| format!("No se pudo crear el runtime: {error}"))?;
     let (id_nodo, _) = identidad_nodo();
-    let mut nodo = match instantanea {
+    let nodo = match instantanea {
         Some(instantanea) => {
             let (_, nombre) = identidad_nodo();
             let nodo = NodoP2p::nuevo(id_nodo.clone(), nombre);
@@ -787,7 +791,7 @@ pub fn iniciar_nodo_con_instantanea(
         }
         None => crear_nodo(true),
     };
-    nodo.acepta_tareas = acepta_tareas;
+    nodo.establecer_acepta_tareas(acepta_tareas);
     let servidor = runtime
         .block_on(nodo.clone().escuchar(direccion))
         .map_err(|error| format!("No se pudo iniciar el nodo en {direccion}: {error}"))?;

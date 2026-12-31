@@ -339,17 +339,20 @@ component BotonSecundario inherits Rectangle {
     in property <string> texto;
     in property <bool> habilitado: true;
     in property <bool> compacto: false;
+    in property <bool> seleccionado: false;
     callback pulsado();
 
     height: root.compacto ? 32px : 38px;
     min-width: root.compacto ? 72px : 112px;
     border-radius: Tema.radio_sm;
     background: !root.habilitado ? Tema.deshabilitado_fondo
+        : root.seleccionado ? Tema.acento_fondo
         : area.pressed ? Tema.superficie_activa
         : area.has-hover ? Tema.superficie_hover
         : Tema.superficie_alt;
     border-width: 1px;
-    border-color: area.has-hover && root.habilitado ? Tema.borde_fuerte : Tema.borde;
+    border-color: root.seleccionado ? Tema.acento
+        : area.has-hover && root.habilitado ? Tema.borde_fuerte : Tema.borde;
 
     accessible-role: button;
     accessible-label: root.texto;
@@ -938,6 +941,13 @@ export component MainWindow inherits Window {
                                 pulsado => { root.detener(); }
                             }
                         }
+
+                        Text {
+                            text: "Iniciar nodo es opcional: solo comparte CPU y RAM para tareas. Para usar la IA en la LAN pulsa «Compartir IA» en Chat.";
+                            font-size: 11px;
+                            color: Tema.texto_secundario;
+                            wrap: word-wrap;
+                        }
                     }
                 }
 
@@ -1011,16 +1021,19 @@ export component MainWindow inherits Window {
 
                     BotonSecundario {
                         compacto: true;
+                        seleccionado: root.modo_participacion == 0;
                         texto: "Consumidor";
                         pulsado => { root.cambiar_modo(0); }
                     }
                     BotonSecundario {
                         compacto: true;
+                        seleccionado: root.modo_participacion == 1;
                         texto: "Colaborador";
                         pulsado => { root.cambiar_modo(1); }
                     }
                     BotonSecundario {
                         compacto: true;
+                        seleccionado: root.modo_participacion == 2;
                         texto: "Híbrido";
                         pulsado => { root.cambiar_modo(2); }
                     }
@@ -1231,7 +1244,7 @@ export component MainWindow inherits Window {
                                 compacto: true;
                                 horizontal-stretch: 0;
                                 texto: "Enviar tarea";
-                                habilitado: equipo.estado == "Activo" && !equipo.id.starts-with("android-");
+                                habilitado: equipo.estado == "Activo";
                                 pulsado => { root.abrir_tarea(equipo.nombre, equipo.direccion); }
                             }
                         }

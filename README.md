@@ -154,10 +154,10 @@ cargo run -p nexus-app
 
 ### Descargas de prueba
 
-La última versión de prueba es [`v0.2.0-beta.2`](https://github.com/Sebitoshi/nexus-ai/releases/tag/v0.2.0-beta.2):
+La última versión de prueba es [`v0.2.0-beta.5`](https://github.com/Sebitoshi/nexus-ai/releases/tag/v0.2.0-beta.5):
 
-- [`Nexus-Windows-x64.zip`](https://github.com/Sebitoshi/nexus-ai/releases/download/v0.2.0-beta.2/Nexus-Windows-x64.zip): `nexus-ai.exe` con la tarjeta **Conectar VS Code** en la pantalla principal y la carpeta `nexus-runtime`. No incluye modelos; se descargan desde **Chat**.
-- [`Nexus-Android-LAN.apk`](https://github.com/Sebitoshi/nexus-ai/releases/download/v0.2.0-beta.2/Nexus-Android-LAN.apk): app Android ARM64 con pestañas **Chat**, **Dispositivo** y **LAN**; esta última lista los equipos de la Wi-Fi y permite mostrarse en la red.
+- [`Nexus-Android-LAN.apk`](https://github.com/Sebitoshi/nexus-ai/releases/download/v0.2.0-beta.5/Nexus-Android-LAN.apk): app Android ARM64 con pestañas **Chat**, **Dispositivo** y **LAN**; modos Consumidor, Colaborador e Híbrido; catálogo de 4 IA; «Aportar recursos a la red» sin contraseñas ni códigos.
+- [`Nexus-Windows-x64.zip`](https://github.com/Sebitoshi/nexus-ai/releases/download/v0.2.0-beta.2/Nexus-Windows-x64.zip): `nexus-ai.exe` con la tarjeta **Conectar VS Code** en la pantalla principal y la carpeta `nexus-runtime` (sigue en la release beta.2). No incluye modelos; se descargan desde **Chat**.
 
 ---
 

@@ -32,8 +32,21 @@ public class Main extends Activity {
     static final int TENUE = 0xffa6b7cd;
     static final int ACENTO = 0xff61e5ce;
     static final int PELIGRO = 0xfff87171;
-    static final String MODEL_URL = "https://huggingface.co/Qwen/Qwen2.5-0.5B-Instruct-GGUF/resolve/main/qwen2.5-0.5b-instruct-q4_k_m.gguf";
-    static final String MODEL_HASH = "74a4da8c9fdbcd15bd1f6d01d621410d31c6fc00986f5eb687824e7b93d7a9db";
+    // {nombre visible, archivo, URL, SHA-256}
+    static final String[][] MODELOS = {
+        {"Qwen 2.5 · 0.5B · 491 MB", "qwen2.5-0.5b-instruct-q4_k_m.gguf",
+            "https://huggingface.co/Qwen/Qwen2.5-0.5B-Instruct-GGUF/resolve/main/qwen2.5-0.5b-instruct-q4_k_m.gguf",
+            "74a4da8c9fdbcd15bd1f6d01d621410d31c6fc00986f5eb687824e7b93d7a9db"},
+        {"Qwen 2.5 · 1.5B · 1,12 GB", "qwen2.5-1.5b-instruct-q4_k_m.gguf",
+            "https://huggingface.co/Qwen/Qwen2.5-1.5B-Instruct-GGUF/resolve/main/qwen2.5-1.5b-instruct-q4_k_m.gguf",
+            "6a1a2eb6d15622bf3c96857206351ba97e1af16c30d7a74ee38970e434e9407e"},
+        {"Qwen 2.5 · 3B · 2,10 GB", "qwen2.5-3b-instruct-q4_k_m.gguf",
+            "https://huggingface.co/Qwen/Qwen2.5-3B-Instruct-GGUF/resolve/main/qwen2.5-3b-instruct-q4_k_m.gguf",
+            "626b4a6678b86442240e33df819e00132d3ba7dddfe1cdc4fbb18e0a9615c62d"},
+        {"Llama 3.2 · 1B · 808 MB", "Llama-3.2-1B-Instruct-Q4_K_M.gguf",
+            "https://huggingface.co/bartowski/Llama-3.2-1B-Instruct-GGUF/resolve/main/Llama-3.2-1B-Instruct-Q4_K_M.gguf",
+            "6f85a640a97cf2bf5b8e764087b1e83da0fdb51d7c9fab7d0fece9385611df83"}
+    };
 
     LinearLayout raiz, panelChat, panelDispositivo, panelLan, mensajes, lanLista;
     ScrollView scrollChat;
@@ -41,8 +54,11 @@ public class Main extends Activity {
     TextView modeloEstado, hostEstado, estadoPc, discovery, lanEstado;
     EditText pcHost, pin, key, q;
     CheckBox visible, hostAllow, web, allow;
-    Spinner limites;
-    TextView botonHost, botonEnviar, botonElegir, botonDescargar;
+    Spinner limites, modelosSpinner;
+    TextView botonHost, botonEnviar, botonElegir, botonDescargar, botonAportar;
+    TextView modoConsumidor, modoColaborador, modoHibrido, modoEstado;
+    int modo; // 0 consumidor, 1 colaborador, 2 hibrido
+    NodoRed nodoRed;
     File modeloSeleccionado;
     boolean modeloDescargando, hostBusy, busy, pcConectado;
     String pcModelo = "";
@@ -165,8 +181,10 @@ public class Main extends Activity {
 
     @Override public void onCreate(Bundle b) {
         super.onCreate(b);
+        modo = prefs().getInt("modo", 0);
         anfitrion = new Host(this);
         construirUi();
+        actualizarModoUi();
         cargarModeloGuardado();
         actualizarEstadoChat();
     }
@@ -330,14 +348,45 @@ public class Main extends Activity {
         scroll.addView(inner, new ScrollView.LayoutParams(ScrollView.LayoutParams.MATCH_PARENT, ScrollView.LayoutParams.WRAP_CONTENT));
         contenedor.addView(scroll, new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.MATCH_PARENT));
 
+        seccion(inner, "Modo de participación");
+        nota(inner, "Consumidor: usa la IA de otros equipos. Colaborador: comparte CPU y RAM. Híbrido: las dos cosas.");
+        LinearLayout filaModo = new LinearLayout(this);
+        filaModo.setOrientation(LinearLayout.HORIZONTAL);
+        modoConsumidor = boton("Consumidor", false, v -> cambiarModo(0));
+        modoColaborador = boton("Colaborador", false, v -> cambiarModo(1));
+        modoHibrido = boton("Híbrido", false, v -> cambiarModo(2));
+        LinearLayout.LayoutParams mlp1 = new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f);
+        filaModo.addView(modoConsumidor, mlp1);
+        LinearLayout.LayoutParams mlp2 = new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f);
+        mlp2.leftMargin = dp(6);
+        filaModo.addView(modoColaborador, mlp2);
+        LinearLayout.LayoutParams mlp3 = new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f);
+        mlp3.leftMargin = dp(6);
+        filaModo.addView(modoHibrido, mlp3);
+        addFull(inner, filaModo);
+        modoEstado = textoBase("", 12, TENUE, false);
+        addFull(inner, modoEstado);
+
         seccion(inner, "Alojar IA en este celular");
-        nota(inner, "El modelo se guarda en este teléfono. Solo se usa CPU y RAM si lo autorizas. Mantén la pantalla activa; al salir se detiene.");
+        nota(inner, "No hace falta iniciar ningún nodo. El modelo se guarda en este teléfono y se muestra en la LAN si activas la visibilidad o al alojar. Solo se usa CPU y RAM si lo autorizas. Mantén la pantalla activa; al salir se detiene.");
         modeloEstado = textoBase("Sin modelo elegido.", 13, TEXTO, false);
         modeloEstado.setTextIsSelectable(true);
         addFull(inner, modeloEstado);
         botonElegir = boton("Elegir archivo GGUF del teléfono", false, v -> elegirModelo());
         addFull(inner, botonElegir);
-        botonDescargar = boton("Descargar Qwen 2.5 0.5B (491 MB)", false, v -> descargarModelo());
+        modelosSpinner = new Spinner(this);
+        String[] etiquetas = new String[MODELOS.length];
+        for (int i = 0; i < MODELOS.length; i++) etiquetas[i] = MODELOS[i][0];
+        modelosSpinner.setAdapter(new ArrayAdapter<String>(this, android.R.layout.simple_spinner_dropdown_item, etiquetas));
+        modelosSpinner.setSelection(Math.max(0, Math.min(MODELOS.length - 1, prefs().getInt("modelo_descarga", 0))));
+        addFull(inner, modelosSpinner);
+        modelosSpinner.setOnItemSelectedListener(new AdapterView.OnItemSelectedListener() {
+            public void onItemSelected(AdapterView<?> parent, View view, int pos, long id) {
+                prefs().edit().putInt("modelo_descarga", pos).apply();
+            }
+            public void onNothingSelected(AdapterView<?> parent) {}
+        });
+        botonDescargar = boton("Descargar la IA elegida", false, v -> descargarModelo());
         addFull(inner, botonDescargar);
         hostAllow = check("Autorizo CPU y RAM para alojar IA y anunciar el modelo en mi LAN privada");
         addFull(inner, hostAllow);
@@ -390,14 +439,18 @@ public class Main extends Activity {
         web = check("Buscar esta pregunta en Bing");
         addFull(inner, web);
 
-        seccion(inner, "Colaborar con el PC");
-        nota(inner, "Solo con un anfitrión de confianza. Recibirás capas del modelo por Wi-Fi. Mantén esta pantalla activa. Salir detiene el cálculo.");
+        seccion(inner, "Colaborar en la LAN");
+        nota(inner, "Comparte CPU y RAM con tu red privada sin contraseñas ni códigos. Otros equipos NEXUS de la misma Wi-Fi podrán enviarte tareas. Mantén esta pantalla activa; al salir se detiene.");
         limites = new Spinner(this);
         limites.setAdapter(new ArrayAdapter<String>(this, android.R.layout.simple_spinner_dropdown_item, new String[]{"256 MiB", "512 MiB", "1024 MiB"}));
         addFull(inner, limites);
-        allow = check("Autorizo usar CPU y RAM durante esta sesión");
+        allow = check("Autorizo usar CPU y RAM de este celular en la red privada");
         addFull(inner, allow);
-        addFull(inner, boton("Aportar recursos", false, v -> aportarRecursos()));
+        allow.setOnCheckedChangeListener((v, on) -> {
+            if (!on && nodoRed != null) detenerNodoRed();
+        });
+        botonAportar = boton("Aportar recursos a la red", false, v -> aportarRecursos());
+        addFull(inner, botonAportar);
 
         seccion(inner, "LAN y VS Code");
         nota(inner, "Para ver los equipos de tu Wi-Fi y mostrarte en la red abre la pestaña LAN. El chat con VS Code se conecta desde el NEXUS AI del PC (Chat → Conectar VS Code).");
@@ -418,7 +471,7 @@ public class Main extends Activity {
         contenedor.addView(scroll, new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.MATCH_PARENT));
 
         seccion(inner, "Equipos en la LAN");
-        nota(inner, "Misma Wi-Fi privada. El PC aparece cuando pulsas «Iniciar nodo» con la autorización marcada; otros celulares aparecen al activar su visibilidad.");
+        nota(inner, "Misma Wi-Fi privada. El PC aparece cuando abre «Ver equipos» o inicia el nodo; otros celulares aparecen al activar su visibilidad o aportar recursos.");
         lanEstado = textoBase("Buscando equipos en la red…", 12, ACENTO, false);
         addFull(inner, lanEstado);
         lanLista = new LinearLayout(this);
@@ -426,10 +479,10 @@ public class Main extends Activity {
         addFull(inner, lanLista);
         addFull(inner, boton("Actualizar lista", false, v -> pintarLan()));
 
-        seccion(inner, "Visibilidad de este celular");
-        visible = check("Mostrar mi celular en la red privada");
+        seccion(inner, "Activar LAN (opcional)");
+        visible = check("Activar LAN: mostrar mi celular en la red privada");
         addFull(inner, visible);
-        discovery = textoBase("Activa la visibilidad en la misma red del PC. Para enviar solo al PC, escribe antes su IP privada en Dispositivo.", 12, TENUE, false);
+        discovery = textoBase("Solo es necesario para que el PC y otros equipos te vean. Usar IA o alojar IA no requiere iniciar ningún nodo. Para enviar solo al PC, escribe antes su IP privada en Dispositivo.", 12, TENUE, false);
         addFull(inner, discovery);
         nota(inner, "El anuncio se envía cada 2 s. Este celular escucha a los demás equipos en UDP 47801. Al salir se desactiva.");
         visible.setOnCheckedChangeListener((v, on) -> announce(on));
@@ -655,6 +708,10 @@ public class Main extends Activity {
         final boolean local = anfitrion != null && anfitrion.isActive();
         String ip = "", hash = "", token = "";
         if (!local) {
+            if (!puedeConsumir()) {
+                estadoChat.setText("Modo Colaborador: cambia a Consumidor o Híbrido para usar IA de otros equipos.");
+                return;
+            }
             if (!datosPcValidos()) {
                 estadoChat.setText("Elige un equipo en LAN o aloja la IA en este celular.");
                 mostrarTab(1);
@@ -864,6 +921,10 @@ public class Main extends Activity {
             Toast.makeText(this, "Finaliza la tarea o detén el alojamiento antes de cambiar de nodo.", Toast.LENGTH_LONG).show();
             return;
         }
+        if (!puedeConsumir()) {
+            Toast.makeText(this, "Modo Colaborador: cambia a Consumidor o Híbrido para usar IA de otros equipos.", Toast.LENGTH_LONG).show();
+            return;
+        }
         cancelarVinculo();
         final int actual = ++intento;
         vinculando = true;
@@ -923,6 +984,10 @@ public class Main extends Activity {
 
     void verificarPc() {
         if (busy || vinculando) return;
+        if (!puedeConsumir()) {
+            estadoPc.setText("Modo Colaborador: cambia a Consumidor o Híbrido para usar IA de otros equipos.");
+            return;
+        }
         if (!datosPcValidos()) {
             estadoPc.setText("Revisa la IP privada, huella de 64 caracteres y clave.");
             return;
@@ -967,23 +1032,99 @@ public class Main extends Activity {
         }).start();
     }
 
+    boolean puedeConsumir() {
+        return modo == 0 || modo == 2;
+    }
+
+    boolean puedeAportar() {
+        return modo == 1 || modo == 2;
+    }
+
+    void actualizarModoUi() {
+        TextView[] botones = {modoConsumidor, modoColaborador, modoHibrido};
+        for (int i = 0; i < botones.length; i++) {
+            if (botones[i] == null) continue;
+            boolean activo = modo == i;
+            botones[i].setBackground(activo ? fondo(ACENTO, 14) : fondoBorde(SUPERFICIE, 14, BORDE, 1));
+            botones[i].setTextColor(activo ? 0xff082329 : TEXTO);
+        }
+        if (modoEstado != null) {
+            modoEstado.setText(modo == 0 ? "Consumidor: puedes usar IA de otros equipos; no compartes recursos."
+                : modo == 1 ? "Colaborador: compartes CPU y RAM en la LAN; no usas IA de otros equipos."
+                : "Híbrido: usas IA de otros equipos y compartes CPU y RAM.");
+        }
+    }
+
+    void cambiarModo(int nuevo) {
+        if (nuevo < 0 || nuevo > 2) return;
+        modo = nuevo;
+        prefs().edit().putInt("modo", modo).apply();
+        if (modo == 0) {
+            if (nodoRed != null) detenerNodoRed();
+            if ((anfitrion != null && anfitrion.isActive()) || hostBusy) detenerHost();
+        }
+        if (modo == 1) cancelarVinculo();
+        actualizarModoUi();
+        actualizarEstadoChat();
+        Toast.makeText(this, "Modo " + (modo == 0 ? "Consumidor" : modo == 1 ? "Colaborador" : "Híbrido"), Toast.LENGTH_SHORT).show();
+    }
+
+    String etiquetaRed() {
+        String label = "Android " + device.substring(8, 12);
+        if (anfitrion != null && anfitrion.isActive() && anfitrion.getUrl().endsWith(":47802")) {
+            String name = anfitrion.getModelName().replaceAll("[^a-zA-Z0-9._-]", "_");
+            label += " - " + name.substring(0, Math.min(40, name.length()));
+        }
+        if (nodoRed != null) label += " - Recursos";
+        return label;
+    }
+
     void aportarRecursos() {
-        int ram = 256 << limites.getSelectedItemPosition();
-        ActivityManager.MemoryInfo info = new ActivityManager.MemoryInfo();
-        getSystemService(ActivityManager.class).getMemoryInfo(info);
-        int n = hilos(allow.isChecked(), Runtime.getRuntime().availableProcessors(), (int) (info.availMem >> 20), ram);
-        if (n == 0) {
-            Toast.makeText(this, "Autoriza el uso y deja 512 MiB libres además del límite.", Toast.LENGTH_LONG).show();
+        if (nodoRed != null) {
+            detenerNodoRed();
             return;
         }
-        allow.setChecked(false);
-        startActivity(new Intent(this, Worker.class).putExtra("threads", n).putExtra("ram", ram).putExtra("allow", true));
+        if (!puedeAportar()) {
+            Toast.makeText(this, "Modo Consumidor: cambia a Colaborador o Híbrido para aportar recursos.", Toast.LENGTH_LONG).show();
+            return;
+        }
+        if (!allow.isChecked()) {
+            Toast.makeText(this, "Marca la autorización para usar CPU y RAM de este celular.", Toast.LENGTH_LONG).show();
+            return;
+        }
+        int ram = 256 << Math.max(0, Math.min(2, limites.getSelectedItemPosition()));
+        int cpu = Math.max(1, Runtime.getRuntime().availableProcessors());
+        NodoRed nuevo = new NodoRed(device, etiquetaRed(), cpu, ram, msg -> runOnUiThread(() ->
+            Toast.makeText(this, msg, Toast.LENGTH_SHORT).show()));
+        try {
+            nuevo.iniciar();
+        } catch (IOException e) {
+            Toast.makeText(this, "No se pudo aportar a la red (puerto 47803 ocupado).", Toast.LENGTH_LONG).show();
+            return;
+        }
+        nodoRed = nuevo;
+        if (botonAportar != null) botonAportar.setText("Dejar de aportar recursos");
+        if (visible != null && !visible.isChecked()) visible.setChecked(true);
+        else announce(true);
+        Toast.makeText(this, "Aportando CPU y RAM a la red privada sin contraseñas.", Toast.LENGTH_LONG).show();
+    }
+
+    void detenerNodoRed() {
+        NodoRed n = nodoRed;
+        nodoRed = null;
+        if (n != null) n.detener();
+        if (botonAportar != null) botonAportar.setText("Aportar recursos a la red");
+        if (visible != null && visible.isChecked()) announce(true);
     }
 
     void alternarHost() {
         if (hostBusy || vinculando || busy) return;
         if (anfitrion != null && anfitrion.isActive()) {
             detenerHost();
+            return;
+        }
+        if (!puedeAportar()) {
+            hostEstado.setText("Modo Consumidor: cambia a Colaborador o Híbrido para alojar IA.");
             return;
         }
         if (modeloSeleccionado == null || !modeloSeleccionado.isFile()) {
@@ -1046,7 +1187,8 @@ public class Main extends Activity {
     }
 
     void detenerHost() {
-        if (visible != null) visible.setChecked(false);
+        if (visible != null && nodoRed == null) visible.setChecked(false);
+        else if (nodoRed != null) announce(true);
         if (anfitrion != null) anfitrion.stop();
         hostBusy = false;
         if (botonHost != null) {
@@ -1078,7 +1220,7 @@ public class Main extends Activity {
             modeloEstado.setText("Modelo: " + modeloSeleccionado.getName() + " · " + mb + " MB");
         } else {
             modeloSeleccionado = null;
-            modeloEstado.setText("Sin modelo elegido. Elige un GGUF o descarga Qwen 0.5B.");
+            modeloEstado.setText("Sin modelo elegido. Elige un GGUF del teléfono o descarga una IA.");
         }
     }
 
@@ -1174,6 +1316,11 @@ public class Main extends Activity {
             Toast.makeText(this, "Detén la IA local antes de cambiar de modelo.", Toast.LENGTH_LONG).show();
             return;
         }
+        int elegido = 0;
+        if (modelosSpinner != null && modelosSpinner.getSelectedItemPosition() >= 0) {
+            elegido = Math.min(MODELOS.length - 1, modelosSpinner.getSelectedItemPosition());
+        }
+        final String[] modelo = MODELOS[elegido];
         modeloDescargando = true;
         botonElegir.setEnabled(false);
         botonDescargar.setEnabled(false);
@@ -1181,10 +1328,10 @@ public class Main extends Activity {
         new Thread(() -> {
             File dir = new File(getFilesDir(), "modelos");
             dir.mkdirs();
-            File dest = new File(dir, "qwen2.5-0.5b-instruct-q4_k_m.gguf");
+            File dest = new File(dir, modelo[1]);
             File tmp = new File(dir, dest.getName() + ".part");
             try {
-                if (dest.isFile() && MODEL_HASH.equalsIgnoreCase(sha256(dest))) {
+                if (dest.isFile() && modelo[3].equalsIgnoreCase(sha256(dest))) {
                     runOnUiThread(() -> {
                         terminarModelo();
                         seleccionarModelo(dest);
@@ -1193,7 +1340,7 @@ public class Main extends Activity {
                     return;
                 }
                 if (dest.isFile()) dest.delete();
-                HttpURLConnection conn = (HttpURLConnection) new URL(MODEL_URL).openConnection();
+                HttpURLConnection conn = (HttpURLConnection) new URL(modelo[2]).openConnection();
                 try {
                     conn.setInstanceFollowRedirects(true);
                     conn.setConnectTimeout(30000);
@@ -1215,14 +1362,14 @@ public class Main extends Activity {
                                 last = now;
                                 final long mb = total / 1048576L;
                                 runOnUiThread(() -> {
-                                    if (!isFinishing()) modeloEstado.setText("Descargando Qwen 0.5B · " + mb + " MB");
+                                    if (!isFinishing()) modeloEstado.setText("Descargando " + modelo[0] + " · " + mb + " MB");
                                 });
                             }
                         }
                     }
                     StringBuilder hex = new StringBuilder();
                     for (byte b : md.digest()) hex.append(String.format(Locale.US, "%02x", b & 255));
-                    if (!MODEL_HASH.equalsIgnoreCase(hex.toString())) {
+                    if (!modelo[3].equalsIgnoreCase(hex.toString())) {
                         tmp.delete();
                         throw new IOException("El archivo no coincide con el original. No se activó.");
                     }
@@ -1310,12 +1457,7 @@ public class Main extends Activity {
                 String result = "Sin red privada. Revisa el Wi-Fi.";
                 try (DatagramSocket socket = new DatagramSocket()) {
                     socket.setBroadcast(true);
-                    String label = "Android " + device.substring(8, 12);
-                    if (anfitrion.isActive() && anfitrion.getUrl().endsWith(":47802")) {
-                        String name = anfitrion.getModelName().replaceAll("[^a-zA-Z0-9._-]", "_");
-                        label += " - " + name.substring(0, Math.min(40, name.length()));
-                    }
-                    byte[] data = Lan.presence(device, label);
+                    byte[] data = Lan.presence(device, etiquetaRed());
                     InetAddress pc = null;
                     if (manual.matches("[0-9]{1,3}([.][0-9]{1,3}){3}")) {
                         InetAddress elegida = InetAddress.getByName(manual);
@@ -1363,6 +1505,7 @@ public class Main extends Activity {
         intento++;
         vinculando = false;
         detenerReceptorLan();
+        if (nodoRed != null) detenerNodoRed();
         if (visible != null) visible.setChecked(false);
         announce(false);
         if ((anfitrion != null && anfitrion.isActive()) || hostBusy) detenerHost();
@@ -1372,6 +1515,7 @@ public class Main extends Activity {
     @Override protected void onDestroy() {
         detenerReceptorLan();
         if (sender != null) sender.interrupt();
+        if (nodoRed != null) { nodoRed.detener(); nodoRed = null; }
         if (anfitrion != null) anfitrion.stop();
         super.onDestroy();
     }

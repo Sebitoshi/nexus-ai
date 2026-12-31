@@ -33,6 +33,8 @@ Paquete de abstracciones del sistema operativo (`Plataforma`) y detección real 
 
 - 2026-12-27 — Por petición expresa se agrega android/AGENTS.md, APK ARM64 experimental y conexión desde src/red.cjs mediante TLS con huella y clave efímera. APK firmado y protocolo probado en loopback, pendiente dispositivo físico.
 
+- 2026-12-30 — src/lib.rs, src/windows.rs, src/red.cjs y src/red.test.cjs · Cliente LAN, certificado local persistente, comprobación de identidad antes de enviar credenciales y autorización por dispositivo. Ejecutar red.test.cjs --pair con NX_OPENSSL.
+
 ## Pendientes
 - [ ] Implementar y verificar Linux y Android (reservados).
 - [ ] Mejorar la memoria de GPU en Windows (por ejemplo con DXGI) porque `AdapterRAM` se limita a 4 GiB.

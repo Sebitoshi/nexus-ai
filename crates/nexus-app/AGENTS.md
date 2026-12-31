@@ -29,6 +29,11 @@ Paquete binario `nexus-ai`. Punto de entrada y capa de aplicación: conecta la i
 - 2026-12-27 — src/main.rs — `mensajes_consulta` lee JSON de `--consulta` con pregunta, hasta tres pares de historial y contexto de selección (recortado a 2500 caracteres); si no es JSON, mantiene una sola pregunta. Prueba `consulta_json_adjunta_historial_y_seleccion`. `nexus-app` pasa 35 pruebas (20 de `app`, 12 de interfaz y 3 de `main`); total del workspace 112.
 - 2026-12-27 — src/pruebas_interfaz.rs — Prueba `la_pantalla_principal_muestra_conectar_vscode` verifica que la tarjeta «Conectar VS Code» está en la pantalla principal. La ventana real y la captura `docs/inicio-autorizado.png` muestran la tarjeta junto a Chat, Recursos y Ver equipos.
 
+- 2026-12-30 — src/app.rs y src/main.rs · Anuncio del modelo activo, solicitudes entrantes, estado de cliente y chat LAN separado del historial local. Actualizar la lista cada dos segundos.
+
+- 2026-12-30 — src/main.rs, src/app.rs y src/pruebas_interfaz.rs · Descubrimiento UDP pasivo al abrir Ver equipos sin autorización ni servidor. El chat remoto sigue al retirar el aporte.
+- 2026-12-30 — src/main.rs, src/app.rs y crates/nexus-p2p/src/nodo.rs · Los modos se aplican en caliente al nodo (`acepta_tareas` compartido con `AtomicBool`); el catálogo suma Qwen 3B y Llama 3.2 1B; compartir IA o CPU/RAM ya no exige «Iniciar nodo» (solo autorización y modo Colaborador/Híbrido), y el PC anuncia el modelo por UDP mientras aloja para que el celular lo vea. `cargo check/test/fmt/clippy` pasan.
+
 ## Pendientes
 - [ ] Temporizador que pase equipos a `Inactivo` sin esperar otro anuncio.
 - [ ] Conectar la pantalla de equipos con consultas de recursos/capacidades a un equipo encontrado.

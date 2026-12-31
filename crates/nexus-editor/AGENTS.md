@@ -14,6 +14,7 @@ Editor de código nativo en Rust + Slint con panel de IA local. Abre y guarda ar
 ## Decisiones
 - 2026-12-30 — Se conecta al motor local con `nexus-ai --consulta` (subproceso), sin modificar el paquete `nexus-ai` ni la aplicación. La ruta del ejecutable se busca con `NEXUS_AI_EXE`, junto al propio ejecutable o en el `PATH`.
 - 2026-12-30 — El archivo abierto se envía como contexto (hasta 2500 caracteres), igual que la extensión de VS Code.
+- 2026-12-30 — `ui/editor.slint` adopta el diseño de Freebuff adaptado a NEXUS: fondo casi negro, acento verde lima `#9efc62`, tipografía monoespaciada, cabecera tipo terminal, cuadro de sesión, mensajes con prefijo `›`/`●` y pie con modelo, archivo y atajo. Sigue conectado a la IA local por `nexus-ai --consulta`.
 
 ## Pendientes
 - [ ] Abrir archivo con diálogo nativo del sistema (hoy se escribe la ruta).

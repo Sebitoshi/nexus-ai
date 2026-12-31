@@ -6,6 +6,7 @@
 
 use std::io;
 use std::net::SocketAddr;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, RwLock};
 
 use tokio::net::{TcpListener, TcpStream};
@@ -34,7 +35,8 @@ pub struct NodoP2p {
     nombre_equipo: String,
     estado: Arc<RwLock<EstadoCompartido>>,
     /// Si el nodo acepta ejecutar tareas para otros nodos (colaborador o híbrido).
-    pub acepta_tareas: bool,
+    /// Se comparte con el servidor para cambiarlo en caliente.
+    acepta_tareas: Arc<AtomicBool>,
 }
 
 impl NodoP2p {
@@ -44,15 +46,24 @@ impl NodoP2p {
             id: id.into(),
             nombre_equipo: nombre_equipo.into(),
             estado: Arc::new(RwLock::new(EstadoCompartido::default())),
-            acepta_tareas: false,
+            acepta_tareas: Arc::new(AtomicBool::new(false)),
         }
     }
 
     /// Indica si el nodo acepta ejecutar tareas para otros nodos.
     pub fn con_aceptacion_tareas(self, acepta: bool) -> Self {
-        let mut nodo = self;
-        nodo.acepta_tareas = acepta;
-        nodo
+        self.establecer_acepta_tareas(acepta);
+        self
+    }
+
+    /// Cambia en caliente si el nodo acepta tareas de otros nodos.
+    pub fn establecer_acepta_tareas(&self, acepta: bool) {
+        self.acepta_tareas.store(acepta, Ordering::Relaxed);
+    }
+
+    /// Indica si el nodo acepta ejecutar tareas para otros nodos.
+    pub fn acepta_tareas(&self) -> bool {
+        self.acepta_tareas.load(Ordering::Relaxed)
     }
 
     /// El propietario autoriza compartir los recursos indicados.
@@ -306,7 +317,7 @@ async fn atender_conexion(nodo: Arc<NodoP2p>, mut flujo: TcpStream) -> io::Resul
 }
 
 fn construir_respuesta_tarea(nodo: &NodoP2p, tarea: v1::SolicitudTarea) -> v1::RespuestaTarea {
-    if !nodo.acepta_tareas || !nodo.autorizado() {
+    if !nodo.acepta_tareas() || !nodo.autorizado() {
         return v1::RespuestaTarea {
             id_tarea: tarea.id_tarea,
             id_nodo_ejecutor: nodo.id.clone(),

@@ -13,8 +13,10 @@ Paquetes del workspace de Cargo. El manifiesto raíz define los miembros, la ver
 | `nexus-p2p` | Librería `nexus_p2p` | Hecho (v1) | Nodo P2P por TCP con Protocol Buffers (recursos y capacidades resumidas) y descubrimiento UDP | `nexus-p2p/AGENTS.md` |
 | `nexus-ai` | Librería `nexus_ai_engine` | Hecho | Motor de IA con modelos locales (`llama.cpp`) | `nexus-ai/AGENTS.md` |
 | `nexus-vscode` | Librería `nexus_vscode` | Hecho | Extensión e integración con VS Code | `nexus-vscode/AGENTS.md` |
+| `nexus-editor` | Binario `nexus-editor` | Hecho (v1) | Editor de código con Slint y panel de IA local conectado por `nexus-ai --consulta` | `nexus-editor/AGENTS.md` |
 
 ## Decisiones
+- 2026-12-30 — Nuevo paquete `nexus-editor` (binario `nexus-editor`) para el editor de código con IA local. Se conecta al motor con el subproceso `nexus-ai --consulta`; no modifica `nexus-ai` ni la aplicación.
 - 2026-12-27 — Reorganización en Cargo Workspaces con `resolver = "3"`, versión y edición compartidas (`0.1.0`, 2021).
 - 2026-12-27 — El binario se llama `nexus-ai` y lo genera el paquete `nexus-app`. El motor se llama `nexus-ai` como paquete y `nexus_ai_engine` como librería para no confundirlos.
 - 2026-12-27 — Los módulos centrales (`nexus-p2p`, `nexus-ai`, `nexus-resources`) no dependen de Windows ni de Slint.

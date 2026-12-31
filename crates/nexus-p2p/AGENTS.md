@@ -26,6 +26,10 @@ Paquete del nodo P2P para la red local (LAN sin Internet): mensajes con Protocol
 - 2026-12-27 — Verificado en Windows el 2026-12-27: 21 pruebas en este paquete.
 - 2026-12-27 — Prueba de compatibilidad: los bytes que arma `android/Lan.java` (`presence`) se decodifican con `Anuncio::decodificar` (versión 1, id `android-…`, nombre `Android xxxx`, puerto 47803).
 
+- 2026-12-30 — src/descubrimiento.rs · El anuncio UDP incluye el nombre del modelo solo al alojarlo. No otorga confianza.
+
+- 2026-12-30 — src/descubrimiento.rs · Mantener la escucha tras un rechazo UDP de un destino.
+
 ## Pendientes
 - [ ] Reemplazar o ampliar el transporte con rust-libp2p y Quinn; verificar su compilación con MSVC en Windows.
 - [ ] Usar `Latido` para detectar nodos conectados.

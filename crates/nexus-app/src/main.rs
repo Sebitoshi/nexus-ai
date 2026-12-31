@@ -91,26 +91,41 @@ fn aplicar_mensajes_chat(window: &MainWindow, lista: &[MensajeChat]) {
 
 struct Modelo {
     nombre: &'static str,
-    escala: &'static str,
+    archivo: &'static str,
+    repo: &'static str,
     hash: &'static str,
 }
 
-const MODELOS: [Modelo; 2] = [
+const MODELOS: [Modelo; 4] = [
     Modelo {
         nombre: "Qwen 2.5 · 0.5B · 491 MB",
-        escala: "0.5",
+        archivo: "qwen2.5-0.5b-instruct-q4_k_m.gguf",
+        repo: "Qwen/Qwen2.5-0.5B-Instruct-GGUF",
         hash: "74a4da8c9fdbcd15bd1f6d01d621410d31c6fc00986f5eb687824e7b93d7a9db",
     },
     Modelo {
         nombre: "Qwen 2.5 · 1.5B · 1,12 GB",
-        escala: "1.5",
+        archivo: "qwen2.5-1.5b-instruct-q4_k_m.gguf",
+        repo: "Qwen/Qwen2.5-1.5B-Instruct-GGUF",
         hash: "6a1a2eb6d15622bf3c96857206351ba97e1af16c30d7a74ee38970e434e9407e",
+    },
+    Modelo {
+        nombre: "Qwen 2.5 · 3B · 2,10 GB",
+        archivo: "qwen2.5-3b-instruct-q4_k_m.gguf",
+        repo: "Qwen/Qwen2.5-3B-Instruct-GGUF",
+        hash: "626b4a6678b86442240e33df819e00132d3ba7dddfe1cdc4fbb18e0a9615c62d",
+    },
+    Modelo {
+        nombre: "Llama 3.2 · 1B · 808 MB",
+        archivo: "Llama-3.2-1B-Instruct-Q4_K_M.gguf",
+        repo: "bartowski/Llama-3.2-1B-Instruct-GGUF",
+        hash: "6f85a640a97cf2bf5b8e764087b1e83da0fdb51d7c9fab7d0fece9385611df83",
     },
 ];
 
 impl Modelo {
     fn archivo(&self) -> String {
-        format!("qwen2.5-{}b-instruct-q4_k_m.gguf", self.escala)
+        self.archivo.to_owned()
     }
     fn instalar(
         &self,
@@ -126,8 +141,8 @@ impl Modelo {
         let resultado = (|| {
             if nueva {
                 let url = format!(
-                    "https://huggingface.co/Qwen/Qwen2.5-{}B-Instruct-GGUF/resolve/main/{}",
-                    self.escala,
+                    "https://huggingface.co/{}/resolve/main/{}",
+                    self.repo,
                     self.archivo()
                 );
                 plataforma.descargar_gguf(&url, &tmp, progreso)?;
@@ -211,6 +226,17 @@ fn refrescar_lan(w: &MainWindow, estado: &mut EstadoAplicacion) {
             }
         }
         if let Some(socket) = &estado.receptor {
+            // También anuncia la presencia del PC para que los celulares lo vean,
+            // desde otro socket para no mezclar errores de envío con la recepción.
+            if let (Ok(destino), Ok(emisor)) = (
+                app::destino_difusion().parse::<SocketAddr>(),
+                std::net::UdpSocket::bind("0.0.0.0:0"),
+            ) {
+                let _ = emisor.set_broadcast(true);
+                let (_, nombre_equipo) = app::identidad_nodo();
+                let anuncio = Anuncio::nuevo(estado.id_nodo.clone(), nombre_equipo, 47800);
+                let _ = emisor.send_to(&anuncio.codificar(), destino);
+            }
             let mut buf = [0u8; 1024];
             for _ in 0..64 {
                 let (n, origen) = match socket.recv_from(&mut buf) {
@@ -290,11 +316,8 @@ fn opciones_red(
     anfitrion: bool,
 ) -> Result<nexus_platform::OpcionesRed, String> {
     use nexus_resources::TipoRecurso;
-    if estado.nodo.is_none()
-        || !estado.admin.autorizado()
-        || !app::acepta_tareas_segun_modo(&estado.almacen)
-    {
-        return Err("Elige Colaborador o Híbrido, autoriza los recursos e inicia el nodo.".into());
+    if !estado.admin.autorizado() || !app::acepta_tareas_segun_modo(&estado.almacen) {
+        return Err("Elige Colaborador o Híbrido y autoriza los recursos.".into());
     }
     let foto = estado
         .admin
@@ -467,6 +490,35 @@ fn conectar_red(w: &MainWindow, estado: &Arc<Mutex<EstadoAplicacion>>) {
         w.set_anfitrion(anfitrion);
         w.set_servicio_activo(true);
         w.set_acceso_red("Preparando conexión…".into());
+        if anfitrion {
+            // Anuncia la IA en la LAN sin necesidad de iniciar el nodo P2P.
+            let control_anuncio = Arc::clone(&estado);
+            let (id_nodo, nombre_equipo) = app::identidad_nodo();
+            let corto: String = publicado.chars().take(80).collect();
+            let etiqueta = if corto.is_empty() {
+                format!("{nombre_equipo} · IA")
+            } else {
+                format!("{nombre_equipo} · {corto}")
+            };
+            std::thread::spawn(move || loop {
+                let vigente = candado(&control_anuncio)
+                    .servicio
+                    .as_ref()
+                    .is_some_and(|p| p.id() == id);
+                if !vigente {
+                    break;
+                }
+                if let (Ok(destino), Ok(emisor)) = (
+                    app::destino_difusion().parse::<SocketAddr>(),
+                    std::net::UdpSocket::bind("0.0.0.0:0"),
+                ) {
+                    let _ = emisor.set_broadcast(true);
+                    let anuncio = Anuncio::nuevo(id_nodo.clone(), etiqueta.clone(), 47802);
+                    let _ = emisor.send_to(&anuncio.codificar(), destino);
+                }
+                std::thread::sleep(Duration::from_secs(2));
+            });
+        }
         let destino = w.as_weak();
         let control = Arc::clone(&estado);
         std::thread::spawn(move || {
@@ -1250,8 +1302,12 @@ pub(crate) fn conectar_ventana_con_almacen(
                     cerrar_red(&mut guard, &window);
                 }
                 aplicar_modo_ventana(&window, guardado);
+                let acepta = app::acepta_tareas_segun_modo(&guard.almacen);
+                if let Some(nodo) = &guard.nodo {
+                    nodo.aplicar_acepta_tareas(acepta);
+                }
                 let aviso = if guard.nodo.is_some() {
-                    "Guardado · reinicia el nodo para aplicar"
+                    "Guardado · aplicado al nodo"
                 } else {
                     "Guardado"
                 };

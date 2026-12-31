@@ -46,6 +46,11 @@ Paquete de interfaz de usuario con Slint. La ventana `MainWindow` está en `ui/m
 
 - 2026-12-30 — ui/movil.html · Chat adaptable azul y turquesa, estado del modelo, copiar respuesta y protección del historial al cambiar de clave. Prueba de lógica con servidor simulado.
 
+- 2026-12-30 — ui/main.slint · Usar IA desde Equipos, revisar solicitudes en Chat, desconectar, revocar y ocultar el acceso manual por defecto.
+
+- 2026-12-30 — ui/main.slint · Ver equipos explica cómo consumir una IA sin aportar recursos.
+- 2026-12-30 — ui/main.slint · Botones de modo con estado seleccionado, «Enviar tarea» habilitado para Android y nota que indica que «Iniciar nodo» es opcional para usar la IA en la LAN.
+
 ## Pendientes
 - [x] 2026-12-27 — Selector en Chat con tamaño, descarga, progreso en MB y activación de modelos instalados.
 - [ ] Mostrar el historial de autorizaciones.
