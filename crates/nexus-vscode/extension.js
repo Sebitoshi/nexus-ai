@@ -593,7 +593,7 @@ aplicarModo('chat');actualizarEstado();vscode.postMessage({type:'ready'});
       let aplicados=0;
       for(let i=0;i<tareas.length;i++){
         post({type:'agent-paso',text:'Tarea '+(i+1)+'/'+tareas.length+': '+tareas[i]});
-        const respuesta=await consultar(promptCambios(q,tareas[i],raiz,objetivo,activo,archivos),700,180000);
+        const respuesta=await consultar(promptCambios(q,tareas[i],raiz,objetivo,activo,archivos),1200,180000);
         const cambios=parsearCambios(respuesta);
         if(!cambios.length){
           post({type:'agent-aviso',text:'Tarea '+(i+1)+': el modelo no devolvió cambios aplicables. Respuesta: '+respuesta.slice(0,300)});

@@ -174,11 +174,6 @@ impl MotorIA for MotorLlamaCpp {
         let model = LlamaModel::load_from_file(backend, &self.ruta_modelo, &model_params)
             .map_err(|e| ErrorMotor::CargaInvalida(format!("no se pudo cargar el modelo: {e}")))?;
 
-        let ctx_params = LlamaContextParams::default();
-        let mut ctx = model
-            .new_context(backend, ctx_params)
-            .map_err(|e| ErrorMotor::CargaInvalida(format!("no se pudo crear el contexto: {e}")))?;
-
         let vocab = model.vocab();
         let tokens = vocab.tokenize(prompt.as_bytes(), true, true);
         if tokens.is_empty() {
@@ -186,6 +181,36 @@ impl MotorIA for MotorLlamaCpp {
                 "el prompt no produjo tokens",
             )));
         }
+
+        // El contexto por defecto de llama.cpp es de 512 tokens (poco para el
+        // agente de VS Code y para respuestas largas). Se ajusta al tamaño
+        // necesario: entrada + tokens a generar, entre 2048 y 8192 tokens.
+        const MIN_CTX: usize = 2048;
+        const MAX_CTX: usize = 8192;
+        const MARGEN: usize = 16;
+        let tope = (model.n_ctx_train() as usize).clamp(512, MAX_CTX);
+        let minimo = MIN_CTX.min(tope);
+        let deseado = tokens
+            .len()
+            .saturating_add(self.max_tokens)
+            .saturating_add(MARGEN + 16);
+        let n_ctx = deseado
+            .div_ceil(256)
+            .saturating_mul(256)
+            .clamp(minimo, tope);
+        if tokens.len() + MARGEN > n_ctx {
+            return Err(ErrorMotor::CargaInvalida(format!(
+                "Mensaje demasiado largo para el contexto del modelo ({} tokens de entrada; máximo {n_ctx})",
+                tokens.len()
+            )));
+        }
+        let ctx_params = LlamaContextParams::default()
+            .with_n_ctx(std::num::NonZeroU32::new(n_ctx as u32))
+            .with_n_batch(n_ctx as u32);
+        let mut ctx = model
+            .new_context(backend, ctx_params)
+            .map_err(|e| ErrorMotor::CargaInvalida(format!("no se pudo crear el contexto: {e}")))?;
+
         self.entrada
             .store(tokens.len(), std::sync::atomic::Ordering::Relaxed);
         self.generados
@@ -205,17 +230,14 @@ impl MotorIA for MotorLlamaCpp {
             LlamaSampler::temp(0.65),
             LlamaSampler::dist(42),
         ]);
-        if tokens.len() + self.max_tokens > ctx.n_ctx() as usize
-            || tokens.len() > ctx.n_batch() as usize
-        {
-            return Err(ErrorMotor::CargaInvalida(
-                "Mensaje demasiado largo para el contexto del modelo".into(),
-            ));
-        }
+        let max_gen = self
+            .max_tokens
+            .min(n_ctx.saturating_sub(tokens.len() + MARGEN))
+            .max(1);
         let mut output: Vec<u8> = Vec::new();
         let base = tokens.len() as i32;
 
-        for i in 0..self.max_tokens {
+        for i in 0..max_gen {
             let token = sampler.sample(&ctx, -1);
             if vocab.is_eog(token) {
                 break;

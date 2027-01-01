@@ -20,6 +20,8 @@ Paquete del motor de IA distribuida con modelos locales: carga de modelos y repa
 
 - 2026-12-27 — src/lib.rs — Muestreo con penalización de repetición y conteo de tokens generados. Se quita una conversión innecesaria a `i32` para dejar `cargo clippy` sin avisos.
 
+- 2027-01-01 — `MotorLlamaCpp::ejecutar` ajusta el contexto de llama.cpp al tamaño necesario (entrada + tokens a generar + margen, redondeado a 256, mínimo 2048 y máximo 8192 tokens, sin superar el contexto de entrenamiento del modelo) y fija `n_batch` igual al contexto. Antes usaba el valor por defecto de 512 tokens, que hacía fallar el agente de VS Code con «Mensaje demasiado largo para el contexto del modelo». Si la entrada no cabe en el máximo, devuelve el error con el número de tokens. Comprobado con `--consulta` real usando ~2800 tokens de entrada y 700 tokens de salida.
+
 ## Pendientes
 - [ ] Definir cómo se reparten las tareas entre nodos autorizados.
 - [ ] Registrar el uso de CPU, GPU y memoria de cada tarea.

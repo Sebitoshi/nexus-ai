@@ -251,6 +251,8 @@ El proyecto está organizado en Cargo Workspaces (`crates/`). Los comandos se ej
 
 - 2027-01-01 — Conexión manual en «Ver equipos» del PC: botón «Conexión manual · editar huella y clave» con campos para IP/URL del anfitrión, huella SHA-256 y clave de la sesión. `red.cjs` añade `connectKey` (verifica la huella fijada y usa `Authorization: Bearer clave` en `/modelos` y `/chat`); `OpcionesRed` lleva `clave` y `huella` y Windows las pasa como `NX_REMOTE_KEY` y `NX_REMOTE_PIN`. Si falla, el error se muestra en la tarjeta y se vuelve a «Ver equipos»; al conectar, abre Chat. `cargo check/test/fmt/clippy` y la prueba Node de emparejamiento (con `connectKey`) pasan; falta probar entre PC y teléfono reales.
 
+- 2027-01-01 — Corregido «Mensaje demasiado largo para el contexto del modelo» en el agente de VS Code: `MotorLlamaCpp` usa contexto dinámico de 2048 a 8192 tokens (antes 512) y la extensión 0.4.1 pide hasta 1200 tokens por tarea. Probado con `--consulta` real sobre ~2800 tokens de entrada y 700 de salida, y extensión 0.4.1 instalada con `--conectar-vscode`.
+
 - 2027-01-01 — App de escritorio: pantalla «Actualizaciones» con versión instalada, estado con punto de color y botón «Buscar actualización» que usa `actualizar.cjs` firmado. `cargo check`, `cargo test`, `cargo fmt --check` y `cargo clippy` pasan; falta probar la descarga e instalación real desde la pantalla.
 
 - 2027-01-01 — Beta 10 (código 12): rediseño del apartado «Actualizaciones» en Android. APK `Nexus-Mobile-12.apk` (12 330 194 bytes, SHA-256 `eb58715a95b60004bc49a0bcb9bfb9c914e3f29dc448f19459117394b3b42c3b`) publicado en la release `v0.2.0-beta.10`. Falta probar en teléfono físico.
