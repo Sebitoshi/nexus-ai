@@ -805,6 +805,12 @@ fn conectar_modelos(w: &MainWindow) {
 
 fn motor_chat() -> Result<Box<dyn nexus_ai_engine::MotorIA + Send + std::panic::UnwindSafe>, String>
 {
+    motor_chat_con(300)
+}
+
+fn motor_chat_con(
+    max_tokens: usize,
+) -> Result<Box<dyn nexus_ai_engine::MotorIA + Send + std::panic::UnwindSafe>, String> {
     #[cfg(feature = "llama")]
     {
         let base = carpeta_modelos();
@@ -819,7 +825,7 @@ fn motor_chat() -> Result<Box<dyn nexus_ai_engine::MotorIA + Send + std::panic::
             .ok_or("Elige una IA y pulsa Descargar y usar.")?;
         Ok(Box::new(nexus_ai_engine::MotorLlamaCpp::nuevo(
             ruta.to_string_lossy(),
-            300,
+            max_tokens.max(64),
         )))
     }
     #[cfg(not(feature = "llama"))]
@@ -904,6 +910,18 @@ fn mensajes_consulta(entrada: &str) -> Vec<MensajeChat> {
     }]
 }
 
+/// Límite de tokens pedido por `--consulta` (el agente pide más para devolver código).
+fn max_tokens_consulta(entrada: &str) -> usize {
+    if entrada.trim_start().starts_with('{') {
+        if let Ok(datos) = serde_json::from_str::<serde_json::Value>(entrada.trim()) {
+            if let Some(n) = datos["max_tokens"].as_u64() {
+                return (n as usize).clamp(64, 1200);
+            }
+        }
+    }
+    300
+}
+
 fn responder(motor: &dyn nexus_ai_engine::MotorIA, prompt: &str) -> Result<String, String> {
     let bytes = motor
         .ejecutar("chat", prompt.as_bytes())
@@ -977,6 +995,14 @@ fn chat_ejecuta_motor_y_descarta_turnos_fallidos() {
     }
     assert_eq!(responder(&Prueba, &prompt).unwrap(), "Bien");
     assert!(responder(&nexus_ai_engine::MotorTexto, &prompt).is_err());
+}
+
+#[test]
+fn consulta_acepta_un_limite_de_tokens_acotado() {
+    assert_eq!(max_tokens_consulta(r#"{"q":"x","max_tokens":900}"#), 900);
+    assert_eq!(max_tokens_consulta(r#"{"q":"x","max_tokens":99999}"#), 1200);
+    assert_eq!(max_tokens_consulta(r#"{"q":"x","max_tokens":1}"#), 64);
+    assert_eq!(max_tokens_consulta("pregunta simple"), 300);
 }
 
 #[test]
@@ -1675,7 +1701,8 @@ fn main() -> Result<(), slint::PlatformError> {
     if std::env::args().nth(1).as_deref() == Some("--consulta") {
         let entrada = std::io::read_to_string(std::io::stdin()).unwrap_or_default();
         let prompt = prompt_chat(&mensajes_consulta(&entrada));
-        match motor_chat().and_then(|m| responder(m.as_ref(), &prompt)) {
+        let max_tokens = max_tokens_consulta(&entrada);
+        match motor_chat_con(max_tokens).and_then(|m| responder(m.as_ref(), &prompt)) {
             Ok(r) => println!("{r}"),
             Err(e) => {
                 eprintln!("{e}");

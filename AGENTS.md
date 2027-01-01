@@ -239,6 +239,8 @@ El proyecto está organizado en Cargo Workspaces (`crates/`). Los comandos se ej
 
 - 2027-01-01 — NEXUS AI Mobile beta 6 inicia una línea Android con firma persistente y búsqueda y descarga opcionales desde GitHub Releases. Ver android/AGENTS.md.
 
+- 2027-01-01 — Extensión VS Code 0.4.0 con modo **Agente**: plan de tareas, permiso antes de aplicar cada cambio (diferencia antes/después) y permiso antes de compilar. `--consulta` acepta `max_tokens` (64 a 1200) para el agente. `node --check`, pruebas Node de utilidades y `cargo check/test/fmt/clippy` pasan; falta probar el flujo completo en VS Code con un modelo real.
+
 - 2027-01-01 — Nombre del dispositivo editable en la app de escritorio y en Android (beta 11, código 13). En PC se guarda en `nombre_equipo.txt` junto a `nexus.db`; en Android en preferencias. Se usa en anuncios, nodo y portada. Publicada la release `v0.2.0-beta.11` con `Nexus-Mobile-13.apk` (12 334 290 bytes, SHA-256 `4b78eb769dad558de7432cd2be81da63d21b163d30a46aa8e4cd9e8e6725de1e`), `Nexus-Setup-13.exe` (95 980 544 bytes, SHA-256 `b496922ba979ae2d851a3f07cf5ae8f3995262fd11fdcfec8ad133ed399c5111`) y su `.sig`. `cargo check/test/fmt/clippy` y `node publicar.cjs` pasan. Pendiente probar en teléfono físico y la instalación real del EXE.
 
 - 2027-01-01 — App de escritorio: pantalla «Actualizaciones» con versión instalada, estado con punto de color y botón «Buscar actualización» que usa `actualizar.cjs` firmado. `cargo check`, `cargo test`, `cargo fmt --check` y `cargo clippy` pasan; falta probar la descarga e instalación real desde la pantalla.

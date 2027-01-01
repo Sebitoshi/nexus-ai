@@ -8,10 +8,11 @@ Paquete de integración con VS Code: puente local entre la extensión de VS Code
 |---|---|---|---|
 | `Cargo.toml` | Hecho | Paquete `nexus-vscode`, librería `nexus_vscode`, sin dependencias todavía. | 2026-12-27 |
 | `src/lib.rs` | Hecho | Incluye `extension.js` y `package.json` como recursos embebidos. | 2026-12-27 |
-| `extension.js` | Hecho | Extensión 0.3.0: barra de estado, `WebviewPanel` de chat en pestaña propia (historial, sugerencias, cola, «Nuevo chat») y comando para preguntar sobre la selección. Ejecuta `nexus-ai.exe --consulta` con JSON (pregunta, últimos turnos y contexto). | 2026-12-27 |
-| `package.json` | Hecho | Manifiesto de `nexus-local` 0.3.0 con comandos `nexus.chat` y `nexus.preguntar`. | 2026-12-27 |
+| `extension.js` | Hecho | Extensión 0.4.0: barra de estado, `WebviewPanel` con modos **Chat** y **Agente** en pestaña propia. El agente crea un plan de tareas, pide aprobación, propone cambios (diferencia antes/después) y solo los aplica tras «Aplicar cambio». Al terminar pregunta antes de ejecutar `cargo check` o `npm run build`. Límites: solo edita dentro de la carpeta del proyecto y no toca `.git`, `node_modules`, `target` ni `.freebuff`. Utilidades puras marcadas entre `<agente-utilidades>` para pruebas con Node. | 2027-01-01 |
+| `package.json` | Hecho | Manifiesto de `nexus-local` 0.4.0 con comandos `nexus.chat`, `nexus.agente` y `nexus.preguntar`, y botón `nexus.agente` en la barra del editor. | 2027-01-01 |
 
 ## Decisiones
+- 2027-01-01 — Agente en la extensión sin dependencias nuevas: el modelo local (`--consulta` con `max_tokens` acotado a 1200) devuelve un plan numerado de hasta 5 tareas y luego cambios en JSON `{cambios:[{ruta,buscar,reemplazar}]}` (o bloque `ARCHIVO:` + cerrado). La extensión valida rutas, muestra cada propuesta y espera permiso antes de aplicar y antes de compilar. `--consulta` acepta `max_tokens` opcional en el JSON (por defecto 300). Verificado con `node --check`, pruebas Node de las utilidades y `cargo`; falta probar el flujo completo en VS Code con un modelo real.
 - 2026-12-27 — El puente será local; no saldrá de la máquina.
 - 2026-12-27 — Los mensajes usan Protocol Buffers.
 - 2026-12-27 — La integración se prueba primero en Windows.
