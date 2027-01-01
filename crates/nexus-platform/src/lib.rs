@@ -82,6 +82,11 @@ pub trait Plataforma: Send + Sync {
     fn metricas_equipo(&self) -> MetricasEquipo {
         MetricasEquipo::default()
     }
+
+    /// Abre un diálogo para elegir una carpeta de trabajo. Devuelve `None` si se cancela.
+    fn elegir_carpeta(&self) -> Option<String> {
+        None
+    }
 }
 
 /// Nombre de la carpeta de datos de la aplicación.

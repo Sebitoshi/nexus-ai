@@ -13,6 +13,7 @@ Paquete de abstracciones del sistema operativo (`Plataforma`) y detección real 
 | `src/desconocido.rs` | Hecho | Implementación de reserva: datos de entorno y hardware `NoSoportado`. | 2026-12-27 |
 
 ## Decisiones
+- 2027-01-01 — `Plataforma::elegir_carpeta()` abre `FolderBrowserDialog` con PowerShell (`-STA`) en Windows y devuelve la carpeta elegida o `None`; las demás plataformas devuelven `None`.
 - 2027-01-01 — `MetricasEquipo` (CPU, GPU, RAM y RPM) con `Plataforma::metricas_equipo()`: CPU/RAM con un `System` de sysinfo reutilizado; GPU con un proceso PowerShell oculto que consulta `Win32_PerfFormattedData_GPUPerformanceCounters_GPUEngine` cada 2 s y termina al morir el proceso padre; ventilador siempre `None` (Windows no da RPM sin controladores extra). Todo dato ausente queda en `None`.
 - 2026-12-27 — Sin datos inventados: si algo no se detecta vuelve con estado explícito (`NoSoportado`, `NoDisponible` o `Desconocido`).
 - 2026-12-27 — **CPU**: `sysinfo` da nombre comercial, núcleos lógicos y (si el sistema lo informa) núcleos físicos. Se detecta una vez y se guarda en caché porque no cambia mientras corre la app.

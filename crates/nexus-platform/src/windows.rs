@@ -234,6 +234,25 @@ impl Plataforma for Windows {
         }
     }
 
+    fn elegir_carpeta(&self) -> Option<String> {
+        use std::os::windows::process::CommandExt;
+        let guion = "Add-Type -AssemblyName System.Windows.Forms; $d = New-Object System.Windows.Forms.FolderBrowserDialog; $d.Description = 'Elige la carpeta de trabajo de NEXUS AI'; $d.ShowNewFolderButton = $true; if ($d.ShowDialog() -eq [System.Windows.Forms.DialogResult]::OK) { [Console]::Out.WriteLine($d.SelectedPath) }";
+        let salida = std::process::Command::new("powershell.exe")
+            .args(["-STA", "-NoProfile", "-NonInteractive", "-Command", guion])
+            .creation_flags(0x0800_0000)
+            .output()
+            .ok()?;
+        if !salida.status.success() {
+            return None;
+        }
+        let ruta = String::from_utf8_lossy(&salida.stdout).trim().to_string();
+        if ruta.is_empty() || !PathBuf::from(&ruta).is_dir() {
+            None
+        } else {
+            Some(ruta)
+        }
+    }
+
     fn metricas_equipo(&self) -> MetricasEquipo {
         let (cpu_porciento, ram_porciento) = uso_cpu_y_ram();
         iniciar_muestreo_gpu();

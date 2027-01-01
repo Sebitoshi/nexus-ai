@@ -14,6 +14,14 @@ export struct MensajeChat {
     es_aviso: bool,
 }
 
+/// Cambio de archivo propuesto por la IA, pendiente de permiso del usuario.
+export struct CambioPropuesta {
+    ruta: string,
+    accion: string,
+    antes: string,
+    despues: string,
+}
+
 /// Tokens del sistema de diseño oscuro de NEXUS AI.
 /// No usar colores sueltos fuera de este bloque.
 global Tema {
@@ -915,6 +923,16 @@ export component MainWindow inherits Window {
     in-out property <bool> generando: false;
     in-out property <string> estado_ia: "Sin modelo";
     in-out property <bool> ia_disponible: false;
+    in-out property <int> max_tokens_chat: 1024;
+    in-out property <bool> panel_archivos: false;
+    in-out property <bool> archivos_activos: false;
+    in-out property <string> carpeta_trabajo: "";
+    in-out property <string> aviso_archivos: "";
+    in-out property <[CambioPropuesta]> cambios_pendientes;
+    callback elegir_carpeta();
+    callback alternar_archivos();
+    callback aplicar_cambios();
+    callback descartar_cambios();
 
     // Recursos del equipo
     in-out property <string> estado_supervision: "Detenida";
@@ -2168,9 +2186,95 @@ export component MainWindow inherits Window {
                 font-size: 13px;
                 wrap: word-wrap;
             }
-            BotonSecundario {
-                texto: root.panel_red ? "Ocultar conexión" : root.remoto ? "Ver conexión LAN" : "Compartir IA · Celular y otros equipos";
-                pulsado => { root.panel_red = !root.panel_red; }
+            HorizontalLayout {
+                spacing: Tema.espacio_sm;
+
+                Text {
+                    text: "Máximo de tokens por respuesta";
+                    font-size: 12px;
+                    color: Tema.texto_secundario;
+                    horizontal-stretch: 1;
+                    vertical-alignment: center;
+                }
+
+                SpinBox {
+                    width: 136px;
+                    minimum: 64;
+                    maximum: 4096;
+                    value: root.max_tokens_chat;
+                    enabled: !root.generando && !root.servicio_activo && !root.remoto;
+                    edited(nuevo) => { root.max_tokens_chat = nuevo; }
+                }
+            }
+            HorizontalLayout {
+                spacing: Tema.espacio_sm;
+
+                BotonSecundario {
+                    texto: root.panel_red ? "Ocultar conexión" : root.remoto ? "Ver conexión LAN" : "Compartir IA · Celular y otros equipos";
+                    pulsado => { root.panel_red = !root.panel_red; }
+                }
+
+                if !root.remoto: BotonSecundario {
+                    texto: root.archivos_activos ? "Archivos · Activado" : "Archivos del PC";
+                    pulsado => { root.panel_archivos = !root.panel_archivos; }
+                }
+            }
+            if root.panel_archivos && !root.remoto: Tarjeta {
+                VerticalLayout {
+                    padding-left: 12px;
+                    padding-right: 12px;
+                    padding-top: 10px;
+                    padding-bottom: 10px;
+                    spacing: Tema.espacio_sm;
+                    alignment: start;
+
+                    Text {
+                        text: "ARCHIVOS DEL PC · La IA puede proponer archivos nuevos o cambios en una carpeta.";
+                        font-size: 11px;
+                        font-weight: 700;
+                        color: Tema.texto_secundario;
+                        wrap: word-wrap;
+                    }
+
+                    HorizontalLayout {
+                        spacing: Tema.espacio_sm;
+
+                        LineEdit {
+                            horizontal-stretch: 1;
+                            height: 34px;
+                            text <=> root.carpeta_trabajo;
+                            placeholder-text: "Carpeta de trabajo (ejemplo: C:/Users/Tú/proyecto)";
+                            enabled: !root.generando && !root.servicio_activo;
+                        }
+
+                        BotonSecundario {
+                            compacto: true;
+                            texto: "Examinar…";
+                            pulsado => { root.elegir_carpeta(); }
+                        }
+                    }
+
+                    CheckBox {
+                        text: "Permitir que la IA cree y edite archivos en esta carpeta";
+                        checked <=> root.archivos_activos;
+                        enabled: !root.generando && !root.servicio_activo;
+                        toggled => { root.alternar_archivos(); }
+                    }
+
+                    Text {
+                        text: "Nada se escribe sin tu permiso: primero ves la propuesta y luego pulsas «Aplicar cambios».";
+                        font-size: 11px;
+                        color: Tema.texto_tenue;
+                        wrap: word-wrap;
+                    }
+
+                    if root.aviso_archivos != "": Text {
+                        text: root.aviso_archivos;
+                        font-size: 12px;
+                        color: Tema.acento;
+                        wrap: word-wrap;
+                    }
+                }
             }
             if root.panel_red: VerticalLayout {
                 spacing: Tema.espacio_sm;
@@ -2341,6 +2445,90 @@ export component MainWindow inherits Window {
                         if !mensaje.es_usuario: Rectangle {
                             horizontal-stretch: 1;
                             min-width: 72px;
+                        }
+                    }
+                }
+            }
+
+            if root.cambios_pendientes.length > 0: Tarjeta {
+                color_borde: Tema.borde_acento;
+                VerticalLayout {
+                    padding-left: 12px;
+                    padding-right: 12px;
+                    padding-top: 10px;
+                    padding-bottom: 10px;
+                    spacing: Tema.espacio_sm;
+                    alignment: start;
+
+                    Text {
+                        text: "CAMBIOS PROPUESTOS · Revísalos antes de escribir en disco.";
+                        font-size: 11px;
+                        font-weight: 700;
+                        color: Tema.acento;
+                        wrap: word-wrap;
+                    }
+
+                    for cambio in root.cambios_pendientes: Rectangle {
+                        background: Tema.superficie_alt;
+                        border-radius: Tema.radio_sm;
+                        border-width: 1px;
+                        border-color: Tema.borde;
+
+                        VerticalLayout {
+                            padding: 8px;
+                            spacing: 4px;
+                            alignment: start;
+
+                            HorizontalLayout {
+                                spacing: Tema.espacio_sm;
+
+                                Text {
+                                    text: cambio.ruta;
+                                    font-size: 12px;
+                                    font-weight: 600;
+                                    color: Tema.texto;
+                                    horizontal-stretch: 1;
+                                    overflow: elide;
+                                }
+
+                                Text {
+                                    text: cambio.accion;
+                                    font-size: 11px;
+                                    font-weight: 700;
+                                    color: cambio.accion == "Crear" ? Tema.exito : Tema.acento;
+                                    vertical-alignment: center;
+                                }
+                            }
+
+                            if cambio.antes != "": Text {
+                                text: "Antes: " + cambio.antes;
+                                font-size: 11px;
+                                color: Tema.peligro;
+                                wrap: word-wrap;
+                            }
+
+                            Text {
+                                text: "Después: " + cambio.despues;
+                                font-size: 11px;
+                                color: Tema.exito;
+                                wrap: word-wrap;
+                            }
+                        }
+                    }
+
+                    HorizontalLayout {
+                        spacing: Tema.espacio_sm;
+
+                        BotonPrimario {
+                            texto: "Aplicar cambios";
+                            habilitado: !root.generando;
+                            pulsado => { root.aplicar_cambios(); }
+                        }
+
+                        BotonSecundario {
+                            compacto: true;
+                            texto: "Descartar";
+                            pulsado => { root.descartar_cambios(); }
                         }
                     }
                 }

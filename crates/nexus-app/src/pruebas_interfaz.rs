@@ -10,7 +10,7 @@ use i_slint_backend_testing::ElementHandle;
 use crate::conectar_ventana;
 use nexus_resources::AlmacenAutorizaciones;
 use nexus_ui::{Equipo, MainWindow};
-use slint::{ModelRc, VecModel};
+use slint::{Model, ModelRc, VecModel};
 
 const ETIQUETA_CASILLA: &str = "Autorizo compartir los recursos de este equipo";
 const BOTON_INICIAR: &str = "Aportar recursos a la red";
@@ -439,4 +439,25 @@ fn las_metricas_del_inicio_se_muestran_en_la_ventana() {
     assert_eq!(w.get_uso_ram_valor(), "53 %");
     assert_eq!(w.get_ventilador_valor(), "Sin sensor");
     assert!(!w.get_ventilador_con_sensor());
+}
+
+#[test]
+fn chat_permite_mas_tokens_y_muestra_cambios_propuestos() {
+    let w = ventana_de_prueba();
+    assert_eq!(w.get_max_tokens_chat(), 1024);
+    w.set_max_tokens_chat(4096);
+    assert_eq!(w.get_max_tokens_chat(), 4096);
+    w.set_cambios_pendientes(ModelRc::new(VecModel::from(vec![
+        nexus_ui::CambioPropuesta {
+            ruta: "web/index.html".into(),
+            accion: "Crear".into(),
+            antes: "".into(),
+            despues: "<h1>Hola</h1>".into(),
+        },
+    ])));
+    assert_eq!(w.get_cambios_pendientes().row_count(), 1);
+    assert_eq!(
+        w.get_cambios_pendientes().row_data(0).unwrap().ruta,
+        "web/index.html"
+    );
 }
