@@ -2209,8 +2209,8 @@ export component MainWindow inherits Window {
             HorizontalLayout {
                 spacing: Tema.espacio_sm;
 
-                BotonSecundario {
-                    texto: root.panel_red ? "Ocultar conexión" : root.remoto ? "Ver conexión LAN" : "Compartir IA · Celular y otros equipos";
+                if root.remoto: BotonSecundario {
+                    texto: root.panel_red ? "Ocultar conexión" : "Ver conexión LAN";
                     pulsado => { root.panel_red = !root.panel_red; }
                 }
 
