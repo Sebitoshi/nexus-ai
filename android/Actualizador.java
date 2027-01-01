@@ -32,7 +32,7 @@ public final class Actualizador {
         CheckBox automatico = a.check("Buscar y descargar al abrir en redes sin límite de datos");
         automatico.setChecked(a.prefs().getBoolean(AUTO, false));
         a.addFull(panel, automatico);
-        estado = a.textoBase("GitHub · Incluye betas. Android pedirá confirmar la instalación.", 13, Main.TENUE, false);
+        estado = a.textoBase("GitHub · Incluye betas. Android pedirá confirmar la instalación.", 13, a.TENUE, false);
         a.addFull(panel, estado);
         boton = a.boton("Buscar actualización", false, v -> {
             if (listo != null) instalar(); else buscar(true);

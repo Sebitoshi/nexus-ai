@@ -5,14 +5,15 @@ Cliente Android y colaborador ARM64 de NEXUS bajo consentimiento.
 | Archivo | Estado | Qué hace | Última actualización |
 |---|---|---|---|
 | lib.rs | En curso | Control de recursos y servidor RPC GGML | 2026-12-27 |
-| Main.java | En curso | Chat tipo ChatGPT en pestaña propia, pestaña Dispositivo para alojar IA o conectar al PC, pestaña LAN con lista de equipos activos/inactivos por UDP 47801 (receptor y anuncio cada 2 s), autorización explícita de CPU/RAM y envío directo a la IP del PC y ajustes de actualización | 2027-01-01 |
+| Main.java | En curso | Chat tipo ChatGPT en pestaña propia, pestaña Dispositivo para alojar IA o conectar al PC, pestaña LAN con lista de equipos activos/inactivos por UDP 47801 (receptor y anuncio cada 2 s), autorización explícita de CPU/RAM y envío directo a la IP del PC y ajustes de actualización  Beta 7 (9). Tema persistente, icono vectorial, transición de pestañas, mapa de hasta seis equipos y diagnóstico de red. | 2027-01-01 |
 | Lan.java | Hecho | Arma el anuncio v1 de `nexus.proto` (id, nombre, puerto 47803) y lo decodifica con Protocol Buffers; parser estricto con límites de longitud y puerto. Probado con javac/java contra el anuncio PC y Android | 2026-12-27 |
 | Host.java | Hecho | Anfitrión local: inicia `llama-server` ARM64 en 127.0.0.1, sirve HTTPS en 47802 con certificado de AndroidKeyStore, atiende `/`, `/modelos` y `/chat` con clave efímera y comparte el mismo motor con el chat nativo | 2026-12-27 |
 | Worker.java | En curso | Proceso de cálculo y túnel TLS | 2026-12-27 |
-| AndroidManifest.xml | En curso | Permisos y procesos; `usesCleartextTraffic` para el llama-server local en 127.0.0.1; versión 0.2.0-beta.6 (código 8), ai.nexus.mobile y permiso de instalación | 2027-01-01 |
+| AndroidManifest.xml | En curso | Permisos y procesos; `usesCleartextTraffic` para el llama-server local en 127.0.0.1; versión 0.2.0-beta.7 (código 9), ai.nexus.mobile y permiso de instalación  Beta 7 (9). Tema persistente, icono vectorial, transición de pestañas, mapa de hasta seis equipos y diagnóstico de red. | 2027-01-01 |
 | build.ps1 | En curso | Empaquetado y firma persistente; incluye `llama-server` y bibliotecas ARM64 de llama.cpp b13735, `movil.html` como asset, compila `Main.java`, `Lan.java`, `NodoRed.java`, `Host.java` y `Worker.java`, y genera `target/Nexus-Mobile-<versionCode>.apk` | 2027-01-01 |
-| Actualizador.java | Hecho | Consulta versiones públicas, valida APK y abre el instalador de Android. | 2027-01-01 |
+| Actualizador.java | Hecho | Consulta versiones públicas, valida APK y abre el instalador de Android.  Beta 7 (9). Tema persistente, icono vectorial, transición de pestañas, mapa de hasta seis equipos y diagnóstico de red. | 2027-01-01 |
 ## Decisiones
+- 2027-01-01 — Beta 7 (9). Tema persistente, icono vectorial, transición de pestañas, mapa de hasta seis equipos y diagnóstico de red.
 - 2027-01-01 - La beta 6 usa ai.nexus.mobile para convivir con ai.nexus, que usaba claves temporales. No migra datos. Activación en Dispositivo. Consulta al iniciar en red no medida, cada 6 h si no hay novedades. Búsqueda manual también en redes medidas. La instalación requiere confirmación.
 - Firma inicial solo una vez con build.ps1 -InicializarFirma. Conservar y respaldar de forma segura .nexus-release.p12 y NX_SIGN de .env, ambos excluidos de Git. Para cada actualización incrementar versionCode y versionName, ejecutar build.ps1 sin parámetros y adjuntar Nexus-Mobile-<versionCode>.apk sin renombrar a una release pública de Sebitoshi/nexus-ai (incluye pre-releases).
 - 2026-12-27 — Android solicitado explícitamente. Cálculo limitado al primer plano, sin transferencia del GGUF completo.

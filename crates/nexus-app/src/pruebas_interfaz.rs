@@ -371,3 +371,14 @@ fn consumidor_descubre_sin_autorizar_ni_abrir_servidor() {
     assert!(crate::candado(&estado).receptor.is_none());
     std::net::UdpSocket::bind(destino).unwrap();
 }
+
+#[test]
+fn tema_y_mapa_sin_iniciar_nodo() {
+    let w = ventana_de_prueba();
+    elemento(&w, "Modo claro").invoke_accessible_default_action();
+    elemento(&w, "Modo oscuro").invoke_accessible_default_action();
+    w.set_ver_equipos(true);
+    elemento(&w, "Solo lista").invoke_accessible_default_action();
+    elemento(&w, "Mostrar mapa").invoke_accessible_default_action();
+    assert!(!w.get_nodo_activo());
+}

@@ -239,6 +239,23 @@ El proyecto está organizado en Cargo Workspaces (`crates/`). Los comandos se ej
 
 - 2027-01-01 — NEXUS AI Mobile beta 6 inicia una línea Android con firma persistente y búsqueda y descarga opcionales desde GitHub Releases. Ver android/AGENTS.md.
 
+- 2027-01-01 — Beta 7. Interfaz clara y oscura, mapa LAN, diagnóstico, instalación por usuario y publicación local con pruebas.
+
+## Distribución desde Windows
+
+| Archivo | Función |
+|---|---|
+| `Instalar.cs` | Instalador por usuario e inicio de la aplicación y del editor. |
+| `actualizar.cjs` | Comprueba GitHub al abrir desde Inicio si el usuario lo activa. Valida versión y firma Ed25519 antes de instalar. |
+| `empaquetar.ps1` | Empaqueta ejecutables y runtime local. Requiere la clave privada .nexus-windows.pem. Usar -InicializarFirma solo la primera vez. |
+| `publicar.cjs` | Valida y compila. Con --publicar prepara un borrador y publica tras verificar los tres archivos. |
+
+Incrementar versionCode y versionName en android/AndroidManifest.xml para cada entrega. Ejecutar desde la raíz con el entorno de compilación de este PC (Rust MSVC, herramientas Android en TEMP/nxapk, Node, runtime en target/debug/nexus-runtime y Git con OpenSSL). Conservar fuera de Git las claves Android, .env y .nexus-windows.pem y hacer una copia privada. La clave pública de Windows se incorpora al instalador. No regenerar las claves al actualizar.
+
+Usar `node publicar.cjs` para validar sin publicar. Con main limpio y sincronizado, ejecutar `node publicar.cjs --publicar` usando GitHub CLI autenticado o GH_TOKEN del entorno con escritura de contenidos. Si falla la subida, revisar el borrador antes de reintentar. No se publica en cada commit.
+
+El instalador crea accesos en Inicio. Para cambiar la opción de actualización, volver a ejecutar el instalador de la versión actual. El diagnóstico local está en conexion.log junto a nexus.db y en %LOCALAPPDATA%/NexusMobilePC/actualizaciones.log.
+
 ## 7. Cómo se pide un cambio (para quien trabaja aquí)
 
 1. Leer este archivo y el `AGENTS.md` de la carpeta afectada.

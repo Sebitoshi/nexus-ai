@@ -24,14 +24,14 @@ public class Main extends Activity {
     static { System.loadLibrary("nexus"); }
     static native int hilos(boolean permiso, int cpu, int libre, int limite);
 
-    static final int FONDO = 0xff0b1018;
-    static final int PANEL = 0xff101925;
-    static final int SUPERFICIE = 0xff172333;
-    static final int BORDE = 0xff29384a;
-    static final int TEXTO = 0xfff2f6fc;
-    static final int TENUE = 0xffa6b7cd;
-    static final int ACENTO = 0xff61e5ce;
-    static final int PELIGRO = 0xfff87171;
+    int FONDO = 0xff09121d;
+    int PANEL = 0xff102031;
+    int SUPERFICIE = 0xff14283b;
+    int BORDE = 0xff29384a;
+    int TEXTO = 0xfff2f6fc;
+    int TENUE = 0xffa6b7cd;
+    int ACENTO = 0xff61e5ce;
+    int PELIGRO = 0xfff87171;
     // {nombre visible, archivo, URL, SHA-256}
     static final String[][] MODELOS = {
         {"Qwen 2.5 · 0.5B · 491 MB", "qwen2.5-0.5b-instruct-q4_k_m.gguf",
@@ -127,7 +127,7 @@ public class Main extends Activity {
     }
 
     TextView boton(String texto, boolean primario, View.OnClickListener click) {
-        TextView b = textoBase(texto, 14, primario ? 0xff082329 : TEXTO, primario);
+        TextView b = textoBase(texto, 14, primario ? contraste : TEXTO, primario);
         b.setGravity(Gravity.CENTER);
         b.setPadding(dp(14), dp(12), dp(14), dp(12));
         b.setBackground(primario ? fondo(ACENTO, 14) : fondoBorde(SUPERFICIE, 14, BORDE, 1));
@@ -169,7 +169,7 @@ public class Main extends Activity {
     EditText field(String hint, boolean password) {
         EditText e = new EditText(this);
         e.setHint(hint);
-        e.setHintTextColor(0xffa6b7cd);
+        e.setHintTextColor(TENUE);
         e.setTextColor(TEXTO);
         e.setTextSize(15);
         e.setSingleLine(true);
@@ -180,6 +180,13 @@ public class Main extends Activity {
     }
 
     @Override public void onCreate(Bundle b) {
+        claro = prefs().getBoolean("temaClaro", false);
+        if (claro) {
+            setTheme(android.R.style.Theme_Material_Light_NoActionBar);
+            FONDO = 0xffeff4f8; PANEL = 0xffffffff; SUPERFICIE = 0xffe4edf4;
+            BORDE = 0xffc2d3df; TEXTO = 0xff122438; TENUE = 0xff405770;
+            ACENTO = 0xff00776f; PELIGRO = 0xffb5223d; contraste = 0xffffffff;
+        }
         super.onCreate(b);
         modo = prefs().getInt("modo", 0);
         anfitrion = new Host(this);
@@ -187,6 +194,63 @@ public class Main extends Activity {
         actualizarModoUi();
         cargarModeloGuardado();
         actualizarEstadoChat();
+    }
+
+    boolean claro;
+    int contraste = 0xff082329;
+    Mapa mapa;
+
+    // Los botones del mapa usan el mismo emparejamiento que la lista.
+    final class Mapa extends FrameLayout {
+        final android.graphics.Paint tinta = new android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG);
+        Mapa() {
+            super(Main.this);
+            setBackground(fondoBorde(PANEL, 18, BORDE, 1));
+            setWillNotDraw(false);
+        }
+        void mostrar(List<EquipoLan> lista) {
+            removeAllViews();
+            int n = Math.min(6, lista.size());
+            for (int i = 0; i < n; i++) {
+                EquipoLan e = lista.get(i);
+                boolean activo = System.currentTimeMillis() - e.visto <= 6000;
+                TextView t = textoBase(e.nombre, 12, activo ? ACENTO : TENUE, true);
+                t.setGravity(Gravity.CENTER);
+                t.setSingleLine(true);
+                t.setEllipsize(android.text.TextUtils.TruncateAt.END);
+                t.setPadding(dp(6),0,dp(6),0);
+                t.setBackground(fondo(SUPERFICIE, 14));
+                t.setContentDescription(e.nombre + (activo ? " · Usar IA" : " · Inactivo"));
+                if (activo && e.direccion.indexOf(':') == e.direccion.lastIndexOf(':') && e.direccion.contains(":")) {
+                    t.setOnClickListener(v -> vincular(e.direccion.substring(0,e.direccion.indexOf(':'))));
+                }
+                addView(t, new FrameLayout.LayoutParams(dp(90),dp(46)));
+            }
+            invalidate();
+        }
+        @Override protected void onLayout(boolean changed, int l, int t, int r, int b) {
+            for (int i = 0; i < getChildCount(); i++) {
+                double a = 2 * Math.PI * i / getChildCount();
+                int x = (int)((getWidth()/2 - dp(49)) * (1 + Math.cos(a))) + dp(4);
+                int y = (int)((getHeight()/2 - dp(28)) * (1 + Math.sin(a))) + dp(5);
+                getChildAt(i).layout(x,y,x + dp(90),y + dp(46));
+            }
+        }
+        @Override protected void onDraw(android.graphics.Canvas c) {
+            float x = getWidth()/2f, y = getHeight()/2f;
+            tinta.setStrokeWidth(dp(2));
+            tinta.setColor(BORDE);
+            for (int i = 0; i < getChildCount(); i++) {
+                View v = getChildAt(i);
+                c.drawLine(x,y,v.getLeft()+v.getWidth()/2f,v.getTop()+v.getHeight()/2f,tinta);
+            }
+            tinta.setColor(ACENTO);
+            c.drawCircle(x,y,dp(23),tinta);
+            tinta.setTextAlign(android.graphics.Paint.Align.CENTER);
+            tinta.setTextSize(dp(13));
+            tinta.setColor(contraste);
+            c.drawText("Yo",x,y+dp(5),tinta);
+        }
     }
 
     void construirUi() {
@@ -199,8 +263,20 @@ public class Main extends Activity {
         barra.setOrientation(LinearLayout.HORIZONTAL);
         barra.setGravity(Gravity.CENTER_VERTICAL);
         barra.setPadding(dp(14), dp(8), dp(14), dp(8));
-        TextView logo = textoBase("N", 15, 0xff082329, true);
-        logo.setGravity(Gravity.CENTER);
+        View logo = new View(this) {
+            @Override protected void onDraw(android.graphics.Canvas c) {
+                android.graphics.Paint p = new android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG);
+                p.setColor(contraste);
+                p.setStrokeWidth(dp(2));
+                float[] puntos = {15,7,7,22,23,22};
+                for (int i = 0; i < 6; i += 2) {
+                    float x = dp((int)puntos[i]), y = dp((int)puntos[i+1]);
+                    c.drawCircle(x,y,dp(3),p);
+                    c.drawLine(x,y,dp((int)puntos[(i+2)%6]),dp((int)puntos[(i+3)%6]),p);
+                }
+            }
+        };
+
         logo.setBackground(fondo(ACENTO, 12));
         LinearLayout.LayoutParams logoLp = new LinearLayout.LayoutParams(dp(30), dp(30));
         barra.addView(logo, logoLp);
@@ -208,6 +284,18 @@ public class Main extends Activity {
         LinearLayout.LayoutParams marcaLp = new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f);
         marcaLp.leftMargin = dp(10);
         barra.addView(marca, marcaLp);
+        barra.addView(boton(claro ? "Modo oscuro" : "Modo claro", false, v -> {
+            if (busy || hostBusy || modeloDescargando || vinculando || actualizador.ocupado || anfitrion.isActive() || nodoRed != null) {
+                Toast.makeText(this, "Finaliza la operación activa antes de cambiar el tema.", Toast.LENGTH_SHORT).show();
+                return;
+            }
+            new AlertDialog.Builder(this).setTitle("Cambiar tema")
+                .setMessage("La pantalla se reiniciará y se cerrará el chat actual.")
+                .setNegativeButton("Cancelar", null).setPositiveButton("Cambiar", (d, i) -> {
+                    prefs().edit().putBoolean("temaClaro", !claro).apply();
+                    recreate();
+                }).show();
+        }));
 
         tabChat = tabButton("Chat", 0);
         tabDispositivo = tabButton("Dispositivo", 1);
@@ -262,6 +350,9 @@ public class Main extends Activity {
         panelChat.setVisibility(indice == 0 ? View.VISIBLE : View.GONE);
         panelDispositivo.setVisibility(indice == 1 ? View.VISIBLE : View.GONE);
         panelLan.setVisibility(indice == 2 ? View.VISIBLE : View.GONE);
+        View activo = indice == 0 ? panelChat : indice == 1 ? panelDispositivo : panelLan;
+        activo.setAlpha(0.45f);
+        activo.animate().alpha(1f).setDuration(180).start();
         estiloTab(tabChat, indice == 0);
         estiloTab(tabDispositivo, indice == 1);
         estiloTab(tabLan, indice == 2);
@@ -311,7 +402,7 @@ public class Main extends Activity {
         compositor.setBackgroundColor(FONDO);
         q = new EditText(this);
         q.setHint("Escribe un mensaje");
-        q.setHintTextColor(0xffa6b7cd);
+        q.setHintTextColor(TENUE);
         q.setTextColor(TEXTO);
         q.setTextSize(16);
         q.setBackground(fondoBorde(SUPERFICIE, 18, BORDE, 1));
@@ -322,7 +413,7 @@ public class Main extends Activity {
         q.setSingleLine(false);
         q.setHorizontallyScrolling(false);
         compositor.addView(q, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
-        botonEnviar = textoBase("↑", 21, 0xff082329, true);
+        botonEnviar = textoBase("↑", 21, contraste, true);
         botonEnviar.setGravity(Gravity.CENTER);
         botonEnviar.setBackground(fondo(ACENTO, 999));
         botonEnviar.setContentDescription("Enviar");
@@ -475,6 +566,17 @@ public class Main extends Activity {
         nota(inner, "Misma Wi-Fi privada. El PC aparece cuando abre «Ver equipos» o inicia el nodo; otros celulares aparecen al activar su visibilidad o aportar recursos.");
         lanEstado = textoBase("Buscando equipos en la red…", 12, ACENTO, false);
         addFull(inner, lanEstado);
+        mapa = new Mapa();
+        inner.addView(mapa, new LinearLayout.LayoutParams(-1,dp(216)));
+        addFull(inner, boton("Diagnóstico de conexión", false, v -> {
+            InetAddress ip = localWifiAddress();
+            String info = (ip == null ? "Sin IPv4 privada" : ip.getHostAddress())
+                + "\nUDP 47801 · " + (lanReceptor != null && lanReceptor.isAlive() ? "Escuchando" : "Sin escucha")
+                + "\nChat 47802 · " + (pcConectado ? "Conectado" : "Sin conexión")
+                + "\nNodo 47803 · " + (nodoRed == null ? "Detenido" : "Activo")
+                + "\n" + prefs().getString("ultimoFallo", "Sin fallos de vinculación registrados");
+            new AlertDialog.Builder(this).setTitle("Red local").setMessage(info).setPositiveButton("Cerrar", null).show();
+        }));
         lanLista = new LinearLayout(this);
         lanLista.setOrientation(LinearLayout.VERTICAL);
         addFull(inner, lanLista);
@@ -546,9 +648,10 @@ public class Main extends Activity {
         }
         Collections.sort(lista, (a, b) -> a.nombre.compareToIgnoreCase(b.nombre));
         int activos = 0;
+        mapa.mostrar(lista);
         lanLista.removeAllViews();
         if (lista.isEmpty()) {
-            TextView vacio = textoBase("No se encontraron equipos todavía. Enciende el PC, marca la autorización, pulsa «Iniciar nodo» y abre esta pestaña en la misma Wi-Fi.", 13, TENUE, false);
+            TextView vacio = textoBase("En el PC abre Chat → Compartir IA → Alojar modelo. Conecta ambos dispositivos a la misma red privada.", 13, TENUE, false);
             vacio.setPadding(dp(12), dp(12), dp(12), dp(12));
             vacio.setBackground(fondo(SUPERFICIE, 14));
             lanLista.addView(vacio, new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT));
@@ -570,7 +673,7 @@ public class Main extends Activity {
                 fila.addView(textos, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
                 TextView estado = textoBase(activo ? "Activo" : "Inactivo", 12, activo ? ACENTO : TENUE, true);
                 estado.setPadding(dp(10), dp(4), dp(10), dp(4));
-                estado.setBackground(fondoBorde(activo ? 0xff10302f : 0xff172333, 999, activo ? 0xff216254 : BORDE, 1));
+                estado.setBackground(fondoBorde(activo ? PANEL : SUPERFICIE, 999, activo ? ACENTO : BORDE, 1));
                 fila.addView(estado);
                 if (activo && e.direccion.indexOf(':') == e.direccion.lastIndexOf(':')) {
                     String ip = e.direccion.substring(0, e.direccion.indexOf(':'));
@@ -593,7 +696,7 @@ public class Main extends Activity {
         bien.setOrientation(LinearLayout.VERTICAL);
         bien.setGravity(Gravity.CENTER_HORIZONTAL);
         bien.setPadding(dp(4), dp(52), dp(4), dp(20));
-        TextView logo = textoBase("N", 21, 0xff082329, true);
+        TextView logo = textoBase("N", 21, contraste, true);
         logo.setGravity(Gravity.CENTER);
         logo.setBackground(fondo(ACENTO, 12));
         LinearLayout.LayoutParams logoLp = new LinearLayout.LayoutParams(dp(48), dp(48));
@@ -657,7 +760,7 @@ public class Main extends Activity {
         LinearLayout fila = new LinearLayout(this);
         fila.setOrientation(LinearLayout.HORIZONTAL);
         fila.setGravity(Gravity.TOP);
-        TextView avatar = textoBase("N", 12, 0xff082329, true);
+        TextView avatar = textoBase("N", 12, contraste, true);
         avatar.setGravity(Gravity.CENTER);
         avatar.setBackground(fondo(ACENTO, 999));
         LinearLayout.LayoutParams avLp = new LinearLayout.LayoutParams(dp(28), dp(28));
@@ -877,6 +980,7 @@ public class Main extends Activity {
     void avisoVinculo(int actual, String mensaje) {
         if (actual != intento) return;
         vinculando = false;
+        prefs().edit().putString("ultimoFallo", new Date() + " · " + mensaje).apply();
         estadoChat.setText(mensaje);
         estadoPc.setText(mensaje);
     }
@@ -1047,7 +1151,7 @@ public class Main extends Activity {
             if (botones[i] == null) continue;
             boolean activo = modo == i;
             botones[i].setBackground(activo ? fondo(ACENTO, 14) : fondoBorde(SUPERFICIE, 14, BORDE, 1));
-            botones[i].setTextColor(activo ? 0xff082329 : TEXTO);
+            botones[i].setTextColor(activo ? contraste : TEXTO);
         }
         if (modoEstado != null) {
             modoEstado.setText(modo == 0 ? "Consumidor: puedes usar IA de otros equipos; no compartes recursos."

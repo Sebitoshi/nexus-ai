@@ -90,12 +90,20 @@ footer{padding-bottom:env(safe-area-inset-bottom)}
 .compositor textarea{border-radius:18px}
 .check{flex-wrap:wrap}
 @media(max-width:360px){.marca{font-size:13px;gap:6px}.barra{gap:4px;padding-inline:9px}.ghost{padding-inline:6px}}
+
+:root{--fondo:#09121d;--panel:#102031;--superficie:#14283b}
+:root.claro{color-scheme:light;--fondo:#eff4f8;--panel:#fff;--superficie:#e4edf4;--borde:#c2d3df;--texto:#122438;--tenue:#405770;--acento:#00776f;--peligro:#b5223d}
+.barra{background:var(--panel);border-color:var(--borde)}
+.claro :is(#enviar,#models){color:white}.claro body{background:var(--fondo)}
+@media(prefers-reduced-motion:no-preference){body,button,.barra{transition:background-color .18s,color .18s}.mensaje{animation:entrada .18s ease-out}@keyframes entrada{from{opacity:0;transform:translateY(5px)}}}
+@media(max-width:420px){.barra{padding:8px;gap:4px}.acciones{gap:2px}.marca{font-size:13px;gap:5px}.icono,.ghost{padding:8px}}
 </style>
 </head>
 <body>
 <header class="barra">
-  <div class="marca"><span class="logo">N</span><span>NEXUS <b>AI</b></span></div>
+  <div class="marca"><span class="logo"><svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true" fill="currentColor"><path d="M12 5 4 19H20Z" fill="none" stroke="currentColor" stroke-width="2"/><circle cx="12" cy="5" r="3"/><circle cx="4" cy="19" r="3"/><circle cx="20" cy="19" r="3"/></svg></span><span>NEXUS <b>AI</b></span></div>
   <div class="acciones">
+    <button type="button" class="icono" id="tema" aria-label="Cambiar tema">◐</button>
     <button id="ajustes-btn" class="icono" type="button" aria-label="Ajustes de conexión" title="Ajustes">⚙</button>
     <button id="clear" class="ghost" type="button">＋ Nuevo chat</button>
   </div>
@@ -245,6 +253,15 @@ form.onsubmit=async event=>{
   }
 };
 if(ajustes.open) $('#key').focus();
+</script>
+<script>
+const cambiarTema=claro=>document.documentElement.classList.toggle('claro',claro);
+try{cambiarTema(localStorage.getItem('tema')==='claro')}catch{}
+document.getElementById('tema').onclick=()=>{
+ const claro=!document.documentElement.classList.contains('claro');
+ cambiarTema(claro);
+ try{localStorage.setItem('tema',claro?'claro':'oscuro')}catch{}
+};
 </script>
 </body>
 </html>

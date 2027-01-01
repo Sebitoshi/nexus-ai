@@ -17,48 +17,49 @@ export struct MensajeChat {
 /// Tokens del sistema de diseño oscuro de NEXUS AI.
 /// No usar colores sueltos fuera de este bloque.
 global Tema {
+    in-out property <bool> claro: false;
     // Superficies (slate oscuro en capas, sin negro puro)
-    out property <color> fondo: #0b0f17;
-    out property <color> cabecera: #0f1522;
-    out property <color> superficie: #121826;
-    out property <color> superficie_alt: #182132;
-    out property <color> superficie_hover: #1e293b;
-    out property <color> superficie_activa: #243247;
+    out property <color> fondo: claro ? #eff4f8 : #09121d;
+    out property <color> cabecera: claro ? #ffffff : #0e1b29;
+    out property <color> superficie: claro ? #ffffff : #102031;
+    out property <color> superficie_alt: claro ? #e4edf4 : #14283b;
+    out property <color> superficie_hover: claro ? #cee3ec : #1e293b;
+    out property <color> superficie_activa: claro ? #bedce7 : #243247;
 
     // Bordes sutiles de 1px
-    out property <color> borde: #243044;
-    out property <color> borde_suave: #1c2638;
-    out property <color> borde_fuerte: #33445f;
-    out property <color> borde_acento: #0ea5e966;
+    out property <color> borde: claro ? #c2d3df : #243044;
+    out property <color> borde_suave: claro ? #d6e2ed : #1c2638;
+    out property <color> borde_fuerte: claro ? #95adbf : #33445f;
+    out property <color> borde_acento: claro ? #70bdb8 : #0ea5e966;
 
     // Marca y acento principal (cyan eléctrico / sky)
-    out property <color> acento: #38bdf8;
-    out property <color> acento_hover: #7dd3fc;
-    out property <color> acento_fondo: #0c4a6e55;
-    out property <color> primario: #0284c7;
-    out property <color> primario_hover: #0ea5e9;
-    out property <color> primario_activo: #0369a1;
-    out property <color> deshabilitado_fondo: #1e293b;
-    out property <color> deshabilitado_texto: #64748b;
+    out property <color> acento: claro ? #006c66 : #61e5ce;
+    out property <color> acento_hover: claro ? #075e5c : #7dd3fc;
+    out property <color> acento_fondo: claro ? #d5f5ee : #163b40;
+    out property <color> primario: claro ? #00776f : #00776f;
+    out property <color> primario_hover: #00847b;
+    out property <color> primario_activo: #00665f;
+    out property <color> deshabilitado_fondo: claro ? #dbe7ef : #1e293b;
+    out property <color> deshabilitado_texto: claro ? #536477 : #64748b;
 
     // Semántica de estados
-    out property <color> exito: #34d399;
-    out property <color> exito_fondo: #064e3b66;
+    out property <color> exito: claro ? #006955 : #34d399;
+    out property <color> exito_fondo: claro ? #cff5e7 : #064e3b66;
     out property <color> exito_borde: #10b98166;
-    out property <color> aviso: #fbbf24;
-    out property <color> aviso_fondo: #78350f44;
+    out property <color> aviso: claro ? #8a5100 : #fbbf24;
+    out property <color> aviso_fondo: claro ? #fff2d7 : #78350f44;
     out property <color> aviso_borde: #f59e0b55;
-    out property <color> peligro: #f87171;
-    out property <color> peligro_fondo: #7f1d1d44;
+    out property <color> peligro: claro ? #b5223d : #f87171;
+    out property <color> peligro_fondo: claro ? #ffdde4 : #7f1d1d44;
     out property <color> peligro_hover: #991b1b66;
     out property <color> peligro_borde: #ef444466;
     out property <color> neutro_punto: #64748b;
-    out property <color> neutro_fondo: #1e293b99;
+    out property <color> neutro_fondo: claro ? #eaf2f7 : #1e293b99;
 
     // Texto (alto contraste)
-    out property <color> texto: #f1f5f9;
-    out property <color> texto_secundario: #94a3b8;
-    out property <color> texto_tenue: #64748b;
+    out property <color> texto: claro ? #122438 : #f1f5f9;
+    out property <color> texto_secundario: claro ? #405770 : #94a3b8;
+    out property <color> texto_tenue: claro ? #546880 : #91a9be;
     out property <color> texto_sobre_primario: #f8fafc;
 
     // Radios
@@ -289,6 +290,7 @@ component InsigniaEstado inherits Rectangle {
 
 /// Botón principal de acción (CTA).
 component BotonPrimario inherits Rectangle {
+    animate background { duration: 150ms; easing: ease-out; }
     in property <string> texto;
     in property <bool> habilitado: true;
     callback pulsado();
@@ -336,6 +338,7 @@ component BotonPrimario inherits Rectangle {
 
 /// Botón secundario o de retorno.
 component BotonSecundario inherits Rectangle {
+    animate background { duration: 150ms; easing: ease-out; }
     in property <string> texto;
     in property <bool> habilitado: true;
     in property <bool> compacto: false;
@@ -370,6 +373,7 @@ component BotonSecundario inherits Rectangle {
 
         Text {
             text: root.texto;
+            overflow: elide;
             font-size: root.compacto ? 12px : 13px;
             font-weight: 600;
             color: root.habilitado ? Tema.texto : Tema.deshabilitado_texto;
@@ -387,6 +391,7 @@ component BotonSecundario inherits Rectangle {
 
 /// Botón para detener o acciones destructivas controladas.
 component BotonPeligro inherits Rectangle {
+    animate background { duration: 150ms; easing: ease-out; }
     in property <string> texto;
     in property <bool> resaltado: false;
     in property <bool> habilitado: true;
@@ -631,7 +636,7 @@ component EtiquetaSeccion inherits Text {
 /// Opción individual de un selector segmentado (accesible como botón).
 export component MainWindow inherits Window {
     title: "NEXUS AI";
-    preferred-width: 760px;
+    preferred-width: 920px;
     preferred-height: 760px;
     min-width: 620px;
     min-height: 600px;
@@ -642,6 +647,9 @@ export component MainWindow inherits Window {
         Palette.color-scheme = ColorScheme.dark;
     }
 
+    private property <string> foco;
+    private property <bool> mapa: true;
+    private property <length> alto: 216px;
     in-out property <string> nombre_equipo: "Equipo local";
     in-out property <string> estado: "Nodo detenido";
     in-out property <bool> nodo_activo: false;
@@ -716,6 +724,9 @@ export component MainWindow inherits Window {
     in property <string> aviso_vscode;
     callback compartir_ia(bool);
     callback usar_nodo(string);
+    callback diagnosticar(string);
+    in-out property <string> diagnostico;
+
     callback permiso_lan(string);
     in property <bool> remoto;
     in property <bool> listo_lan;
@@ -764,12 +775,21 @@ export component MainWindow inherits Window {
                     }
 
                     Text {
-                        text: "Red local sin Internet";
+                        text: "Inteligencia local   /   Red privada";
                         font-size: 11px;
                         color: Tema.texto_secundario;
                     }
                 }
 
+                BotonSecundario {
+                    compacto: true;
+                    texto: Tema.claro ? "Modo oscuro" : "Modo claro";
+                    horizontal-stretch: 0;
+                    pulsado => {
+                        Tema.claro = !Tema.claro;
+                        Palette.color-scheme = Tema.claro ? ColorScheme.light : ColorScheme.dark;
+                    }
+                }
                 InsigniaEstado {
                     y: (parent.height - self.height) / 2;
                     texto: root.nodo_activo ? "En línea" : "Detenido";
@@ -1124,6 +1144,11 @@ export component MainWindow inherits Window {
                     vertical-alignment: center;
                 }
 
+                BotonSecundario {
+                    compacto: true;
+                    texto: root.mapa ? "Solo lista" : "Mostrar mapa";
+                    pulsado => { root.mapa = !root.mapa; root.foco = ""; }
+                }
                 InsigniaEstado {
                     y: (parent.height - self.height) / 2;
                     texto: root.equipos.length == 1
@@ -1148,6 +1173,61 @@ export component MainWindow inherits Window {
                         color: Tema.acento;
                         font-size: 13px;
                         wrap: word-wrap;
+                    }
+                    if root.diagnostico != "": Text {
+                        text: root.diagnostico;
+                        color: Tema.texto;
+                        wrap: word-wrap;
+                    }
+                    if root.mapa && root.equipos.length > 0: Rectangle {
+                        height: root.alto;
+                        background: Tema.superficie;
+                        border-radius: Tema.radio_lg;
+                        border-color: Tema.borde;
+                        border-width: 1px;
+                        clip: true;
+                        Text {
+                            x: 16px; y: 12px; color: Tema.texto_secundario;
+                            text: root.equipos.length == 0 ? "Buscando anuncios UDP · 47801" : "Mapa · Hasta seis equipos. Selecciona uno para ver sus acciones.";
+                        }
+                        for peer[i] in root.equipos: Rectangle {
+                            visible: i < 6;
+                            width: parent.width;
+                            height: parent.height;
+                            private property <angle> giro: 360deg * i / clamp(root.equipos.length,1,6);
+                            private property <length> dx: cos(giro) * (self.width / 2 - 92px);
+                            private property <length> dy: sin(giro) * (self.height / 2 - 62px);
+                            Path {
+                                in property <length> vx: parent.dx;
+                                in property <length> vy: parent.dy;
+                                width: parent.width;
+                                height: parent.height;
+                                stroke: peer.estado == "Activo" ? Tema.borde_acento : Tema.borde;
+                                stroke-width: 2px;
+                                MoveTo { x: parent.width/2px; y: parent.height/2px; }
+                                LineTo { x: (parent.width/2 + parent.vx)/1px; y: (parent.height/2 + parent.vy)/1px; }
+                            }
+                            BotonSecundario {
+                                x: parent.width/2 + parent.dx - self.width/2;
+                                y: parent.height/2 + parent.dy - self.height/2;
+                                compacto: true;
+                                width: 152px;
+                                texto: peer.nombre;
+                                seleccionado: root.foco == peer.id;
+                                pulsado => { root.foco = root.foco == peer.id ? "" : peer.id; }
+                            }
+                        }
+                        Rectangle {
+                            width: 110px; height: 44px; x: (parent.width - self.width)/2; y: (parent.height - self.height)/2;
+                            background: Tema.acento_fondo; border-radius: 22px;
+                            Text { text: "Este PC"; color: Tema.acento; horizontal-alignment: center; vertical-alignment: center; font-weight: 700; }
+                        }
+                        HorizontalLayout {
+                            y: parent.height - 38px; height: 32px; alignment: center; spacing: 8px;
+                            BotonSecundario { compacto: true; texto: "Reducir"; pulsado => { root.alto = max(206px,root.alto - 48px); } }
+                            BotonSecundario { compacto: true; texto: "Ampliar"; pulsado => { root.alto = min(520px,root.alto + 48px); } }
+                            if root.foco != "": BotonSecundario { compacto: true; texto: "Mostrar todos"; pulsado => { root.foco = ""; } }
+                        }
                     }
                     if root.equipos.length == 0: Tarjeta {
                         radio: Tema.radio_lg;
@@ -1185,6 +1265,8 @@ export component MainWindow inherits Window {
                     }
 
                     for equipo in root.equipos: Tarjeta {
+                        visible: root.foco == "" || root.foco == equipo.id;
+                        height: self.visible ? self.preferred-height : 0px;
                         HorizontalLayout {
                             padding: Tema.espacio_lg;
                             spacing: Tema.espacio_md;
@@ -1232,6 +1314,13 @@ export component MainWindow inherits Window {
                                 color_borde: equipo.estado == "Activo" ? Tema.exito_borde : Tema.borde;
                             }
 
+                            BotonSecundario {
+                                compacto: true;
+                                horizontal-stretch: 0;
+                                texto: "Probar";
+                                habilitado: equipo.estado == "Activo" && root.diagnostico != "Comprobando…";
+                                pulsado => { root.diagnosticar(equipo.direccion); }
+                            }
                             BotonSecundario {
                                 compacto: true;
                                 horizontal-stretch: 0;

@@ -1,4 +1,4 @@
-import { LineEdit, Palette, ScrollView, TextEdit } from "std-widgets.slint";
+import { Slider, LineEdit, Palette, ScrollView, TextEdit } from "std-widgets.slint";
 
 export struct MensajeEditor {
     autor: string,
@@ -7,33 +7,35 @@ export struct MensajeEditor {
     es_aviso: bool,
 }
 
-// Paleta inspirada en Freebuff (tema oscuro con acento verde lima).
+// Paleta NEXUS compartida con las vistas de red.
 global Tema {
-    out property <color> fondo: #0b0d10;
-    out property <color> superficie: #202327;
-    out property <color> superficie_alt: #15181d;
-    out property <color> superficie_hover: #334155;
-    out property <color> borde: #536175;
-    out property <color> borde_suave: #2a303a;
-    out property <color> primario: #55d8fa;
-    out property <color> primario_texto: #0b0d10;
-    out property <color> primario_fondo: #55d8fa18;
+    in-out property <bool> claro: false;
+    out property <color> fondo: claro ? #eff4f8 : #09121d;
+    out property <color> superficie: claro ? #ffffff : #102031;
+    out property <color> superficie_alt: claro ? #e4edf4 : #14283b;
+    out property <color> superficie_hover: claro ? #cee3ec : #334155;
+    out property <color> borde: claro ? #c2d3df : #536175;
+    out property <color> borde_suave: claro ? #d6e2ed : #2a303a;
+    out property <color> primario: claro ? #00776f : #61e5ce;
+    out property <color> primario_texto: claro ? #ffffff : #0b0d10;
+    out property <color> primario_fondo: claro ? #cef6ed : #55d8fa18;
     out property <color> primario_borde: #55d8fa66;
-    out property <color> secundario: #a3aed0;
-    out property <color> texto: #f1f5f9;
-    out property <color> texto_secundario: #acb3bf;
-    out property <color> texto_tenue: #6b7280;
-    out property <color> exito: #22c55e;
-    out property <color> aviso: #ffa500;
-    out property <color> aviso_fondo: #ffa5001a;
+    out property <color> secundario: claro ? #30516d : #a3aed0;
+    out property <color> texto: claro ? #122438 : #f1f5f9;
+    out property <color> texto_secundario: claro ? #405770 : #acb3bf;
+    out property <color> texto_tenue: claro ? #546880 : #91a9be;
+    out property <color> exito: claro ? #006955 : #22c55e;
+    out property <color> aviso: claro ? #8a5100 : #ffa500;
+    out property <color> aviso_fondo: claro ? #fff2d7 : #ffa5001a;
     out property <color> aviso_borde: #ffa50066;
     out property <color> error: #ef4444;
-    out property <color> codigo_fondo: #374151;
+    out property <color> codigo_fondo: claro ? #f5f9fb : #374151;
     out property <length> radio_sm: 6px;
     out property <length> radio_md: 10px;
 }
 
 component BotonEditor inherits Rectangle {
+    animate background { duration: 150ms; easing: ease-out; }
     in property <string> texto;
     in property <bool> habilitado: true;
     in property <bool> principal: false;
@@ -133,6 +135,7 @@ export component EditorWindow inherits Window  {
     min-width: 1010px;
     min-height: 650px;
     background: Tema.fondo;
+    private property <float> ancho: 400;
     init =>  {
         Palette.color-scheme = ColorScheme.dark;
     }
@@ -218,6 +221,13 @@ export component EditorWindow inherits Window  {
                     }
                 }
                 BotonEditor  {
+                    texto:Tema.claro ? "Oscuro" : "Claro";
+                    pulsado => {
+                        Tema.claro = !Tema.claro;
+                        Palette.color-scheme = Tema.claro ? ColorScheme.light : ColorScheme.dark;
+                    }
+                }
+                BotonEditor {
                     texto:root.solo?"Volver al editor":"Solo chat";
                     pulsado=> {
                         root.solo=!root.solo;
@@ -441,9 +451,16 @@ export component EditorWindow inherits Window  {
                 }
             }
             Rectangle  {
-                width:root.solo?root.width - 229px:max(355px,root.width * 0.29);
+                width:root.solo?root.width - 229px:clamp(root.ancho * 1px,355px,max(355px,root.width - 660px));
                 background:Tema.superficie_alt;
                 VerticalLayout  {
+                    if !root.solo: Heading { text: "ANCHO DEL CHAT"; }
+                    if !root.solo: Slider {
+                        accessible-label: "Ancho del panel de IA";
+                        minimum: 355;
+                        maximum: max(356,(root.width - 660px)/1px);
+                        value <=> root.ancho;
+                    }
                     padding-left:root.solo?max(18px,(root.width - 1009px)/2):14px;
                     padding-right:self.padding-left;
                     padding-top:14px;

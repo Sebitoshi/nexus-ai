@@ -19,6 +19,28 @@ use nexus_resources::{
 use nexus_ui::{Equipo, MainWindow, MensajeChat};
 use slint::{ComponentHandle, ModelRc, VecModel};
 
+// Solo eventos conocidos, nunca claves, direcciones, conversaciones ni errores sin filtrar.
+fn registrar_red(evento: &'static str) {
+    use std::io::Write;
+    let Some(dir) = nexus_resources::ruta_base_datos()
+        .parent()
+        .map(|p| p.to_owned())
+    else {
+        return;
+    };
+    let ruta = dir.join("conexion.log");
+    if ruta.metadata().is_ok_and(|m| m.len() > 262144) {
+        let _ = std::fs::rename(&ruta, dir.join("conexion.anterior.log"));
+    }
+    if let Ok(mut log) = std::fs::OpenOptions::new()
+        .create(true)
+        .append(true)
+        .open(ruta)
+    {
+        let _ = writeln!(log, "{:?} {evento}", std::time::SystemTime::now());
+    }
+}
+
 /// Cada cuánto se supervisa el hardware en segundo plano.
 const INTERVALO_SUPERVISION: Duration = Duration::from_secs(5);
 
@@ -214,10 +236,11 @@ fn refrescar_lan(w: &MainWindow, estado: &mut EstadoAplicacion) {
                 Ok(s) => {
                     estado.receptor = Some(s);
                     w.set_aviso_lan(
-                        "Solo escucha · Puedes usar otra IA sin compartir recursos.".into(),
+                        "UDP 47801 activo · Chat HTTPS 47802 · Tareas 47803 en Android.".into(),
                     );
                 }
                 Err(e) => {
+                    registrar_red("Error al abrir UDP 47801");
                     w.set_aviso_lan(
                         format!("No se pudo escuchar la LAN por UDP 47801. {e}").into(),
                     );
@@ -243,6 +266,7 @@ fn refrescar_lan(w: &MainWindow, estado: &mut EstadoAplicacion) {
                     Ok(datos) => datos,
                     Err(e) if e.kind() == std::io::ErrorKind::WouldBlock => break,
                     Err(e) => {
+                        registrar_red("Error de recepción UDP");
                         w.set_aviso_lan(format!("No se pueden recibir anuncios. {e}").into());
                         estado.receptor = None;
                         break;
@@ -422,6 +446,37 @@ fn enviar_red(estado: &mut EstadoAplicacion, pregunta: &str, web: bool) -> Resul
 
 fn conectar_red(w: &MainWindow, estado: &Arc<Mutex<EstadoAplicacion>>) {
     use std::io::{BufRead, BufReader};
+    let destino = w.as_weak();
+    w.on_diagnosticar(move |direccion| {
+        let Some(ventana) = destino.upgrade() else {
+            return;
+        };
+        let Ok(addr) = direccion.parse::<std::net::SocketAddrV4>() else {
+            ventana.set_diagnostico("Se necesita una dirección IPv4.".into());
+            return;
+        };
+        if !addr.ip().is_private() || !matches!(addr.port(), 47800 | 47802 | 47803) {
+            ventana.set_diagnostico("Solo equipos NEXUS en red privada.".into());
+            return;
+        }
+        ventana.set_diagnostico("Comprobando…".into());
+        let destino = ventana.as_weak();
+        std::thread::spawn(move || {
+            let inicio = std::time::Instant::now();
+            let tcp = std::net::TcpStream::connect_timeout(&addr.into(), Duration::from_secs(3));
+            let msg = match tcp {
+                Ok(_) => format!(
+                    "{addr} · TCP conectado en {} ms. Falta validar el servicio y sus permisos.",
+                    inicio.elapsed().as_millis()
+                ),
+                Err(e) => {
+                    registrar_red("Diagnóstico TCP fallido");
+                    format!("{addr} · {e}. Revisa la red, el servicio y el firewall.")
+                }
+            };
+            let _ = destino.upgrade_in_event_loop(move |w| w.set_diagnostico(msg.into()));
+        });
+    });
     let weak = w.as_weak();
     let estado = Arc::clone(estado);
     let permisos = Arc::clone(&estado);
@@ -470,6 +525,7 @@ fn conectar_red(w: &MainWindow, estado: &Arc<Mutex<EstadoAplicacion>>) {
         let mut child = match resultado {
             Ok(c) => c,
             Err(e) => {
+                registrar_red("Fallo al iniciar servicio LAN");
                 w.set_acceso_red(e.into());
                 return;
             }
@@ -532,6 +588,9 @@ fn conectar_red(w: &MainWindow, estado: &Arc<Mutex<EstadoAplicacion>>) {
                             .as_ref()
                             .is_some_and(|p| p.id() == id);
                         if vigente {
+                            if respuesta.is_err() {
+                                registrar_red("Consulta LAN fallida");
+                            }
                             finalizar_chat(&w, &estado, respuesta);
                         }
                     });
@@ -557,6 +616,7 @@ fn conectar_red(w: &MainWindow, estado: &Arc<Mutex<EstadoAplicacion>>) {
                                 w.set_panel_red(true);
                             }
                         } else if let Some(modelo) = linea.strip_prefix("READY|") {
+                            registrar_red("Modelo LAN conectado");
                             w.set_listo_lan(true);
                             w.set_ia_disponible(true);
                             w.set_estado_ia("IA en LAN".into());
@@ -573,6 +633,7 @@ fn conectar_red(w: &MainWindow, estado: &Arc<Mutex<EstadoAplicacion>>) {
             let _ = destino.upgrade_in_event_loop(move |w| {
                 let mut guard = candado(&control);
                 if guard.servicio.as_ref().is_some_and(|p| p.id() == id) {
+                    registrar_red("Servicio LAN interrumpido o conexión rechazada");
                     cerrar_red(&mut guard, &w);
                     if ultimo.is_empty() || ultimo.contains('/') {
                         ultimo = "Servicio detenido. Comprueba la red y los componentes.".into();
