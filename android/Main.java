@@ -1539,6 +1539,9 @@ public class Main extends Activity {
         botonHost.setEnabled(false);
         botonHost.setAlpha(0.5f);
         hostEstado.setText("Iniciando IA local…");
+        Intent servicio = new Intent(this, HostService.class);
+        if (android.os.Build.VERSION.SDK_INT >= 26) startForegroundService(servicio);
+        else startService(servicio);
         int threads = Math.max(1, Math.min(2, Runtime.getRuntime().availableProcessors() / 2));
         final File model = modeloSeleccionado;
         new Thread(() -> anfitrion.start(model, threads, new Host.Listener() {
@@ -1569,6 +1572,7 @@ public class Main extends Activity {
             }
             public void onError(final String msg) {
                 runOnUiThread(() -> {
+                    stopService(new Intent(Main.this, HostService.class));
                     hostBusy = false;
                     botonHost.setEnabled(true);
                     botonHost.setAlpha(1f);
@@ -1581,6 +1585,7 @@ public class Main extends Activity {
     }
 
     void detenerHost() {
+        stopService(new Intent(this, HostService.class));
         if (visible != null && nodoRed == null) visible.setChecked(false);
         else if (nodoRed != null) announce(true);
         if (anfitrion != null) anfitrion.stop();
@@ -1907,15 +1912,21 @@ public class Main extends Activity {
         actualizador.visible = false;
         intento++;
         vinculando = false;
-        detenerReceptorLan();
         if (nodoRed != null) detenerNodoRed();
-        if (visible != null) visible.setChecked(false);
-        announce(false);
-        if ((anfitrion != null && anfitrion.isActive()) || hostBusy) detenerHost();
+        boolean aloja = (anfitrion != null && anfitrion.isActive()) || hostBusy;
+        if (aloja) {
+            // La IA sigue disponible con la pantalla apagada; HostService muestra un aviso fijo.
+            if (visible != null && visible.isChecked()) announce(true);
+        } else {
+            detenerReceptorLan();
+            if (visible != null) visible.setChecked(false);
+            announce(false);
+        }
         super.onStop();
     }
 
     @Override protected void onDestroy() {
+        stopService(new Intent(this, HostService.class));
         detenerReceptorLan();
         if (sender != null) sender.interrupt();
         if (nodoRed != null) { nodoRed.detener(); nodoRed = null; }
