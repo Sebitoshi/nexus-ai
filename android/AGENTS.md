@@ -35,6 +35,7 @@ Cliente Android y colaborador ARM64 de NEXUS bajo consentimiento.
 - 2026-12-31 — Versión 0.2.0-beta.5 (código 7). Se reconstruye `target/Nexus-Android-LAN.apk` con los modos, el catálogo de 4 modelos y `NodoRed.java`; se publica como asset de la release `v0.2.0-beta.5`. Falta probar en teléfono físico.
 
 ## Pendientes
+- [x] 2027-01-01 — Beta 13 (código 15): aviso de conexión robusto. `Host.pair` muestra el diálogo «Solicitud de conexión · código» con Aceptar/Rechazar, publica una notificación de alta prioridad (permiso `POST_NOTIFICATIONS` pedido al abrir) y `Main.onResume` vuelve a mostrar el diálogo si la solicitud sigue pendiente; el aviso se cancela al aceptar, rechazar o revocar. El AVISO solo aparece con «Alojar IA en el celular» activo y NEXUS abierto (en segundo plano se detiene el anfitrión). APK `Nexus-Mobile-15.apk`. Falta probar en teléfono físico.
 - [ ] Validar con dispositivo físico y anfitrión Windows.
 - [ ] Probar en un teléfono físico el alojamiento local (`Host.java`), la descarga y verificación SHA-256 del GGUF, el chat nativo y la página móvil servida por el teléfono.
 - [ ] Probar en un teléfono físico la pestaña LAN: recepción del anuncio del PC, lista de equipos, estado activo/inactivo y anuncio de visibilidad.

@@ -305,7 +305,7 @@ async function connectPeer(host,port=47802,notify=report,auto=false){
   if(auto&&!fs.existsSync(file))throw Error('Sin permiso. Pulsa «Usar IA» y acepta la solicitud en el equipo.');
   const token=fs.existsSync(file)?fs.readFileSync(file,'utf8'):secret();
   const id=digest(token);
-  notify('Compara '+pairingCode(pin,id)+' con el anfitrión. Esperando permiso…');
+  notify('Solicitud enviada. Acepta en el celular el aviso «Solicitud de conexión» (código '+pairingCode(pin,id)+'). Esperando permiso…');
   for(let i=0;i<40;i++){
     const {status,data}=await remoteRequest(host,port,pin,'/pair',{'X-Nexus-Id':id});
     if(status===200&&typeof data.activo==='string'){
@@ -408,7 +408,7 @@ else {
       if(!ready){
         const cut=data.indexOf('\n');
         config.NX_PEERS=data.slice(0,cut);
-        ready=main(data.slice(cut+1)).catch(e=>{report(config.NX_REMOTE?'No se pudo conectar. Comprueba que el nodo aloja un modelo. '+(e.code||e.message):e.code||e.message.split('\n')[0]);stop()});
+        ready=main(data.slice(cut+1)).catch(e=>{report(config.NX_REMOTE?'No se pudo conectar. Activa «Alojar IA en el celular», mantén NEXUS abierto y acepta la solicitud en el celular. '+(e.code||e.message):e.code||e.message.split('\n')[0]);stop()});
       }else{
         const command=JSON.parse(data);
         if(command.pair){

@@ -192,6 +192,10 @@ public class Main extends Activity {
             ACENTO = 0xff00776f; PELIGRO = 0xffb5223d; contraste = 0xffffffff;
         }
         super.onCreate(b);
+        if (android.os.Build.VERSION.SDK_INT >= 33
+            && checkSelfPermission("android.permission.POST_NOTIFICATIONS") != android.content.pm.PackageManager.PERMISSION_GRANTED) {
+            requestPermissions(new String[]{"android.permission.POST_NOTIFICATIONS"}, 77);
+        }
         modo = Math.max(0, Math.min(2, prefs().getInt("modo", 0)));
         anfitrion = new Host(this);
         construirUi();
@@ -1892,6 +1896,11 @@ public class Main extends Activity {
         super.onStart();
         actualizador.inicio();
         iniciarReceptorLan();
+    }
+
+    @Override protected void onResume() {
+        super.onResume();
+        if (anfitrion != null) anfitrion.mostrarSolicitudPendiente();
     }
 
     @Override protected void onStop() {

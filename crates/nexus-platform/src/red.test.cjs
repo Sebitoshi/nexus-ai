@@ -27,7 +27,8 @@ async function pairing(){
     const notifications=[];
     const pending=n.connectPeer(local,port,line=>notifications.push(line));
     while(!notifications.length)await new Promise(r=>setTimeout(r,10));
-    const code=notifications[0].split(' ')[1];
+    assert.match(notifications[0],/Acepta en el celular/);
+    const code=notifications[0].match(/código ([0-9A-F]{10})/)[1];
     const timer=setInterval(()=>host.decide('allow',code),50);
     const peer=await pending.finally(()=>clearInterval(timer));
     assert(notifications.at(-1).includes(path.basename(__filename)));

@@ -208,6 +208,72 @@ final class Host {
 
     private String pending, denied;
     private long expires, retryAfter;
+    private String lastId = "", lastCode = "", lastAddress = "";
+    private android.app.AlertDialog dialogo;
+
+    /** Aviso del sistema para que la solicitud se vea aunque NEXUS esté en segundo plano. */
+    private void notificarSolicitud(String id, String code, String address) {
+        try {
+            android.app.NotificationManager nm = (android.app.NotificationManager)
+                activity.getSystemService(Activity.NOTIFICATION_SERVICE);
+            if (nm == null) return;
+            String canal = "nexus-solicitudes";
+            if (android.os.Build.VERSION.SDK_INT >= 26) {
+                android.app.NotificationChannel ch = new android.app.NotificationChannel(
+                    canal, "Solicitudes de conexión", android.app.NotificationManager.IMPORTANCE_HIGH);
+                ch.setDescription("Avisos cuando un equipo quiere usar tu modelo");
+                nm.createNotificationChannel(ch);
+            }
+            android.content.Intent abrir = new android.content.Intent(activity, Main.class);
+            abrir.setFlags(android.content.Intent.FLAG_ACTIVITY_SINGLE_TOP | android.content.Intent.FLAG_ACTIVITY_CLEAR_TOP);
+            int flags = android.app.PendingIntent.FLAG_UPDATE_CURRENT;
+            if (android.os.Build.VERSION.SDK_INT >= 23) flags |= android.app.PendingIntent.FLAG_IMMUTABLE;
+            android.app.PendingIntent pi = android.app.PendingIntent.getActivity(activity, 77, abrir, flags);
+            android.app.Notification.Builder b = android.os.Build.VERSION.SDK_INT >= 26
+                ? new android.app.Notification.Builder(activity, canal)
+                : new android.app.Notification.Builder(activity);
+            b.setSmallIcon(android.R.drawable.stat_notify_chat)
+                .setContentTitle("Solicitud de conexión · " + code)
+                .setContentText(address + " quiere usar tu modelo. Abre NEXUS y pulsa Aceptar.")
+                .setAutoCancel(true)
+                .setContentIntent(pi);
+            nm.notify(77, b.build());
+        } catch (Exception ignored) {
+        }
+    }
+
+    private void quitarAviso() {
+        try {
+            android.app.NotificationManager nm = (android.app.NotificationManager)
+                activity.getSystemService(Activity.NOTIFICATION_SERVICE);
+            if (nm != null) nm.cancel(77);
+        } catch (Exception ignored) {
+        }
+    }
+
+    private void mostrarDialogo(final String id, final String code, final String address) {
+        if (!active || activity.isFinishing() || activity.isDestroyed()) return;
+        if (dialogo != null && dialogo.isShowing()) return;
+        final android.app.AlertDialog prompt = new android.app.AlertDialog.Builder(activity)
+            .setTitle("Solicitud de conexión · " + code)
+            .setMessage(address + " quiere usar tu modelo. Acepta solo si ves el mismo código en el otro dispositivo. El permiso se recordará hasta que lo revoques.")
+            .setPositiveButton("Aceptar", (dialog, which) -> decide(id, true))
+            .setNegativeButton("Rechazar", (dialog, which) -> decide(id, false))
+            .setOnCancelListener(dialog -> decide(id, false)).create();
+        prompt.setOnDismissListener(dialog -> { if (dialogo == prompt) dialogo = null; });
+        dialogo = prompt;
+        prompt.show();
+        prompt.getWindow().getDecorView().postDelayed(() -> {
+            if (prompt.isShowing() && !activity.isDestroyed()) prompt.dismiss();
+        }, 60000);
+    }
+
+    /** Vuelve a mostrar el aviso si el celular estaba en segundo plano cuando llegó la solicitud. */
+    synchronized void mostrarSolicitudPendiente() {
+        if (!active || pending == null || android.os.SystemClock.elapsedRealtime() >= expires) return;
+        final String id = lastId, code = lastCode, address = lastAddress;
+        activity.runOnUiThread(() -> mostrarDialogo(id, code, address));
+    }
 
     private android.content.SharedPreferences allowed() {
         return activity.getSharedPreferences("chat-allowed", Activity.MODE_PRIVATE);
@@ -216,11 +282,13 @@ final class Host {
     synchronized void revoke() {
         pending = null;
         allowed().edit().clear().apply();
+        quitarAviso();
     }
 
     private synchronized void decide(String id, boolean accept) {
         if (!active || !id.equals(pending) || android.os.SystemClock.elapsedRealtime() >= expires) return;
         pending = null;
+        quitarAviso();
         if (accept) allowed().edit().putBoolean(id, true).apply();
         else {
             denied = id;
@@ -236,19 +304,12 @@ final class Host {
         if (pending != null && now < expires) return id.equals(pending) ? 202 : 429;
         pending = id;
         expires = now + 60000;
-        final String code = Lan.code(fingerprint, id);
-        activity.runOnUiThread(() -> {
-            if (!active || activity.isFinishing() || activity.isDestroyed()) return;
-            android.app.AlertDialog prompt = new android.app.AlertDialog.Builder(activity)
-                .setTitle("Solicitud de chat · " + code)
-                .setMessage(address + " quiere usar tu modelo. Acepta solo si ves el mismo código en el otro dispositivo. El permiso se recordará hasta que lo revoques.")
-                .setPositiveButton("Aceptar", (dialog, which) -> decide(id, true))
-                .setNegativeButton("Rechazar", (dialog, which) -> decide(id, false))
-                .setOnCancelListener(dialog -> decide(id, false)).show();
-            prompt.getWindow().getDecorView().postDelayed(() -> {
-                if (prompt.isShowing() && !activity.isDestroyed()) prompt.dismiss();
-            }, 60000);
-        });
+        lastId = id;
+        lastAddress = address;
+        lastCode = Lan.code(fingerprint, id);
+        notificarSolicitud(id, lastCode, address);
+        final String code = lastCode;
+        activity.runOnUiThread(() -> mostrarDialogo(id, code, address));
         return 202;
     }
 
