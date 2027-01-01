@@ -262,10 +262,8 @@ fn consultar_hijo(
             }
         }
     });
-    stdin
-        .write_all(b"\n\0")
-        .and_then(|_| stdin.flush())
-        .map_err(|e| format!("No se pudo iniciar el agente: {e}"))?;
+    // iniciar_red ya envió la configuración. Un segundo marco vacío se
+    // interpretaría como un comando JSON antes de recibir READY.
     let espera = timeout.clamp(Duration::from_secs(5), Duration::from_secs(20));
     let limite = Instant::now() + espera;
     loop {

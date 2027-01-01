@@ -44,26 +44,26 @@ export struct CambioPropuesta {
 global Tema {
     in-out property <bool> claro: false;
     // Superficies (slate oscuro en capas, sin negro puro)
-    out property <color> fondo: claro ? #eff4f8 : #09121d;
-    out property <color> cabecera: claro ? #ffffff : #0e1b29;
-    out property <color> superficie: claro ? #ffffff : #102031;
-    out property <color> superficie_alt: claro ? #e4edf4 : #14283b;
+    out property <color> fondo: claro ? #eff4f8 : #0c101b;
+    out property <color> cabecera: claro ? #ffffff : #101624;
+    out property <color> superficie: claro ? #ffffff : #161e2e;
+    out property <color> superficie_alt: claro ? #e4edf4 : #202b40;
     out property <color> superficie_hover: claro ? #cee3ec : #1e293b;
     out property <color> superficie_activa: claro ? #bedce7 : #243247;
 
     // Bordes sutiles de 1px
-    out property <color> borde: claro ? #c2d3df : #243044;
+    out property <color> borde: claro ? #c2d3df : #2c3850;
     out property <color> borde_suave: claro ? #d6e2ed : #1c2638;
     out property <color> borde_fuerte: claro ? #95adbf : #33445f;
-    out property <color> borde_acento: claro ? #70bdb8 : #0ea5e966;
+    out property <color> borde_acento: claro ? #94b8f1 : #0ea5e966;
 
     // Marca y acento principal (cyan eléctrico / sky)
-    out property <color> acento: claro ? #006c66 : #61e5ce;
-    out property <color> acento_hover: claro ? #075e5c : #7dd3fc;
-    out property <color> acento_fondo: claro ? #d5f5ee : #163b40;
-    out property <color> primario: claro ? #00776f : #00776f;
-    out property <color> primario_hover: #00847b;
-    out property <color> primario_activo: #00665f;
+    out property <color> acento: claro ? #214faf : #79d9ff;
+    out property <color> acento_hover: claro ? #16429b : #7dd3fc;
+    out property <color> acento_fondo: claro ? #e0ebff : #15344b;
+    out property <color> primario: claro ? #365acb : #365acb;
+    out property <color> primario_hover: #446add;
+    out property <color> primario_activo: #294bb5;
     out property <color> deshabilitado_fondo: claro ? #dbe7ef : #1e293b;
     out property <color> deshabilitado_texto: claro ? #536477 : #64748b;
 
@@ -83,7 +83,7 @@ global Tema {
 
     // Texto (alto contraste)
     out property <color> texto: claro ? #122438 : #f1f5f9;
-    out property <color> texto_secundario: claro ? #405770 : #94a3b8;
+    out property <color> texto_secundario: claro ? #405770 : #afbed3;
     out property <color> texto_tenue: claro ? #546880 : #91a9be;
     out property <color> texto_sobre_primario: #f8fafc;
 
@@ -753,7 +753,7 @@ component TarjetaUso inherits Rectangle {
                 text: root.titulo;
                 font-size: 11px;
                 font-weight: 700;
-                letter-spacing: 0.4px;
+                letter-spacing: 1px;
                 color: Tema.texto_secundario;
                 horizontal-stretch: 1;
                 vertical-alignment: center;
@@ -868,10 +868,51 @@ component TarjetaVentilador inherits Rectangle {
     }
 }
 
+component Pestana inherits Rectangle {
+    in property <string> titulo;
+    in property <string> trazo;
+    in property <bool> activa;
+    callback elegir();
+    horizontal-stretch: 1;
+    height: 40px;
+    border-radius: Tema.radio_sm;
+    background: activa ? Tema.acento_fondo : zona.has-hover ? Tema.superficie_hover : Tema.cabecera;
+    animate background { duration: 160ms; easing: ease-out; }
+    accessible-role: button;
+    accessible-label: titulo;
+    accessible-enabled: true;
+    accessible-action-default => { if !root.activa { root.elegir(); } }
+    HorizontalLayout {
+        alignment: center;
+        spacing: 8px;
+        x: 0px;
+        width: parent.width;
+        if root.width > 112px: Path {
+            width: 16px;
+            height: 16px;
+            y: 12px;
+            stroke: root.activa ? Tema.acento : Tema.texto_secundario;
+            stroke-width: 1.5px;
+            commands: root.trazo;
+        }
+        Text {
+            text: root.titulo;
+            font-size: 13px;
+            font-weight: 600;
+            color: root.activa ? Tema.acento : Tema.texto_secundario;
+            vertical-alignment: center;
+        }
+    }
+    zona := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { if !root.activa { root.elegir(); } }
+    }
+}
+
 export component MainWindow inherits Window {
     title: "NEXUS AI";
-    preferred-width: 920px;
-    preferred-height: 940px;
+    preferred-width: 1060px;
+    preferred-height: 800px;
     min-width: 620px;
     min-height: 600px;
     background: Tema.fondo;
@@ -1063,7 +1104,7 @@ export component MainWindow inherits Window {
                     }
 
                     Text {
-                        text: "Inteligencia local   /   Red privada";
+                        text: "IA local   /   Espacio privado";
                         font-size: 11px;
                         color: Tema.texto_secundario;
                     }
@@ -1109,6 +1150,54 @@ export component MainWindow inherits Window {
             }
         }
 
+        if !root.ver_tarea: Rectangle {
+            height: 56px;
+            background: Tema.cabecera;
+            HorizontalLayout {
+                padding-left: 16px;
+                padding-right: 16px;
+                padding-top: 4px;
+                padding-bottom: 12px;
+                spacing: 4px;
+                Pestana {
+                    titulo: "Inicio";
+                    trazo: "M2 10 L10 2 L18 10 V18 H12 V12 H8 V18 H2 Z";
+                    activa: !root.ver_chat && !root.ver_equipos && !root.ver_agentes && !root.ver_recursos && !root.ver_actualizaciones;
+                    elegir => { root.ver_chat = false; root.ver_equipos = false; root.ver_recursos = false; root.ver_agentes = false; root.ver_actualizaciones = false; }
+                }
+                Pestana {
+                    titulo: "Conversar";
+                    trazo: "M2 2 H18 V14 H9 L4 18 V14 H2 Z M6 7 H14 M6 10 H11";
+                    activa: root.ver_chat;
+                    elegir => { root.cambiar_chat(); }
+                }
+                Pestana {
+                    titulo: "Red LAN";
+                    trazo: "M6 1 H14 V7 H6 Z M10 7 V10 M4 13 V10 H16 V13 M1 13 H7 V19 H1 Z M13 13 H19 V19 H13 Z";
+                    activa: root.ver_equipos;
+                    elegir => { root.cambiar_vista(); }
+                }
+                Pestana {
+                    titulo: "Agentes";
+                    trazo: "M1 3 H13 V14 H1 Z M7 14 V17 M3 17 H11 M15 7 H20 V18 H15 Z";
+                    activa: root.ver_agentes;
+                    elegir => { root.cambiar_agentes(); }
+                }
+                Pestana {
+                    titulo: "Recursos";
+                    trazo: "M3 3 H17 V17 H3 Z M7 7 H13 V13 H7 Z M7 0 V3 M13 0 V3 M7 17 V20 M13 17 V20 M0 7 H3 M0 13 H3 M17 7 H20 M17 13 H20";
+                    activa: root.ver_recursos;
+                    elegir => { root.cambiar_recursos(); }
+                }
+                Pestana {
+                    titulo: "Versiones";
+                    trazo: "M10 1 V13 M5 8 L10 13 L15 8 M2 13 V18 H18 V13";
+                    activa: root.ver_actualizaciones;
+                    elegir => { root.cambiar_actualizaciones(); }
+                }
+            }
+        }
+
         // Vista 1: Resumen principal del nodo
         if !root.ver_equipos && !root.ver_agentes && !root.ver_recursos && !root.ver_chat && !root.ver_tarea && !root.ver_actualizaciones: ScrollView {
             vertical-stretch: 1;
@@ -1122,6 +1211,7 @@ export component MainWindow inherits Window {
                 Tarjeta {
                     vertical-stretch: 0;
                     radio: Tema.radio_lg;
+                    background: @linear-gradient(115deg, Tema.acento_fondo, Tema.superficie 64%);
                     color_borde: root.nodo_activo ? Tema.exito_borde
                         : root.autorizado ? Tema.borde_acento
                         : Tema.borde;
@@ -1917,7 +2007,7 @@ export component MainWindow inherits Window {
 
                 InsigniaEstado {
                     y: (parent.height - self.height) / 2;
-                    texto: root.agentes_conectados.length + " agentes";
+                    texto: root.agentes_conectados.length == 1 ? "1 equipo" : root.agentes_conectados.length + " equipos";
                     color_punto: root.agentes_conectados.length > 0 ? Tema.acento : Tema.neutro_punto;
                     color_texto: root.agentes_conectados.length > 0 ? Tema.acento : Tema.texto_secundario;
                     color_fondo: root.agentes_conectados.length > 0 ? Tema.acento_fondo : Tema.neutro_fondo;
@@ -1933,11 +2023,25 @@ export component MainWindow inherits Window {
                     padding-right: 6px;
                     alignment: start;
 
-                    Text {
-                        text: "Cada modelo conectado recibe automáticamente una parte de tus preguntas (pensamiento) cuando escribes en el Chat o usas la extensión. Aquí ves qué tarea tiene cada equipo.";
-                        font-size: 12px;
-                        color: Tema.texto_secundario;
-                        wrap: word-wrap;
+                    HorizontalLayout {
+                        spacing: Tema.espacio_md;
+                        TarjetaDato {
+                            titulo: "EQUIPOS REMOTOS";
+                            valor: max(0, root.agentes_conectados.length - 1);
+                            detalle: "Configurados";
+                            color_valor: Tema.acento;
+                        }
+                        TarjetaDato {
+                            titulo: "TAREAS RECIENTES";
+                            valor: root.tareas_agentes.length;
+                            detalle: "Últimas 20 tareas";
+                        }
+                        TarjetaDato {
+                            titulo: "ÚLTIMA TAREA";
+                            valor: root.tareas_agentes.length == 0 ? "Sin actividad" : root.tareas_agentes[0].estado;
+                            detalle: "Estado de la tarea";
+                            color_valor: self.valor == "Error" ? Tema.peligro : self.valor == "Completada" ? Tema.exito : Tema.texto;
+                        }
                     }
 
                     if root.aviso_agentes != "": Text {
@@ -1950,57 +2054,79 @@ export component MainWindow inherits Window {
                     EtiquetaSeccion { text: "DISPOSITIVOS"; }
 
                     for agente in root.agentes_conectados: Tarjeta {
-                        HorizontalLayout {
+                        property <bool> fallo: agente.estado == "Sin conexión" || agente.estado == "Error" || agente.estado == "Revisar permiso";
+                        property <bool> correcto: agente.estado == "Listo" || agente.estado == "Completada";
+                        color_borde: fallo ? Tema.peligro_borde : Tema.borde;
+                        VerticalLayout {
                             padding: Tema.espacio_lg;
                             spacing: Tema.espacio_md;
-
-                            IconoRed {
-                                y: (parent.height - self.height) / 2;
-                                color_icono: Tema.acento;
-                                color_fondo: Tema.acento_fondo;
-                                color_borde: Tema.borde_acento;
-                            }
-
-                            VerticalLayout {
-                                horizontal-stretch: 1;
-                                spacing: 2px;
-                                alignment: center;
-
-                                Text {
-                                    text: agente.nombre;
-                                    overflow: elide;
-                                    font-size: 14px;
-                                    font-weight: 600;
-                                    color: Tema.texto;
+                            HorizontalLayout {
+                                spacing: Tema.espacio_md;
+                                IconoRed {
+                                    y: (parent.height - self.height) / 2;
+                                    color_icono: agente.id == "local" ? Tema.exito : Tema.acento;
+                                    color_fondo: agente.id == "local" ? Tema.exito_fondo : Tema.acento_fondo;
+                                    color_borde: agente.id == "local" ? Tema.exito_borde : Tema.borde_acento;
                                 }
-                                Text {
-                                    text: agente.tipo + " · " + agente.detalle;
-                                    overflow: elide;
-                                    font-size: 12px;
-                                    color: Tema.texto_secundario;
+                                VerticalLayout {
+                                    horizontal-stretch: 1;
+                                    spacing: 4px;
+                                    Text {
+                                        text: agente.nombre;
+                                        wrap: word-wrap;
+                                        font-size: 16px;
+                                        font-weight: 600;
+                                        color: Tema.texto;
+                                    }
+                                    Text {
+                                        text: agente.detalle;
+                                        wrap: word-wrap;
+                                        font-size: 12px;
+                                        color: Tema.texto_secundario;
+                                    }
                                 }
-                                Text {
-                                    text: agente.tarea;
-                                    overflow: elide;
-                                    font-size: 11px;
-                                    color: Tema.texto_tenue;
+                                InsigniaEstado {
+                                    y: (parent.height - self.height) / 2;
+                                    texto: agente.estado;
+                                    color_punto: fallo ? Tema.peligro : correcto ? Tema.exito : Tema.aviso;
+                                    color_texto: self.color_punto;
+                                    color_fondo: fallo ? Tema.peligro_fondo : correcto ? Tema.exito_fondo : Tema.aviso_fondo;
+                                    color_borde: fallo ? Tema.peligro_borde : correcto ? Tema.exito_borde : Tema.aviso_borde;
                                 }
                             }
-
-                            InsigniaEstado {
-                                y: (parent.height - self.height) / 2;
-                                texto: agente.estado;
-                                color_punto: agente.estado == "Error" || agente.estado == "Revisar permiso" ? Tema.peligro : Tema.exito;
-                                color_texto: agente.estado == "Error" || agente.estado == "Revisar permiso" ? Tema.peligro : Tema.exito;
-                                color_fondo: agente.estado == "Error" || agente.estado == "Revisar permiso" ? Tema.superficie_alt : Tema.exito_fondo;
-                                color_borde: agente.estado == "Error" || agente.estado == "Revisar permiso" ? Tema.borde : Tema.exito_borde;
-                            }
-
-                            if agente.id != "local": BotonSecundario {
-                                compacto: true;
-                                horizontal-stretch: 0;
-                                texto: "Quitar";
-                                pulsado => { root.quitar_agente(agente.id); }
+                            Rectangle { height: 1px; background: Tema.borde; }
+                            HorizontalLayout {
+                                spacing: Tema.espacio_md;
+                                VerticalLayout {
+                                    alignment: center;
+                                    horizontal-stretch: 1;
+                                    spacing: 4px;
+                                    Text {
+                                        text: agente.tarea;
+                                        wrap: word-wrap;
+                                        color: fallo ? Tema.peligro : Tema.texto_secundario;
+                                        font-size: 13px;
+                                    }
+                                    if fallo: Text {
+                                        text: agente.estado == "Revisar permiso" ? "Vuelve a vincular el equipo desde Red LAN y confirma el acceso."
+                                            : agente.estado == "Sin conexión" ? "Comprueba que el otro equipo sigue alojando la IA y que ambos están en la misma red."
+                                            : "Comprueba el modelo del equipo remoto y vuelve a enviar la tarea.";
+                                        font-size: 12px;
+                                        color: Tema.texto_secundario;
+                                        wrap: word-wrap;
+                                    }
+                                }
+                                if fallo: BotonPrimario {
+                                    texto: "Abrir LAN";
+                                    horizontal-stretch: 0;
+                                    pulsado => { root.cambiar_vista(); }
+                                }
+                                if agente.id != "local": BotonPeligro {
+                                    texto: "Quitar";
+                                    min-width: 80px;
+                                    horizontal-stretch: 0;
+                                    pulsado => { root.quitar_agente(agente.id); }
+                                }
                             }
                         }
                     }
@@ -2022,18 +2148,22 @@ export component MainWindow inherits Window {
                             padding-right: 14px;
                             spacing: Tema.espacio_md;
 
-                            Text {
-                                text: tarea.agente;
-                                font-size: 12px;
-                                font-weight: 600;
-                                color: Tema.texto;
-                            }
-                            Text {
-                                text: tarea.descripcion;
+                            VerticalLayout {
                                 horizontal-stretch: 1;
-                                overflow: elide;
-                                font-size: 12px;
-                                color: Tema.texto_secundario;
+                                spacing: 4px;
+                                Text {
+                                    text: tarea.descripcion;
+                                    font-size: 14px;
+                                    font-weight: 600;
+                                    wrap: word-wrap;
+                                    color: Tema.texto;
+                                }
+                                Text {
+                                    text: tarea.agente;
+                                    font-size: 12px;
+                                    wrap: word-wrap;
+                                    color: Tema.texto_secundario;
+                                }
                             }
                             InsigniaEstado {
                                 y: (parent.height - self.height) / 2;

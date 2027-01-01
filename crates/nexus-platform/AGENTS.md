@@ -11,6 +11,7 @@ Paquete de abstracciones del sistema operativo (`Plataforma`) y detección real 
 | `src/hardware.rs` | Hecho | Tipos de detección: `Detectado<T>` (`Disponible`, `NoSoportado`, `NoDisponible`, `Desconocido`), `EstadoDeteccion`, `CpuInfo`, `MemoriaInfo`, `UnidadInfo`, `GpuInfo`, `ModeloLocal`, `Hardware`, `ConfiguracionHardware` y `detectar_modelos()`. 3 pruebas. | 2026-12-27 |
 | `src/windows.rs` | Hecho | Implementación de Windows: CPU y RAM con `sysinfo`, unidades con `sysinfo`, GPU con `Win32_VideoController` vía PowerShell/CIM (en caché) y modelos con `detectar_modelos`. 5 pruebas con hardware real. | 2026-12-27 |
 | `src/desconocido.rs` | Hecho | Implementación de reserva: datos de entorno y hardware `NoSoportado`. | 2026-12-27 |
+| src/red.cjs y src/red.test.cjs | Hecho | En modo automático se omite el aviso interactivo antes de READY y se espera el envío del error antes de salir. | 2027-01-01 |
 
 ## Decisiones
 - 2027-01-01 — Conexión remota robusta: `discoverPin` reintenta el saludo TLS ante ECONNRESET/ECONNREFUSED/EPIPE y `/pair` reintenta cortes transitorios; las sesiones remotas (`connectPeer`/`connectKey`) exponen `release()` que llama a `POST /stop` al cerrar la entrada estándar, para apagar la IA del celular al desconectar. Prueba Node `--pair` pasa.

@@ -487,7 +487,9 @@ fn conexion_manual_permite_editar_huella_y_clave() {
 
 #[test]
 fn apartado_agentes_muestra_dispositivos_y_tareas() {
+    use slint::ComponentHandle;
     let w = ventana_de_prueba();
+    w.window().set_size(slint::LogicalSize::new(1060., 800.));
     w.set_ver_agentes(true);
     w.set_agentes_conectados(ModelRc::new(VecModel::from(vec![
         nexus_ui::AgenteVisto {
@@ -515,6 +517,17 @@ fn apartado_agentes_muestra_dispositivos_y_tareas() {
     assert!(hay_texto(&w, "Dispositivos conectados"));
     assert!(hay_texto(&w, "TAREAS REPARTIDAS"));
     assert!(hay_texto(&w, "Sebitas"));
+    w.set_agentes_conectados(ModelRc::new(VecModel::from(vec![nexus_ui::AgenteVisto {
+        id: "192.168.18.151".into(),
+        nombre: "Sebitas".into(),
+        detalle: "IA remota".into(),
+        estado: "Sin conexión".into(),
+        tarea: "El agente cerró la conexión.".into(),
+        tipo: "IA remota".into(),
+    }])));
+    assert!(hay_texto(&w, "Sin conexión"));
+    assert!(hay_texto(&w, "Abrir LAN"));
+    assert!(!hay_texto(&w, "Revisar permiso"));
     w.set_ver_agentes(false);
     assert!(hay_texto(&w, "Agentes conectados"));
 }

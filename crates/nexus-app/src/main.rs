@@ -239,6 +239,54 @@ fn nombre_modelo_local() -> Option<String> {
     })
 }
 
+fn estado_agente(error: &str) -> &'static str {
+    let mensaje = error.to_lowercase();
+    if [
+        "sin permiso",
+        "permiso retirado",
+        "permiso pendiente",
+        "clave incorrecta",
+        "huella no coincide",
+    ]
+    .iter()
+    .any(|p| mensaje.contains(p))
+    {
+        "Revisar permiso"
+    } else if [
+        "cerró la conexión",
+        "tiempo agotado",
+        "conexión interrumpida",
+        "econn",
+        "etimedout",
+        "ehostunreach",
+        "epipe",
+        "no responde",
+    ]
+    .iter()
+    .any(|p| mensaje.contains(p))
+    {
+        "Sin conexión"
+    } else if mensaje.contains("ocupado") {
+        "Ocupado"
+    } else {
+        "Error"
+    }
+}
+
+#[test]
+fn distingue_errores_de_agentes() {
+    assert_eq!(
+        estado_agente("El agente cerró la conexión."),
+        "Sin conexión"
+    );
+    assert_eq!(
+        estado_agente("Sin permiso. Pulsa Usar IA"),
+        "Revisar permiso"
+    );
+    assert_eq!(estado_agente("Modelo ocupado"), "Ocupado");
+    assert_eq!(estado_agente("Sin memoria"), "Error");
+}
+
 /// Pasa a la interfaz la lista de dispositivos conectados y sus tareas.
 fn aplicar_agentes_ui(window: &MainWindow, estado: &EstadoAplicacion) {
     let modelo = nombre_modelo_local();
@@ -267,7 +315,7 @@ fn aplicar_agentes_ui(window: &MainWindow, estado: &EstadoAplicacion) {
         let (estado_txt, tarea) = match ultima {
             Some(t) => (
                 if t.estado == "Error" {
-                    "Revisar permiso"
+                    estado_agente(&t.resultado)
                 } else {
                     t.estado
                 },
@@ -281,7 +329,7 @@ fn aplicar_agentes_ui(window: &MainWindow, estado: &EstadoAplicacion) {
                     }
                 ),
             ),
-            None => ("Disponible", "Sin tareas todavía".to_string()),
+            None => ("Sin comprobar", "Sin tareas todavía".to_string()),
         };
         lista.push(AgenteVisto {
             id: cfg.host.clone().into(),
@@ -293,7 +341,10 @@ fn aplicar_agentes_ui(window: &MainWindow, estado: &EstadoAplicacion) {
             }
             .into(),
             estado: estado_txt.into(),
-            tarea: recortar(&tarea, 150).into(),
+            tarea: ultima
+                .filter(|t| t.estado == "Error")
+                .map_or_else(|| recortar(&tarea, 150), |t| recortar(&t.resultado, 240))
+                .into(),
             tipo: "IA remota".into(),
         });
     }
@@ -1936,6 +1987,7 @@ pub(crate) fn conectar_ventana_con_almacen(
             window.set_ver_recursos(false);
             window.set_ver_chat(false);
             window.set_ver_tarea(false);
+            window.set_ver_agentes(false);
             window.set_version_instalada(texto_version_pc().into());
         }
         window.set_ver_actualizaciones(abrir);

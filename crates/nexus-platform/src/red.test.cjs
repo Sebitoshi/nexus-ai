@@ -9,6 +9,13 @@ process.on('exit',()=>fs.rmSync(process.env.NX_TEST_STORE,{force:true,recursive:
 const n=require('./red.cjs');
 const local='127.0.0.1';
 async function pairing(){
+  // Dos mensajes de arranque no deben abortar el puente antes del diagnóstico.
+  const bridge=require('node:child_process').spawnSync(process.execPath,[require.resolve('./red.cjs')],{
+    env:{...process.env,NX_MODULE:'',NX_REMOTE:local,NX_REMOTE_KEY:'demo',NX_REMOTE_PIN:''},
+    input:'\n\0\n\0',encoding:'utf8',timeout:5000
+  });
+  assert.equal(bridge.status,0,bridge.stderr);
+  assert.match(bridge.stdout,/huella/);
   const host=await n.serve(local,0,__filename,[], '');
   const port=host.server.address().port;
   const pin=new (require('node:crypto').X509Certificate)(host.cert).fingerprint256.replaceAll(':','');
@@ -42,7 +49,10 @@ async function pairing(){
     assert(n.permissions(pin,()=>{}).valid('Bearer '+stored));
     const second=await n.connectPeer(local,port,()=>{});
     assert.equal((await second.chat({q:'hola',history:[]})).text,'demo');
-    const auto=await n.connectPeer(local,port,()=>{},true);
+    const startup=[];
+    const auto=await n.connectPeer(local,port,line=>startup.push(line),true);
+    assert.equal(startup.length,1);
+    assert.match(startup[0],/^READY\|/);
     assert.equal((await auto.chat({q:'hola',history:[]})).text,'demo');
     host.decide('revoke');
     assert(!n.permissions(pin,()=>{}).valid('Bearer '+stored));
