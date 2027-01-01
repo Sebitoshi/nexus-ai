@@ -162,6 +162,8 @@ public class Main extends Activity {
         c.setText(s);
         c.setTextColor(TEXTO);
         c.setTextSize(13);
+        c.setMinHeight(dp(48));
+        c.setButtonTintList(android.content.res.ColorStateList.valueOf(ACENTO));
         c.setPadding(0, dp(4), 0, dp(4));
         return c;
     }
@@ -188,7 +190,7 @@ public class Main extends Activity {
             ACENTO = 0xff00776f; PELIGRO = 0xffb5223d; contraste = 0xffffffff;
         }
         super.onCreate(b);
-        modo = prefs().getInt("modo", 0);
+        modo = Math.max(0, Math.min(2, prefs().getInt("modo", 0)));
         anfitrion = new Host(this);
         construirUi();
         actualizarModoUi();
@@ -205,7 +207,7 @@ public class Main extends Activity {
         final android.graphics.Paint tinta = new android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG);
         Mapa() {
             super(Main.this);
-            setBackground(fondoBorde(PANEL, 18, BORDE, 1));
+            setBackground(fondoBorde(PANEL, 24, BORDE, 1));
             setWillNotDraw(false);
         }
         void mostrar(List<EquipoLan> lista) {
@@ -219,9 +221,9 @@ public class Main extends Activity {
                 t.setSingleLine(true);
                 t.setEllipsize(android.text.TextUtils.TruncateAt.END);
                 t.setPadding(dp(6),0,dp(6),0);
-                t.setBackground(fondo(SUPERFICIE, 14));
+                t.setBackground(fondoBorde(SUPERFICIE, 15, activo ? matiz(ACENTO,140) : BORDE,1));
                 t.setContentDescription(e.nombre + (activo ? " · Usar IA" : " · Inactivo"));
-                if (activo && e.direccion.indexOf(':') == e.direccion.lastIndexOf(':') && e.direccion.contains(":")) {
+                if (activo && e.direccion.indexOf(':') > 0 && e.direccion.indexOf(':') == e.direccion.lastIndexOf(':') && e.direccion.contains(":")) {
                     t.setOnClickListener(v -> vincular(e.direccion.substring(0,e.direccion.indexOf(':'))));
                 }
                 addView(t, new FrameLayout.LayoutParams(dp(90),dp(46)));
@@ -238,12 +240,21 @@ public class Main extends Activity {
         }
         @Override protected void onDraw(android.graphics.Canvas c) {
             float x = getWidth()/2f, y = getHeight()/2f;
+            tinta.setStyle(android.graphics.Paint.Style.STROKE);
+            tinta.setStrokeWidth(dp(1));
+            for(int i=1;i<=4;i++){
+                tinta.setColor(matiz(ACENTO, 54-i*10));
+                c.drawCircle(x,y,dp(32*i),tinta);
+            }
+            tinta.setStyle(android.graphics.Paint.Style.FILL);
             tinta.setStrokeWidth(dp(2));
             tinta.setColor(BORDE);
             for (int i = 0; i < getChildCount(); i++) {
                 View v = getChildAt(i);
                 c.drawLine(x,y,v.getLeft()+v.getWidth()/2f,v.getTop()+v.getHeight()/2f,tinta);
             }
+            tinta.setColor(matiz(ACENTO,32));
+            c.drawCircle(x,y,dp(33),tinta);
             tinta.setColor(ACENTO);
             c.drawCircle(x,y,dp(23),tinta);
             tinta.setTextAlign(android.graphics.Paint.Align.CENTER);
@@ -427,6 +438,138 @@ public class Main extends Activity {
         return panel;
     }
 
+    int matiz(int color, int alfa) {
+        return (color & 0x00ffffff) | (alfa << 24);
+    }
+
+    // Iconos escalables dibujados sobre una cuadrícula de 24 unidades.
+    View simbolo(String tipo, int color) {
+        View icono = new View(this) {
+            final android.graphics.Paint p = new android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG);
+            @Override protected void onDraw(android.graphics.Canvas c) {
+                c.save();
+                c.scale(getWidth()/40f, getHeight()/40f);
+                c.translate(8,8);
+                p.setColor(color);
+                p.setStyle(android.graphics.Paint.Style.STROKE);
+                p.setStrokeWidth(1.7f);
+                p.setStrokeCap(android.graphics.Paint.Cap.ROUND);
+                switch (tipo) {
+                    case "movil":
+                        c.drawRoundRect(5,2,19,22,3,3,p);
+                        c.drawLine(10,18,14,18,p);
+                        break;
+                    case "pc":
+                        c.drawRoundRect(2,4,22,17,3,3,p);
+                        c.drawLines(new float[]{12,17,12,21,8,21,16,21},p);
+                        break;
+                    case "chip":
+                        c.drawRoundRect(5,5,19,19,3,3,p);
+                        c.drawRect(9,9,15,15,p);
+                        for (int k=0;k<4;k++) {
+                            c.drawLines(new float[]{9,2,9,5,15,2,15,5},p);
+                            c.rotate(90,12,12);
+                        }
+                        break;
+                    case "descarga":
+                        c.drawLines(new float[]{12,3,12,16,6,10,12,16,12,16,18,10,4,20,20,20},p);
+                        break;
+                    case "modelo":
+                        for (int k=0;k<3;k++) {
+                            c.drawOval(1,8,23,16,p);
+                            c.rotate(60,12,12);
+                        }
+                        break;
+                    default:
+                        c.drawLines(new float[]{11,7,6,16,13,7,18,16,7,18,17,18},p);
+                        c.drawCircle(12,5,2.5f,p);
+                        c.drawCircle(5,18,2.5f,p);
+                        c.drawCircle(19,18,2.5f,p);
+                }
+                c.restore();
+            }
+        };
+        icono.setBackground(fondo(matiz(color, 30), 13));
+        icono.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+        return icono;
+    }
+
+    LinearLayout tarjeta(LinearLayout raiz, String titulo, String subtitulo, String icono, boolean plegable) {
+        LinearLayout bloque = new LinearLayout(this);
+        bloque.setOrientation(LinearLayout.VERTICAL);
+        bloque.setPadding(dp(14),dp(14),dp(14),dp(6));
+        bloque.setBackground(fondoBorde(PANEL,22,BORDE,1));
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1,-2);
+        lp.bottomMargin = dp(14);
+        raiz.addView(bloque,lp);
+        LinearLayout fila = new LinearLayout(this);
+        fila.setGravity(Gravity.CENTER_VERTICAL);
+        fila.setMinimumHeight(dp(50));
+        int tono = icono.equals("modelo") || icono.equals("descarga")
+            ? (claro ? 0xff6446bc : 0xffb5a4ff) : ACENTO;
+        fila.addView(simbolo(icono,tono),dp(40),dp(40));
+        LinearLayout etiquetas = new LinearLayout(this);
+        etiquetas.setOrientation(LinearLayout.VERTICAL);
+        etiquetas.setPadding(dp(12),0,dp(6),0);
+        etiquetas.addView(textoBase(titulo,16,TEXTO,true));
+        if (!subtitulo.isEmpty()) etiquetas.addView(textoBase(subtitulo,12,TENUE,false));
+        fila.addView(etiquetas,new LinearLayout.LayoutParams(0,-2,1));
+        addFull(bloque,fila);
+        LinearLayout cuerpo = new LinearLayout(this);
+        cuerpo.setOrientation(LinearLayout.VERTICAL);
+        bloque.addView(cuerpo,new LinearLayout.LayoutParams(-1,-2));
+        if (plegable) {
+            TextView flecha = textoBase("⌄",22,TENUE,false);
+            flecha.setGravity(Gravity.CENTER);
+            fila.addView(flecha,dp(32),dp(38));
+            cuerpo.setVisibility(View.GONE);
+            fila.setFocusable(true);
+            fila.setContentDescription(titulo + ". " + subtitulo + ". Expandir");
+            fila.setOnClickListener(v -> {
+                boolean abrir = cuerpo.getVisibility() != View.VISIBLE;
+                cuerpo.setVisibility(abrir ? View.VISIBLE : View.GONE);
+                fila.setContentDescription(titulo + ". " + subtitulo + (abrir ? ". Contraer" : ". Expandir"));
+                flecha.animate().rotation(abrir ? 180 : 0).setDuration(180).start();
+                if (abrir) {
+                    cuerpo.setAlpha(0f);
+                    cuerpo.setTranslationY(-dp(6));
+                    cuerpo.animate().alpha(1f).translationY(0).setDuration(190).start();
+                }
+            });
+        }
+        return cuerpo;
+    }
+
+    TextView resumenModo;
+    TextView portada(LinearLayout padre, boolean red) {
+        LinearLayout caja = new LinearLayout(this);
+        caja.setGravity(Gravity.CENTER_VERTICAL);
+        GradientDrawable gradiente = new GradientDrawable(GradientDrawable.Orientation.TL_BR,
+            claro ? new int[]{0xffd1f6ed,0xffe3eafa,0xffeee9ff}
+                  : new int[]{0xff104741,0xff102d40,0xff242342});
+        gradiente.setCornerRadius(dp(24));
+        caja.setBackground(gradiente);
+        caja.setPadding(dp(18),dp(20),dp(14),dp(20));
+        LinearLayout texto = new LinearLayout(this);
+        texto.setOrientation(LinearLayout.VERTICAL);
+        TextView etiqueta = textoBase(red ? "RED LOCAL" : "ESTE DISPOSITIVO",11,ACENTO,true);
+        etiqueta.setLetterSpacing(0.13f);
+        texto.addView(etiqueta);
+        TextView nombre = textoBase(red ? "Mi red" : Build.MODEL,24,TEXTO,true);
+        nombre.setPadding(0,dp(4),0,dp(4));
+        nombre.setMaxLines(2);
+        nombre.setEllipsize(android.text.TextUtils.TruncateAt.END);
+        texto.addView(nombre);
+        TextView detalle = textoBase(red ? "Buscando equipos…" : "",13,TEXTO,false);
+        texto.addView(detalle);
+        caja.addView(texto,new LinearLayout.LayoutParams(0,-2,1));
+        caja.addView(simbolo(red ? "red" : "movil", ACENTO),dp(62),dp(62));
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1,-2);
+        lp.bottomMargin = dp(16);
+        padre.addView(caja,lp);
+        return detalle;
+    }
+
     LinearLayout construirDispositivo() {
         LinearLayout contenedor = new LinearLayout(this);
         contenedor.setOrientation(LinearLayout.VERTICAL);
@@ -439,27 +582,61 @@ public class Main extends Activity {
         scroll.addView(inner, new ScrollView.LayoutParams(ScrollView.LayoutParams.MATCH_PARENT, ScrollView.LayoutParams.WRAP_CONTENT));
         contenedor.addView(scroll, new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.MATCH_PARENT));
 
-        seccion(inner, "Modo de participación");
-        nota(inner, "Consumidor: usa la IA de otros equipos. Colaborador: comparte CPU y RAM. Híbrido: las dos cosas.");
+        LinearLayout pagina = inner;
+        resumenModo = portada(pagina, false);
+        inner = tarjeta(pagina,"Participación","Elige cómo usar la red","red",false);
         LinearLayout filaModo = new LinearLayout(this);
-        filaModo.setOrientation(LinearLayout.HORIZONTAL);
+        filaModo.setOrientation(LinearLayout.VERTICAL);
         modoConsumidor = boton("Consumidor", false, v -> cambiarModo(0));
         modoColaborador = boton("Colaborador", false, v -> cambiarModo(1));
         modoHibrido = boton("Híbrido", false, v -> cambiarModo(2));
-        LinearLayout.LayoutParams mlp1 = new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f);
-        filaModo.addView(modoConsumidor, mlp1);
-        LinearLayout.LayoutParams mlp2 = new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f);
-        mlp2.leftMargin = dp(6);
-        filaModo.addView(modoColaborador, mlp2);
-        LinearLayout.LayoutParams mlp3 = new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f);
-        mlp3.leftMargin = dp(6);
-        filaModo.addView(modoHibrido, mlp3);
+        for (TextView opcion : new TextView[]{modoConsumidor,modoColaborador,modoHibrido}) {
+            opcion.setGravity(Gravity.CENTER_VERTICAL | Gravity.START);
+            opcion.setMinHeight(dp(48));
+            addFull(filaModo,opcion);
+        }
         addFull(inner, filaModo);
         modoEstado = textoBase("", 12, TENUE, false);
         addFull(inner, modoEstado);
 
-        seccion(inner, "Alojar IA en este celular");
-        nota(inner, "No hace falta iniciar ningún nodo. El modelo se guarda en este teléfono y se muestra en la LAN si activas la visibilidad o al alojar. Solo se usa CPU y RAM si lo autorizas. Mantén la pantalla activa; al salir se detiene.");
+        inner = tarjeta(pagina,"IA de otro equipo","Conexión y acceso manual","pc",true);
+        nota(inner,"El equipo que elijas recibirá tus mensajes.");
+        addFull(inner,boton("Elegir equipo en la red",true,v -> mostrarTab(2)));
+        addFull(inner, boton("Desconectar o cancelar solicitud", false, v -> {
+            if (!busy) cancelarVinculo();
+        }));
+        LinearLayout manual = new LinearLayout(this);
+        manual.setOrientation(LinearLayout.VERTICAL);
+        manual.setVisibility(View.GONE);
+        addFull(inner, boton("Conexión manual avanzada", false, v ->
+            manual.setVisibility(manual.getVisibility() == View.VISIBLE ? View.GONE : View.VISIBLE)));
+        addFull(inner, manual);
+        pcHost = field("IP del PC · 192.168.1.10", false);
+        addFull(manual, pcHost);
+        pin = field("Huella SHA-256 del PC", false);
+        addFull(manual, pin);
+        key = field("Clave de la sesión", true);
+        addFull(manual, key);
+        addFull(manual, boton("Conectar y ver modelo", false, v -> verificarPc()));
+        estadoPc = textoBase("Sin conexión", 12, TENUE, false);
+        estadoPc.setTextIsSelectable(true);
+        android.text.TextWatcher cambio = new android.text.TextWatcher() {
+            public void beforeTextChanged(CharSequence s,int start,int count,int after) {}
+            public void onTextChanged(CharSequence s,int start,int before,int count) {}
+            public void afterTextChanged(android.text.Editable s) {
+                pcConectado = false;
+                pcModelo = "";
+                estadoPc.setText("Comprueba la huella y la clave en el PC antes de conectar.");
+                actualizarEstadoChat();
+            }
+        };
+        for (EditText campo : new EditText[]{pcHost,pin,key}) campo.addTextChangedListener(cambio);
+        addFull(inner, estadoPc);
+        web = check("Buscar esta pregunta en Bing");
+        addFull(inner, web);
+
+        inner = tarjeta(pagina,"IA local","Modelos y alojamiento","modelo",true);
+        nota(inner,"El modelo se guarda en tu celular. Para alojarlo, mantén NEXUS en primer plano.");
         modeloEstado = textoBase("Sin modelo elegido.", 13, TEXTO, false);
         modeloEstado.setTextIsSelectable(true);
         addFull(inner, modeloEstado);
@@ -494,44 +671,9 @@ public class Main extends Activity {
             Toast.makeText(this,"Accesos revocados. Para invalidar la clave manual detén la IA.",Toast.LENGTH_LONG).show();
         }));
 
-        seccion(inner, "Usar otro nodo");
-        addFull(inner, boton("Elegir IA en LAN", true, v -> mostrarTab(2)));
-        nota(inner, "Toca un equipo activo en LAN. El anfitrión verá tus mensajes. Para versiones anteriores puedes usar los campos manuales.");
-        addFull(inner, boton("Desconectar o cancelar solicitud", false, v -> {
-            if (!busy) cancelarVinculo();
-        }));
-        LinearLayout manual = new LinearLayout(this);
-        manual.setOrientation(LinearLayout.VERTICAL);
-        manual.setVisibility(View.GONE);
-        addFull(inner, boton("Conexión manual avanzada", false, v ->
-            manual.setVisibility(manual.getVisibility() == View.VISIBLE ? View.GONE : View.VISIBLE)));
-        addFull(inner, manual);
-        pcHost = field("IP del PC · 192.168.1.10", false);
-        addFull(manual, pcHost);
-        pin = field("Huella SHA-256 del PC", false);
-        addFull(manual, pin);
-        key = field("Clave de la sesión", true);
-        addFull(manual, key);
-        addFull(manual, boton("Conectar y ver modelo", false, v -> verificarPc()));
-        estadoPc = textoBase("Sin conexión", 12, TENUE, false);
-        estadoPc.setTextIsSelectable(true);
-        android.text.TextWatcher cambio = new android.text.TextWatcher() {
-            public void beforeTextChanged(CharSequence s,int start,int count,int after) {}
-            public void onTextChanged(CharSequence s,int start,int before,int count) {}
-            public void afterTextChanged(android.text.Editable s) {
-                pcConectado = false;
-                pcModelo = "";
-                estadoPc.setText("Comprueba la huella y la clave en el PC antes de conectar.");
-                actualizarEstadoChat();
-            }
-        };
-        for (EditText campo : new EditText[]{pcHost,pin,key}) campo.addTextChangedListener(cambio);
-        addFull(inner, estadoPc);
-        web = check("Buscar esta pregunta en Bing");
-        addFull(inner, web);
-
-        seccion(inner, "Colaborar en la LAN");
-        nota(inner, "Comparte CPU y RAM con tu red privada sin contraseñas ni códigos. Otros equipos NEXUS de la misma Wi-Fi podrán enviarte tareas. Mantén esta pantalla activa; al salir se detiene.");
+        inner = tarjeta(pagina,"Recursos","CPU y memoria compartidas","chip",true);
+        nota(inner,"Los equipos de tu red privada podrán enviar tareas sin código. Al salir, se detiene el aporte.");
+        nota(inner,"Límite de memoria");
         limites = new Spinner(this);
         limites.setAdapter(new ArrayAdapter<String>(this, android.R.layout.simple_spinner_dropdown_item, new String[]{"256 MiB", "512 MiB", "1024 MiB"}));
         addFull(inner, limites);
@@ -543,10 +685,11 @@ public class Main extends Activity {
         botonAportar = boton("Aportar recursos a la red", false, v -> aportarRecursos());
         addFull(inner, botonAportar);
 
+        inner = tarjeta(pagina,"Actualizaciones","Versión y descargas","descarga",true);
         actualizador = new Actualizador(this, inner);
-        seccion(inner, "LAN y VS Code");
-        nota(inner, "Para ver los equipos de tu Wi-Fi y mostrarte en la red abre la pestaña LAN. El chat con VS Code se conecta desde el NEXUS AI del PC (Chat → Conectar VS Code).");
-        addFull(inner, boton("Abrir LAN y equipos", false, v -> mostrarTab(2)));
+        inner = tarjeta(pagina,"VS Code","Conecta el editor desde el PC","pc",true);
+        nota(inner,"En NEXUS para Windows abre Chat → Conectar VS Code.");
+        addFull(inner, boton("Ver equipos de la red", false, v -> mostrarTab(2)));
         return contenedor;
     }
 
@@ -562,12 +705,25 @@ public class Main extends Activity {
         scroll.addView(inner, new ScrollView.LayoutParams(ScrollView.LayoutParams.MATCH_PARENT, ScrollView.LayoutParams.WRAP_CONTENT));
         contenedor.addView(scroll, new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.MATCH_PARENT));
 
-        seccion(inner, "Equipos en la LAN");
-        nota(inner, "Misma Wi-Fi privada. El PC aparece cuando abre «Ver equipos» o inicia el nodo; otros celulares aparecen al activar su visibilidad o aportar recursos.");
-        lanEstado = textoBase("Buscando equipos en la red…", 12, ACENTO, false);
-        addFull(inner, lanEstado);
+        LinearLayout pagina = inner;
+        lanEstado = portada(pagina,true);
         mapa = new Mapa();
-        inner.addView(mapa, new LinearLayout.LayoutParams(-1,dp(216)));
+        LinearLayout.LayoutParams plano = new LinearLayout.LayoutParams(-1,dp(248));
+        plano.bottomMargin = dp(14);
+        pagina.addView(mapa,plano);
+        inner = tarjeta(pagina,"Equipos cercanos","Toca un equipo activo para solicitar acceso","pc",false);
+        lanLista = new LinearLayout(this);
+        lanLista.setOrientation(LinearLayout.VERTICAL);
+        inner.addView(lanLista,new LinearLayout.LayoutParams(-1,-2));
+        addFull(inner, boton("Actualizar lista", false, v -> pintarLan()));
+        inner = tarjeta(pagina,"Visibilidad","Controla quién puede encontrarte","movil",false);
+        visible = check("Mostrar mi celular en la red privada");
+        addFull(inner, visible);
+        discovery = textoBase("Puedes usar la IA de otro equipo sin anunciar tu celular.", 13, TENUE, false);
+        addFull(inner, discovery);
+        visible.setOnCheckedChangeListener((v, on) -> announce(on));
+        inner = tarjeta(pagina,"Diagnóstico","Dirección IP, puertos y conexión","red",true);
+        nota(inner,"Con la visibilidad activa, el celular se anuncia cada 2 segundos. Para anunciarlo directamente al PC, indica su IP en Conexión manual.");
         addFull(inner, boton("Diagnóstico de conexión", false, v -> {
             InetAddress ip = localWifiAddress();
             String info = (ip == null ? "Sin IPv4 privada" : ip.getHostAddress())
@@ -577,18 +733,6 @@ public class Main extends Activity {
                 + "\n" + prefs().getString("ultimoFallo", "Sin fallos de vinculación registrados");
             new AlertDialog.Builder(this).setTitle("Red local").setMessage(info).setPositiveButton("Cerrar", null).show();
         }));
-        lanLista = new LinearLayout(this);
-        lanLista.setOrientation(LinearLayout.VERTICAL);
-        addFull(inner, lanLista);
-        addFull(inner, boton("Actualizar lista", false, v -> pintarLan()));
-
-        seccion(inner, "Activar LAN (opcional)");
-        visible = check("Activar LAN: mostrar mi celular en la red privada");
-        addFull(inner, visible);
-        discovery = textoBase("Solo es necesario para que el PC y otros equipos te vean. Usar IA o alojar IA no requiere iniciar ningún nodo. Para enviar solo al PC, escribe antes su IP privada en Dispositivo.", 12, TENUE, false);
-        addFull(inner, discovery);
-        nota(inner, "El anuncio se envía cada 2 s. Este celular escucha a los demás equipos en UDP 47801. Al salir se desactiva.");
-        visible.setOnCheckedChangeListener((v, on) -> announce(on));
         return contenedor;
     }
 
@@ -639,6 +783,8 @@ public class Main extends Activity {
         }
     }
 
+    List<Object> ultimaVistaLan;
+
     void pintarLan() {
         if (lanLista == null) return;
         long ahora = System.currentTimeMillis();
@@ -646,7 +792,18 @@ public class Main extends Activity {
         synchronized (equiposLanMap) {
             lista = new ArrayList<>(equiposLanMap.values());
         }
-        Collections.sort(lista, (a, b) -> a.nombre.compareToIgnoreCase(b.nombre));
+        Collections.sort(lista, Comparator.comparing((EquipoLan e) -> ahora - e.visto > 6000)
+            .thenComparing(e -> e.nombre, String.CASE_INSENSITIVE_ORDER));
+        // Conservar el foco y los toques mientras solo cambie la hora del anuncio.
+        List<Object> vista = new ArrayList<>();
+        for (EquipoLan e : lista) {
+            vista.add(e.id);
+            vista.add(e.nombre);
+            vista.add(e.direccion);
+            vista.add(ahora - e.visto <= 6000);
+        }
+        if (vista.equals(ultimaVistaLan)) return;
+        ultimaVistaLan = vista;
         int activos = 0;
         mapa.mostrar(lista);
         lanLista.removeAllViews();
@@ -664,10 +821,14 @@ public class Main extends Activity {
                 fila.setGravity(Gravity.CENTER_VERTICAL);
                 fila.setPadding(dp(12), dp(10), dp(12), dp(10));
                 fila.setBackground(fondoBorde(SUPERFICIE, 14, BORDE, 1));
+                fila.addView(simbolo(e.id.startsWith("android-") ? "movil" : "pc",activo ? ACENTO : TENUE),dp(34),dp(34));
                 LinearLayout textos = new LinearLayout(this);
+                textos.setPadding(dp(8),0,dp(4),0);
                 textos.setOrientation(LinearLayout.VERTICAL);
                 TextView nombre = textoBase(e.nombre, 14, TEXTO, true);
-                TextView detalle = textoBase(e.direccion + " · " + e.id, 11, TENUE, false);
+                nombre.setMaxLines(2);
+                nombre.setEllipsize(android.text.TextUtils.TruncateAt.END);
+                TextView detalle = textoBase(e.direccion, 12, TENUE, false);
                 textos.addView(nombre);
                 textos.addView(detalle);
                 fila.addView(textos, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
@@ -677,7 +838,8 @@ public class Main extends Activity {
                 fila.addView(estado);
                 if (activo && e.direccion.indexOf(':') == e.direccion.lastIndexOf(':')) {
                     String ip = e.direccion.substring(0, e.direccion.indexOf(':'));
-                    detalle.setText(ip + "  ·  Usar IA");
+                    detalle.setText(ip);
+                    estado.setText("Usar IA  ›");
                     fila.setFocusable(true);
                     fila.setOnClickListener(v -> vincular(ip));
                 }
@@ -687,7 +849,7 @@ public class Main extends Activity {
             }
         }
         if (lanEstado != null) {
-            lanEstado.setText(activos + " activo(s) · " + lista.size() + " encontrado(s) · escuchando UDP " + Lan.PUERTO);
+            lanEstado.setText(lista.isEmpty() ? "Sin equipos cercanos" : activos + (activos == 1 ? " activo" : " activos") + "  ·  " + lista.size() + " en tu red");
         }
     }
 
@@ -1150,14 +1312,16 @@ public class Main extends Activity {
         for (int i = 0; i < botones.length; i++) {
             if (botones[i] == null) continue;
             boolean activo = modo == i;
-            botones[i].setBackground(activo ? fondo(ACENTO, 14) : fondoBorde(SUPERFICIE, 14, BORDE, 1));
-            botones[i].setTextColor(activo ? contraste : TEXTO);
+            botones[i].setSelected(activo);
+            botones[i].setText((activo ? "●    " : "○    ") + new String[]{"Consumidor","Colaborador","Híbrido"}[i]);
+            botones[i].setBackground(fondoBorde(activo ? matiz(ACENTO,26) : SUPERFICIE,14,activo ? ACENTO : BORDE,1));
+            botones[i].setTextColor(activo ? ACENTO : TEXTO);
+            botones[i].setTypeface(null,activo ? Typeface.BOLD : Typeface.NORMAL);
         }
-        if (modoEstado != null) {
-            modoEstado.setText(modo == 0 ? "Consumidor: puedes usar IA de otros equipos; no compartes recursos."
-                : modo == 1 ? "Colaborador: compartes CPU y RAM en la LAN; no usas IA de otros equipos."
-                : "Híbrido: usas IA de otros equipos y compartes CPU y RAM.");
-        }
+        resumenModo.setText("Android " + Build.VERSION.RELEASE + "  ·  " + new String[]{"Consumidor","Colaborador","Híbrido"}[modo]);
+        modoEstado.setText(modo == 0 ? "Usa la IA de otros equipos sin aportar recursos."
+            : modo == 1 ? "Puedes aportar recursos cuando lo autorices. El chat remoto está desactivado."
+            : "Usa la IA de la red y elige si quieres aportar recursos.");
     }
 
     void cambiarModo(int nuevo) {
