@@ -439,6 +439,17 @@ final class Host {
             write(out, 403, "application/json", jsonError("Clave incorrecta o caducada"));
             return;
         }
+        if (method.equals("POST") && path.equals("/stop")) {
+            write(out, 200, "application/json", new JSONObject().put("ok", true).toString().getBytes(StandardCharsets.UTF_8));
+            new Thread(() -> {
+                try {
+                    Thread.sleep(150);
+                } catch (InterruptedException ignored) {
+                }
+                if (activity instanceof Main) activity.runOnUiThread(((Main) activity)::detenerHost);
+            }, "nexus-stop").start();
+            return;
+        }
         if (method.equals("GET") && path.equals("/modelos")) {
             JSONObject data = new JSONObject();
             data.put("activo", modelName);

@@ -242,15 +242,26 @@ function permissions(pin,notify){
 }
 // La primera conexión no transmite credenciales. El código cotejado vincula
 // el certificado observado y el identificador aleatorio del solicitante.
-function discoverPin(host,port){
-  return new Promise((resolve,reject)=>{
-    const s=tls.connect({host,port,rejectUnauthorized:false,minVersion:'TLSv1.2'},()=>{
-      const pin=s.getPeerCertificate().fingerprint256.replaceAll(':','');
-      s.destroy();resolve(pin);
-    });
-    s.setTimeout(5000,()=>s.destroy(Error('Tiempo agotado')));
-    s.on('error',reject);
-  });
+async function discoverPin(host,port){
+  let ultimo;
+  for(let intento=0;intento<4;intento++){
+    try{
+      return await new Promise((resolve,reject)=>{
+        const s=tls.connect({host,port,rejectUnauthorized:false,minVersion:'TLSv1.2'},()=>{
+          const pin=s.getPeerCertificate().fingerprint256.replaceAll(':','');
+          s.destroy();resolve(pin);
+        });
+        s.setTimeout(5000,()=>s.destroy(Error('Tiempo agotado')));
+        s.on('error',reject);
+      });
+    }catch(e){
+      ultimo=e;
+      if(!['ECONNRESET','ECONNREFUSED','EPIPE'].includes(e.code)||intento===3)throw e;
+      // El celular puede tardar en despertar el servidor: reintenta el saludo TLS.
+      await delay(350*(intento+1));
+    }
+  }
+  throw ultimo;
 }
 function remoteRequest(host,port,pin,route,headers,body,method='POST'){
   return new Promise((resolve,reject)=>{
@@ -291,12 +302,14 @@ async function connectKey(host,port=47802,pin,key,notify=report){
   if(r.status===403)throw Error('Clave incorrecta o caducada');
   if(r.status!==200||typeof r.data.activo!=='string')throw Error(r.data&&r.data.error?r.data.error:'El anfitrión no respondió como NEXUS');
   notify('READY|'+host+' · '+String(r.data.activo).replace(/[\x00-\x1f]/g,' ').slice(0,96));
-  return {chat:async body=>{
-    const result=await remoteRequest(host,port,huella,'/chat',{Authorization:'Bearer '+clave},body);
-    if(result.status===403)return {error:'Clave incorrecta o caducada'};
-    if(typeof result.data.text!=='string')return {error:result.data.error||'El modelo no está disponible'};
-    return result.data;
-  }};
+  return {
+    release:async()=>{try{await remoteRequest(host,port,huella,'/stop',{Authorization:'Bearer '+clave});}catch{}},
+    chat:async body=>{
+      const result=await remoteRequest(host,port,huella,'/chat',{Authorization:'Bearer '+clave},body);
+      if(result.status===403)return {error:'Clave incorrecta o caducada'};
+      if(typeof result.data.text!=='string')return {error:result.data.error||'El modelo no está disponible'};
+      return result.data;
+    }};
 }
 async function connectPeer(host,port=47802,notify=report,auto=false){
   if(!privateIP(host)&&!(config.NX_TEST&&host===loop))throw Error('Usa una IP privada');
@@ -306,17 +319,36 @@ async function connectPeer(host,port=47802,notify=report,auto=false){
   const token=fs.existsSync(file)?fs.readFileSync(file,'utf8'):secret();
   const id=digest(token);
   notify('Solicitud enviada. Acepta en el celular el aviso «Solicitud de conexión» (código '+pairingCode(pin,id)+'). Esperando permiso…');
+  async function pedirPar(){
+    let ultimo;
+    for(let j=0;j<3;j++){
+      try{return await remoteRequest(host,port,pin,'/pair',{'X-Nexus-Id':id});}
+      catch(e){
+        ultimo=e;
+        if(!['ECONNRESET','EPIPE'].includes(e.code))throw e;
+        await delay(400*(j+1));
+      }
+    }
+    throw ultimo;
+  }
   for(let i=0;i<40;i++){
-    const {status,data}=await remoteRequest(host,port,pin,'/pair',{'X-Nexus-Id':id});
+    let status,data;
+    try{({status,data}=await pedirPar());}
+    catch(e){
+      if(['ECONNRESET','ECONNREFUSED','EPIPE'].includes(e.code)&&i<3){await delay(1200);continue;}
+      throw e;
+    }
     if(status===200&&typeof data.activo==='string'){
       fs.writeFileSync(file,token,{mode:0o600});
       notify('READY|'+host+' · '+data.activo.replace(/[\x00-\x1f]/g,' ').slice(0,96));
-      return {chat:async body=>{
-        const result=await remoteRequest(host,port,pin,'/chat',{Authorization:'Bearer '+token},body);
-        if(result.status===403)return {error:'Permiso retirado. Desconecta y solicita acceso de nuevo.'};
-        if(typeof result.data.text!=='string')return {error:result.data.error||'El modelo no está disponible'};
-        return result.data;
-      }};
+      return {
+        release:async()=>{try{await remoteRequest(host,port,pin,'/stop',{Authorization:'Bearer '+token});}catch{}},
+        chat:async body=>{
+          const result=await remoteRequest(host,port,pin,'/chat',{Authorization:'Bearer '+token},body);
+          if(result.status===403)return {error:'Permiso retirado. Desconecta y solicita acceso de nuevo.'};
+          if(typeof result.data.text!=='string')return {error:result.data.error||'El modelo no está disponible'};
+          return result.data;
+        }};
     }
     if(status!==202)throw Error(status===429?'Otra solicitud en curso':'Solicitud rechazada o versión incompatible');
     if(auto)throw Error('Permiso pendiente o retirado. Pulsa «Usar IA» y acepta la solicitud en el equipo.');
@@ -396,7 +428,12 @@ if(config.NX_MODULE==='search'){
   process.stdin.on('end',()=>buscar(q).then(items=>console.log(JSON.stringify(items))).catch(()=>console.log('[]')));
 }else if(config.NX_MODULE==='test')module.exports={connectPeer,connectKey,permissions,digest,remoteRequest,serve,worker,engine,stop,wiki,buscar,messages,certificate,children};
 else {
-  process.stdin.once('end',stop);
+  let sesionRemota=null;
+  process.stdin.once('end',()=>{
+    const s=sesionRemota;
+    if(s&&s.release)s.release().finally(stop);
+    else stop();
+  });
   process.stdin.on('error',stop);
   let input='', ready;
   process.stdin.setEncoding('utf8');
@@ -408,7 +445,8 @@ else {
       if(!ready){
         const cut=data.indexOf('\n');
         config.NX_PEERS=data.slice(0,cut);
-        ready=main(data.slice(cut+1)).catch(e=>{report(config.NX_REMOTE?'No se pudo conectar. Activa «Alojar IA en el celular», mantén NEXUS abierto y acepta la solicitud en el celular. '+(e.code||e.message):e.code||e.message.split('\n')[0]);stop()});
+        ready=main(data.slice(cut+1)).catch(e=>{report(config.NX_REMOTE?'No se pudo conectar. Activa «Alojar IA en el celular» y acepta la solicitud en el celular. '+(e.code||e.message):e.code||e.message.split('\n')[0]);stop()});
+        ready.then(s=>{if(s&&s.release)sesionRemota=s;}).catch(()=>{});
       }else{
         const command=JSON.parse(data);
         if(command.pair){
@@ -417,7 +455,7 @@ else {
         }
         ready.then(s=>s.chat(command))
           .then(r=>report(JSON.stringify(r)))
-          .catch(()=>report(JSON.stringify({error:'Motor ocupado o sin memoria. Inténtalo de nuevo.'})));
+          .catch(e=>report(JSON.stringify({error:['ECONNRESET','ECONNREFUSED','EPIPE'].includes(e&&e.code)?'Conexión interrumpida con el anfitrión. Reintenta.':(e&&e.message)||'Motor ocupado o sin memoria. Inténtalo de nuevo.'})));
       }
     }
   });

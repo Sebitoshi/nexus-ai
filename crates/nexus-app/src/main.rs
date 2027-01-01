@@ -626,8 +626,9 @@ fn cerrar_red(estado: &mut EstadoAplicacion, w: &MainWindow) {
         w.set_borrador_chat("".into());
         mostrar_modelo(w, w.get_elegido());
         let listo = activo(&carpeta_modelos()).is_some();
-        w.set_estado_ia(if listo { "Modelo local" } else { "Sin modelo" }.into());
-        w.set_ia_disponible(listo);
+        w.set_estado_ia(if listo { "Modelo listo" } else { "Sin modelo" }.into());
+        // El modelo descargado no está compartiendo ni generando: la IA está apagada.
+        w.set_ia_disponible(false);
     }
     w.set_ver_acceso_manual(false);
     w.set_remoto(false);
@@ -1422,14 +1423,16 @@ fn finalizar_chat(
 ) {
     let ok = resultado.is_ok();
     window.set_generando(false);
-    window.set_ia_disponible(ok);
+    window.set_ia_disponible(ok && (window.get_remoto() || window.get_servicio_activo()));
     window.set_estado_ia(
         if !ok {
             "Revisar modelo"
         } else if window.get_remoto() {
             "IA en LAN"
-        } else {
+        } else if window.get_servicio_activo() {
             "IA local"
+        } else {
+            "Modelo listo"
         }
         .into(),
     );
