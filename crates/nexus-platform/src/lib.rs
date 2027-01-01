@@ -24,7 +24,7 @@ mod windows;
 use std::path::PathBuf;
 
 pub use desconocido::Desconocido;
-pub use hardware::{ConfiguracionHardware, Detectado, EstadoDeteccion, Hardware};
+pub use hardware::{ConfiguracionHardware, Detectado, EstadoDeteccion, Hardware, MetricasEquipo};
 
 /// Sistema operativo reconocido por el módulo de plataforma.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -77,6 +77,11 @@ pub trait Plataforma: Send + Sync {
     /// Detecta el hardware y los modelos locales. No inventa datos: cada dato
     /// no detectado vuelve con un estado (`NoSoportado`, `NoDisponible` o `Desconocido`).
     fn detectar_hardware(&self, config: &ConfiguracionHardware) -> Hardware;
+
+    /// Uso actual de CPU, GPU, RAM y ventilador. Los datos ausentes quedan en `None`.
+    fn metricas_equipo(&self) -> MetricasEquipo {
+        MetricasEquipo::default()
+    }
 }
 
 /// Nombre de la carpeta de datos de la aplicación.
@@ -120,6 +125,11 @@ pub fn directorio_datos() -> PathBuf {
 /// Detecta el hardware del equipo actual con la configuración por defecto.
 pub fn detectar_hardware() -> Hardware {
     detectar_hardware_con(&ConfiguracionHardware::por_defecto())
+}
+
+/// Lee el uso actual del equipo (CPU, GPU, RAM y ventilador si existe sensor).
+pub fn metricas_equipo() -> MetricasEquipo {
+    plataforma_actual().metricas_equipo()
 }
 
 /// Detecta el hardware del equipo actual con rutas y formatos de modelos propios.

@@ -419,3 +419,24 @@ fn tema_y_mapa_sin_iniciar_nodo() {
     elemento(&w, "Mostrar mapa").invoke_accessible_default_action();
     assert!(!w.get_nodo_activo());
 }
+
+#[test]
+fn las_metricas_del_inicio_se_muestran_en_la_ventana() {
+    let w = ventana_de_prueba();
+    crate::aplicar_metricas(
+        &w,
+        nexus_platform::MetricasEquipo {
+            cpu_porciento: Some(37.0),
+            gpu_porciento: None,
+            ram_porciento: Some(52.6),
+            ventilador_rpm: None,
+        },
+    );
+    assert_eq!(w.get_uso_cpu_valor(), "37 %");
+    assert_eq!(w.get_uso_cpu_porciento(), 37.0);
+    assert_eq!(w.get_uso_gpu_valor(), "No disponible");
+    assert_eq!(w.get_uso_gpu_porciento(), 0.0);
+    assert_eq!(w.get_uso_ram_valor(), "53 %");
+    assert_eq!(w.get_ventilador_valor(), "Sin sensor");
+    assert!(!w.get_ventilador_con_sensor());
+}

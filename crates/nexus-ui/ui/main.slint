@@ -634,6 +634,215 @@ component EtiquetaSeccion inherits Text {
 }
 
 /// Opción individual de un selector segmentado (accesible como botón).
+/// Barra de progreso animada para uso de CPU, GPU o RAM.
+component BarraUso inherits Rectangle {
+    in property <float> valor: 0;
+    in property <color> color_relleno: Tema.acento;
+
+    height: 8px;
+    border-radius: 4px;
+    background: Tema.superficie_alt;
+
+    Rectangle {
+        x: 0;
+        y: 0;
+        height: parent.height;
+        width: parent.width * clamp(root.valor / 100, 0, 1);
+        border-radius: 4px;
+        background: root.color_relleno;
+        animate width { duration: 600ms; easing: ease-out; }
+    }
+}
+
+/// Tarjeta de estadística numérica del inicio (tokens, respuestas).
+component TarjetaDato inherits Rectangle {
+    in property <string> titulo;
+    in property <string> valor;
+    in property <string> detalle;
+    in property <color> color_valor: Tema.texto;
+
+    vertical-stretch: 0;
+    background: Tema.superficie;
+    border-width: 1px;
+    border-color: Tema.borde;
+    border-radius: Tema.radio_md;
+
+    VerticalLayout {
+        padding-left: 14px;
+        padding-right: 14px;
+        padding-top: 12px;
+        padding-bottom: 12px;
+        spacing: 4px;
+        alignment: start;
+
+        Text {
+            text: root.titulo;
+            font-size: 10px;
+            font-weight: 700;
+            letter-spacing: 0.5px;
+            color: Tema.texto_secundario;
+            wrap: word-wrap;
+        }
+
+        Text {
+            text: root.valor;
+            font-size: 24px;
+            font-weight: 700;
+            color: root.color_valor;
+        }
+
+        if root.detalle != "": Text {
+            text: root.detalle;
+            font-size: 11px;
+            color: Tema.texto_tenue;
+            wrap: word-wrap;
+        }
+    }
+}
+
+/// Tarjeta con barra animada de uso de recurso.
+component TarjetaUso inherits Rectangle {
+    in property <string> titulo;
+    in property <string> valor;
+    in property <float> porcentaje: 0;
+    in property <color> color_barra: Tema.acento;
+
+    vertical-stretch: 0;
+    background: Tema.superficie;
+    border-width: 1px;
+    border-color: Tema.borde;
+    border-radius: Tema.radio_md;
+
+    VerticalLayout {
+        padding-left: 14px;
+        padding-right: 14px;
+        padding-top: 12px;
+        padding-bottom: 12px;
+        spacing: 8px;
+        alignment: start;
+
+        HorizontalLayout {
+            spacing: Tema.espacio_sm;
+
+            Text {
+                text: root.titulo;
+                font-size: 11px;
+                font-weight: 700;
+                letter-spacing: 0.4px;
+                color: Tema.texto_secundario;
+                horizontal-stretch: 1;
+                vertical-alignment: center;
+            }
+
+            Text {
+                text: root.valor;
+                font-size: 14px;
+                font-weight: 700;
+                color: Tema.texto;
+                vertical-alignment: center;
+            }
+        }
+
+        BarraUso {
+            valor: root.porcentaje;
+            color_relleno: root.color_barra;
+        }
+    }
+}
+
+/// Tarjeta del ventilador: rota suavemente aunque no haya sensor de RPM (animación decorativa).
+component TarjetaVentilador inherits Rectangle {
+    in property <string> valor: "Sin sensor";
+    in property <bool> con_sensor: false;
+    private property <float> angulo: 0;
+
+    vertical-stretch: 0;
+    background: Tema.superficie;
+    border-width: 1px;
+    border-color: Tema.borde;
+    border-radius: Tema.radio_md;
+
+    Timer {
+        interval: 50ms;
+        running: root.visible;
+        triggered => {
+            root.angulo = Math.mod(root.angulo + (root.con_sensor ? 12 : 2), 360);
+        }
+    }
+
+    HorizontalLayout {
+        padding-left: 14px;
+        padding-right: 14px;
+        padding-top: 12px;
+        padding-bottom: 12px;
+        spacing: Tema.espacio_md;
+        alignment: center;
+
+        Rectangle {
+            width: 44px;
+            height: 44px;
+            border-radius: 22px;
+            background: Tema.superficie_alt;
+            border-width: 1px;
+            border-color: Tema.borde;
+
+            Rectangle {
+                width: 34px;
+                height: 34px;
+                x: 5px;
+                y: 5px;
+                background: transparent;
+                transform-origin: { x: 17px, y: 17px };
+                transform-rotation: root.angulo * 1deg;
+
+                Path {
+                    width: parent.width;
+                    height: parent.height;
+                    fill: root.con_sensor ? Tema.acento : Tema.texto_tenue;
+                    commands: "M 17 17 L 19 3 L 25 4 L 21 17 M 17 17 L 31 19 L 30 25 L 17 21 M 17 17 L 15 31 L 9 30 L 13 17 M 17 17 L 3 15 L 4 9 L 17 13";
+                }
+
+                Rectangle {
+                    width: 6px;
+                    height: 6px;
+                    x: 14px;
+                    y: 14px;
+                    border-radius: 3px;
+                    background: Tema.superficie;
+                }
+            }
+        }
+
+        VerticalLayout {
+            horizontal-stretch: 1;
+            spacing: 3px;
+            alignment: center;
+
+            Text {
+                text: "VENTILADOR";
+                font-size: 11px;
+                font-weight: 700;
+                letter-spacing: 0.4px;
+                color: Tema.texto_secundario;
+            }
+
+            Text {
+                text: root.valor;
+                font-size: 16px;
+                font-weight: 700;
+                color: Tema.texto;
+            }
+
+            Text {
+                text: root.con_sensor ? "Lectura real" : "Sin sensor · animación decorativa";
+                font-size: 10px;
+                color: Tema.texto_tenue;
+                wrap: word-wrap;
+            }
+        }
+    }
+}
+
 export component MainWindow inherits Window {
     title: "NEXUS AI";
     preferred-width: 920px;
@@ -685,6 +894,20 @@ export component MainWindow inherits Window {
     in-out property <int> tarea_estado_codigo: 0;
     in-out property <string> tarea_resultado: "Todavía no se ha enviado ninguna tarea.";
     in-out property <string> tarea_detalle: "";
+
+    // Estadísticas del inicio (solo en PC)
+    in-out property <string> stat_tokens_usados: "0";
+    in-out property <string> stat_tokens_salida: "0";
+    in-out property <string> stat_tokens_promedio: "0";
+    in-out property <string> stat_respuestas: "0";
+    in-out property <float> uso_cpu_porciento: 0;
+    in-out property <string> uso_cpu_valor: "—";
+    in-out property <float> uso_gpu_porciento: 0;
+    in-out property <string> uso_gpu_valor: "—";
+    in-out property <float> uso_ram_porciento: 0;
+    in-out property <string> uso_ram_valor: "—";
+    in-out property <string> ventilador_valor: "Sin sensor";
+    in-out property <bool> ventilador_con_sensor: false;
 
     // Chat local
     in-out property <[MensajeChat]> mensajes_chat;
@@ -1092,6 +1315,82 @@ export component MainWindow inherits Window {
                         font-size: 12px;
                         wrap: word-wrap;
                     }
+
+                // Panel de estadísticas del inicio (solo PC)
+                VerticalLayout {
+                    spacing: Tema.espacio_sm;
+                    alignment: start;
+
+                    EtiquetaSeccion { text: "ESTADÍSTICAS DE HOY"; }
+
+                    HorizontalLayout {
+                        spacing: Tema.espacio_md;
+
+                        TarjetaDato {
+                            horizontal-stretch: 1;
+                            titulo: "TOKENS USADOS";
+                            valor: root.stat_tokens_usados;
+                            detalle: "Entrada + salida en esta sesión";
+                            color_valor: Tema.acento;
+                        }
+
+                        TarjetaDato {
+                            horizontal-stretch: 1;
+                            titulo: "TOKENS DE SALIDA";
+                            valor: root.stat_tokens_salida;
+                            detalle: "Texto generado por la IA";
+                            color_valor: Tema.exito;
+                        }
+
+                        TarjetaDato {
+                            horizontal-stretch: 1;
+                            titulo: "PROMEDIO";
+                            valor: root.stat_tokens_promedio;
+                            detalle: "Tokens por respuesta";
+                        }
+
+                        TarjetaDato {
+                            horizontal-stretch: 1;
+                            titulo: "RESPUESTAS";
+                            valor: root.stat_respuestas;
+                            detalle: "En esta sesión";
+                        }
+                    }
+
+                    HorizontalLayout {
+                        spacing: Tema.espacio_md;
+
+                        TarjetaUso {
+                            horizontal-stretch: 1;
+                            titulo: "USO DE CPU";
+                            valor: root.uso_cpu_valor;
+                            porcentaje: root.uso_cpu_porciento;
+                            color_barra: Tema.acento;
+                        }
+
+                        TarjetaUso {
+                            horizontal-stretch: 1;
+                            titulo: "USO DE GPU";
+                            valor: root.uso_gpu_valor;
+                            porcentaje: root.uso_gpu_porciento;
+                            color_barra: Tema.exito;
+                        }
+
+                        TarjetaUso {
+                            horizontal-stretch: 1;
+                            titulo: "MEMORIA RAM";
+                            valor: root.uso_ram_valor;
+                            porcentaje: root.uso_ram_porciento;
+                            color_barra: Tema.aviso;
+                        }
+
+                        TarjetaVentilador {
+                            horizontal-stretch: 1;
+                            valor: root.ventilador_valor;
+                            con_sensor: root.ventilador_con_sensor;
+                        }
+                    }
+                }
 
                 // Participación: mismo esquema que en el celular (Consumidor, Colaborador e Híbrido)
                 Tarjeta {

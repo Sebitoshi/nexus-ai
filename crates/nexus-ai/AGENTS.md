@@ -10,6 +10,7 @@ Paquete del motor de IA distribuida con modelos locales: carga de modelos y repa
 | `src/lib.rs` | Hecho | Trait `MotorIA`, `MotorTexto` (echo, contar, mayúsculas, etc.) y `ejecutar`. Con feature `llama`: `MotorLlamaCpp` que carga un GGUF y genera texto. | 2026-12-27 |
 
 ## Decisiones
+- 2027-01-01 — `MotorIA::ultimos_tokens()` devuelve `(entrada, salida)` del último mensaje; `MotorLlamaCpp` guarda los tokens del prompt y los generados. Los motores que no cuentan tokens devuelven `None`.
 - 2026-12-27 — Los modelos son locales; no se usa ningún servicio en la nube.
 - 2026-12-27 — Inferencia con llama.cpp detrás del feature `llama` (dependencia opcional).
 - 2026-12-27 — Cómputo paralelo local con Rayon.

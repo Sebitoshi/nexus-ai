@@ -129,6 +129,16 @@ pub struct Hardware {
     pub modelos: Detectado<Vec<ModeloLocal>>,
 }
 
+/// Uso actual de los recursos del equipo para el panel de inicio.
+/// Si un dato no se puede leer, queda en `None`; no se inventa.
+#[derive(Debug, Clone, Copy, PartialEq, Default)]
+pub struct MetricasEquipo {
+    pub cpu_porciento: Option<f32>,
+    pub gpu_porciento: Option<f32>,
+    pub ram_porciento: Option<f32>,
+    pub ventilador_rpm: Option<u32>,
+}
+
 impl Hardware {
     /// Hardware sin ningún dato detectado (para cuando la detección no está disponible).
     pub fn vacio() -> Self {

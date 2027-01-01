@@ -34,6 +34,10 @@ pub trait MotorIA {
     fn tokens(&self) -> Option<usize> {
         None
     }
+    /// Tokens del último mensaje: `(entrada, salida)`. `None` si el motor no los cuenta.
+    fn ultimos_tokens(&self) -> Option<(usize, usize)> {
+        None
+    }
     /// Ejecuta una tarea del tipo indicado sobre la carga y devuelve el resultado.
     fn ejecutar(&self, tipo: &str, carga: &[u8]) -> Result<Vec<u8>, ErrorMotor>;
 }
@@ -107,6 +111,7 @@ pub struct MotorLlamaCpp {
     ruta_modelo: String,
     max_tokens: usize,
     generados: std::sync::atomic::AtomicUsize,
+    entrada: std::sync::atomic::AtomicUsize,
 }
 
 #[cfg(feature = "llama")]
@@ -116,6 +121,7 @@ impl MotorLlamaCpp {
         Self {
             ruta_modelo: ruta_modelo.into(),
             generados: Default::default(),
+            entrada: Default::default(),
             max_tokens: if max_tokens == 0 { 128 } else { max_tokens },
         }
     }
@@ -136,6 +142,16 @@ impl MotorLlamaCpp {
 impl MotorIA for MotorLlamaCpp {
     fn tokens(&self) -> Option<usize> {
         Some(self.generados.load(std::sync::atomic::Ordering::Relaxed))
+    }
+    fn ultimos_tokens(&self) -> Option<(usize, usize)> {
+        let entrada = self.entrada.load(std::sync::atomic::Ordering::Relaxed);
+        if entrada == 0 {
+            return None;
+        }
+        Some((
+            entrada,
+            self.generados.load(std::sync::atomic::Ordering::Relaxed),
+        ))
     }
     fn ejecutar(&self, tipo: &str, carga: &[u8]) -> Result<Vec<u8>, ErrorMotor> {
         use llama_cpp_2::context::params::LlamaContextParams;
@@ -170,6 +186,10 @@ impl MotorIA for MotorLlamaCpp {
                 "el prompt no produjo tokens",
             )));
         }
+        self.entrada
+            .store(tokens.len(), std::sync::atomic::Ordering::Relaxed);
+        self.generados
+            .store(0, std::sync::atomic::Ordering::Relaxed);
 
         // Decodifica el prompt.
         let mut batch = LlamaBatch::get_one(&tokens)

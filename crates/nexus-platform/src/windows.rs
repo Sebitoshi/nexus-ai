@@ -8,14 +8,16 @@
 //!   faltar o estar limitada a 4 GiB (se informa `None` si no viene).
 //! - Modelos locales: búsqueda en carpetas y formatos configurables (ver [`ConfiguracionHardware`]).
 
+use std::io::{BufRead, BufReader};
 use std::path::PathBuf;
-use std::sync::OnceLock;
+use std::sync::atomic::{AtomicI32, Ordering};
+use std::sync::{Mutex, Once, OnceLock};
 
 use sysinfo::{Disks, System};
 
 use crate::hardware::{
     detectar_modelos, ConfiguracionHardware, CpuInfo, Detectado, GpuInfo, Hardware, MemoriaInfo,
-    UnidadInfo,
+    MetricasEquipo, UnidadInfo,
 };
 use crate::{Plataforma, Sistema, NOMBRE_APLICACION};
 
@@ -231,6 +233,101 @@ impl Plataforma for Windows {
             modelos: detectar_modelos(config),
         }
     }
+
+    fn metricas_equipo(&self) -> MetricasEquipo {
+        let (cpu_porciento, ram_porciento) = uso_cpu_y_ram();
+        iniciar_muestreo_gpu();
+        let gpu = match GPU_USO.load(Ordering::Relaxed) {
+            valor if valor >= 0 => Some(valor as f32 / 10.0),
+            _ => None,
+        };
+        MetricasEquipo {
+            cpu_porciento,
+            gpu_porciento: gpu,
+            ram_porciento,
+            // Windows no ofrece un sensor de RPM fiable sin controladores extra.
+            ventilador_rpm: None,
+        }
+    }
+}
+
+static SISTEMA_USO: OnceLock<Mutex<Option<System>>> = OnceLock::new();
+static GPU_USO: AtomicI32 = AtomicI32::new(-1);
+static GPU_INICIADA: Once = Once::new();
+
+/// Uso de CPU y RAM con un `System` reutilizado (sysinfo necesita dos lecturas).
+fn uso_cpu_y_ram() -> (Option<f32>, Option<f32>) {
+    let candado = SISTEMA_USO.get_or_init(|| Mutex::new(None));
+    let mut guard = candado
+        .lock()
+        .unwrap_or_else(|envenenado| envenenado.into_inner());
+    let sistema = match guard.as_mut() {
+        Some(sistema) => sistema,
+        None => match System::new() {
+            Ok(nuevo) => guard.insert(nuevo),
+            Err(_) => return (None, None),
+        },
+    };
+    sistema.refresh_cpu_usage();
+    sistema.refresh_memory();
+    let cpu = if sistema.cpus().is_empty() {
+        None
+    } else {
+        Some(sistema.global_cpu_usage().clamp(0.0, 100.0))
+    };
+    let total = sistema.total_memory();
+    let ram = if total == 0 {
+        None
+    } else {
+        let usado = total.saturating_sub(sistema.available_memory());
+        Some(((usado as f64 / total as f64) * 100.0).clamp(0.0, 100.0) as f32)
+    };
+    (cpu, ram)
+}
+
+fn parsear_uso_gpu(linea: &str) -> Option<f32> {
+    let texto = linea.trim();
+    if texto.eq_ignore_ascii_case("none") || texto.is_empty() {
+        return None;
+    }
+    texto
+        .parse::<i32>()
+        .ok()
+        .filter(|valor| (0..=100).contains(valor))
+        .map(|valor| valor as f32)
+}
+
+/// Arranca un lector oculto de PowerShell que consulta los contadores de GPU cada 2 s.
+/// El proceso termina solo cuando termina el proceso padre de NEXUS.
+fn iniciar_muestreo_gpu() {
+    GPU_INICIADA.call_once(|| {
+        std::thread::spawn(|| {
+            const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+            const GUION: &str = "$p=[int]$env:NX_PADRE; while (Get-Process -Id $p -ErrorAction SilentlyContinue) { try { $s=(Get-CimInstance Win32_PerfFormattedData_GPUPerformanceCounters_GPUEngine -ErrorAction Stop | Measure-Object -Property UtilizationPercentage -Sum).Sum; if ($null -eq $s) { 'none' } else { [string][int][Math]::Min(100,[Math]::Max(0,[Math]::Round($s))) } } catch { 'none' }; Start-Sleep -Seconds 2 }";
+
+            use std::os::windows::process::CommandExt;
+            use std::process::{Command, Stdio};
+            let Ok(mut hijo) = Command::new("powershell.exe")
+                .args(["-NoProfile", "-NonInteractive", "-Command", GUION])
+                .env("NX_PADRE", std::process::id().to_string())
+                .creation_flags(CREATE_NO_WINDOW)
+                .stdout(Stdio::piped())
+                .stderr(Stdio::null())
+                .spawn()
+            else {
+                return;
+            };
+            let Some(salida) = hijo.stdout.take() else {
+                return;
+            };
+            for linea in BufReader::new(salida).lines().map_while(Result::ok) {
+                match parsear_uso_gpu(&linea) {
+                    Some(valor) => GPU_USO.store((valor * 10.0).round() as i32, Ordering::Relaxed),
+                    None => GPU_USO.store(-1, Ordering::Relaxed),
+                }
+            }
+        });
+    });
 }
 
 /// CPU: nombre, núcleos físicos y lógicos. Los datos de CPU no cambian mientras
@@ -439,6 +536,27 @@ mod tests {
         assert!(hardware.modelos.esta_disponible());
         let _ = std::fs::remove_dir_all(&raiz);
     }
+}
+
+#[test]
+fn interpreta_la_linea_de_uso_de_gpu() {
+    assert_eq!(parsear_uso_gpu("45"), Some(45.0));
+    assert_eq!(parsear_uso_gpu(" 100 \r"), Some(100.0));
+    assert_eq!(parsear_uso_gpu("none"), None);
+    assert_eq!(parsear_uso_gpu(""), None);
+    assert_eq!(parsear_uso_gpu("250"), None);
+    assert_eq!(parsear_uso_gpu("texto"), None);
+}
+
+#[test]
+fn uso_de_cpu_y_ram_en_rango() {
+    let _ = uso_cpu_y_ram();
+    std::thread::sleep(std::time::Duration::from_millis(300));
+    let (cpu, ram) = uso_cpu_y_ram();
+    let cpu = cpu.expect("Windows debe informar uso de CPU");
+    let ram = ram.expect("Windows debe informar uso de RAM");
+    assert!((0.0..=100.0).contains(&cpu), "cpu: {cpu}");
+    assert!((0.0..=100.0).contains(&ram), "ram: {ram}");
 }
 
 #[test]
