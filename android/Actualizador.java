@@ -3,9 +3,12 @@ package ai.nexus;
 import android.app.*;
 import android.content.*;
 import android.content.pm.*;
+import android.graphics.Typeface;
+import android.graphics.drawable.GradientDrawable;
 import android.net.*;
 import android.os.Build;
 import android.provider.Settings;
+import android.view.*;
 import android.widget.*;
 import java.io.*;
 import java.net.URL;
@@ -18,7 +21,8 @@ public final class Actualizador {
     static final String AUTO = "actualizarAutomaticamente";
     static final long MAX = 100L * 1024 * 1024;
     final Main app;
-    final TextView estado, boton;
+    final TextView estado, boton, version;
+    final View punto;
     final PackageInfo actual;
     boolean ocupado, visible, permiso;
     File listo;
@@ -28,20 +32,68 @@ public final class Actualizador {
         try {
             actual = a.getPackageManager().getPackageInfo(a.getPackageName(), PackageManager.GET_SIGNING_CERTIFICATES);
         } catch (PackageManager.NameNotFoundException e) { throw new IllegalStateException(e); }
-        a.seccion(panel, "Actualizaciones · " + actual.versionName);
+
+        LinearLayout cabecera = new LinearLayout(a);
+        cabecera.setOrientation(LinearLayout.VERTICAL);
+        cabecera.setPadding(a.dp(16), a.dp(14), a.dp(16), a.dp(14));
+        cabecera.setBackground(a.fondoBorde(a.SUPERFICIE, 16, a.BORDE, 1));
+        TextView etiqueta = a.textoBase("VERSIÓN INSTALADA", 11, a.ACENTO, true);
+        etiqueta.setLetterSpacing(0.13f);
+        cabecera.addView(etiqueta);
+        version = a.textoBase(actual.versionName, 22, a.TEXTO, true);
+        version.setPadding(0, a.dp(4), 0, a.dp(2));
+        cabecera.addView(version);
+        TextView codigo = a.textoBase("Código " + actual.getLongVersionCode() + " · Android", 12, a.TENUE, false);
+        cabecera.addView(codigo);
+        a.addFull(panel, cabecera);
+
+        LinearLayout filaEstado = new LinearLayout(a);
+        filaEstado.setOrientation(LinearLayout.HORIZONTAL);
+        filaEstado.setGravity(Gravity.CENTER_VERTICAL);
+        filaEstado.setPadding(a.dp(12), a.dp(11), a.dp(12), a.dp(11));
+        filaEstado.setMinimumHeight(a.dp(48));
+        filaEstado.setBackground(a.fondo(a.SUPERFICIE, 14));
+        punto = new View(a);
+        GradientDrawable d = new GradientDrawable();
+        d.setShape(GradientDrawable.OVAL);
+        d.setColor(a.TENUE);
+        punto.setBackground(d);
+        LinearLayout.LayoutParams puntoLp = new LinearLayout.LayoutParams(a.dp(9), a.dp(9));
+        puntoLp.rightMargin = a.dp(10);
+        filaEstado.addView(punto, puntoLp);
+        estado = a.textoBase("Comprueba si hay una versión nueva.", 13, a.TEXTO, false);
+        filaEstado.addView(estado, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+        a.addFull(panel, filaEstado);
+
+        LinearLayout filaAuto = new LinearLayout(a);
+        filaAuto.setOrientation(LinearLayout.VERTICAL);
+        filaAuto.setPadding(a.dp(8), a.dp(2), a.dp(8), a.dp(2));
+        filaAuto.setBackground(a.fondo(a.SUPERFICIE, 14));
         CheckBox automatico = a.check("Buscar y descargar al abrir en redes sin límite de datos");
         automatico.setChecked(a.prefs().getBoolean(AUTO, false));
-        a.addFull(panel, automatico);
-        estado = a.textoBase("GitHub · Incluye betas. Android pedirá confirmar la instalación.", 13, a.TENUE, false);
-        a.addFull(panel, estado);
+        filaAuto.addView(automatico, new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT));
+        a.addFull(panel, filaAuto);
+
         boton = a.boton("Buscar actualización", false, v -> {
             if (listo != null) instalar(); else buscar(true);
         });
         a.addFull(panel, boton);
+        a.nota(panel, "GitHub · Incluye betas. Android pedirá confirmar la instalación.");
         automatico.setOnCheckedChangeListener((v, on) -> {
             a.prefs().edit().putBoolean(AUTO, on).apply();
             if (on) buscar(false);
         });
+    }
+
+    void mostrar(String texto, int color) {
+        estado.setText(texto);
+        ((GradientDrawable) punto.getBackground()).setColor(color);
+    }
+
+    void estiloBoton(boolean primario) {
+        boton.setBackground(primario ? app.fondo(app.ACENTO, 14) : app.fondoBorde(app.SUPERFICIE, 14, app.BORDE, 1));
+        boton.setTextColor(primario ? app.contraste : app.TEXTO);
+        boton.setTypeface(null, primario ? Typeface.BOLD : Typeface.NORMAL);
     }
 
     void inicio() {
@@ -49,7 +101,7 @@ public final class Actualizador {
         if (permiso) {
             permiso = false;
             if (app.getPackageManager().canRequestPackageInstalls()) instalar();
-            else estado.setText("Permiso pendiente. Pulsa Instalar para volver a intentarlo.");
+            else mostrar("Permiso pendiente. Pulsa Instalar para volver a intentarlo.", app.ACENTO);
         } else if (listo == null && app.prefs().getBoolean(AUTO, false)) buscar(false);
     }
 
@@ -62,21 +114,27 @@ public final class Actualizador {
         if (ocupado || listo != null) return;
         long ahora = System.currentTimeMillis();
         if (!manual) {
-            if (!permitido()) { estado.setText("Esperando una red sin límite de datos."); return; }
+            if (!permitido()) { mostrar("Esperando una red sin límite de datos.", app.TENUE); return; }
             long delta = ahora - app.prefs().getLong("ultimaBusqueda", 0);
             if (delta >= 0 && delta < 6 * 3600000L) return;
         }
         ocupado = true;
         boton.setEnabled(false);
-        estado.setText("Consultando versiones en GitHub…");
+        mostrar("Consultando versiones en GitHub…", app.ACENTO);
         new Thread(() -> {
             try {
                 File apk = descargar(manual);
                 if (apk == null) app.prefs().edit().putLong("ultimaBusqueda", ahora).apply();
                 app.runOnUiThread(() -> {
-                    fin(apk == null ? "No hay una versión más reciente." : "Actualización verificada y lista.");
                     listo = apk;
-                    if (apk == null) return;
+                    if (apk == null) {
+                        fin("No hay una versión más reciente.", app.TENUE);
+                        estiloBoton(false);
+                        boton.setText("Buscar actualización");
+                        return;
+                    }
+                    fin("Actualización verificada y lista.", app.ACENTO);
+                    estiloBoton(true);
                     boton.setText("Instalar actualización");
                     if (visible && !app.isFinishing() && !app.isDestroyed())
                         new AlertDialog.Builder(app).setTitle("Nueva versión de NEXUS")
@@ -85,15 +143,15 @@ public final class Actualizador {
                             .setNegativeButton("Más tarde", null).show();
                 });
             } catch (Exception e) {
-                app.runOnUiThread(() -> fin("No se pudo actualizar. " + Main.mensaje(e)));
+                app.runOnUiThread(() -> fin("No se pudo actualizar. " + Main.mensaje(e), app.PELIGRO));
             }
         }, "nexus-actualizacion").start();
     }
 
-    void fin(String texto) {
+    void fin(String texto, int color) {
         ocupado = false;
         boton.setEnabled(true);
-        estado.setText(texto);
+        mostrar(texto, color);
     }
 
     void leer(String url, OutputStream out, long limite, boolean manual) throws Exception {
@@ -147,7 +205,7 @@ public final class Actualizador {
             throw new IOException("Origen o tamaño no válido.");
         File apk = new File(app.getCacheDir(), "Nexus-Mobile-" + codigo + ".apk");
         if (apk.isFile() && apk.length() == size && valido(apk, codigo)) return apk;
-        app.runOnUiThread(() -> estado.setText("Descargando actualización…"));
+        app.runOnUiThread(() -> mostrar("Descargando actualización…", app.ACENTO));
         File tmp = File.createTempFile("nexus-", ".apk", app.getCacheDir());
         try {
             try (OutputStream out = new FileOutputStream(tmp)) { leer(url, out, size, manual); }
@@ -172,7 +230,7 @@ public final class Actualizador {
             try {
                 permiso = true;
                 app.startActivity(new Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:" + actual.packageName)));
-            } catch (Exception e) { permiso = false; fin("Autoriza instalar apps desde NEXUS en Ajustes."); }
+            } catch (Exception e) { permiso = false; fin("Autoriza instalar apps desde NEXUS en Ajustes.", app.PELIGRO); }
             return;
         }
         ocupado = true;
@@ -194,10 +252,10 @@ public final class Actualizador {
                     PendingIntent resultado = PendingIntent.getBroadcast(app, id, new Intent(app, Resultado.class), flags);
                     s.commit(resultado.getIntentSender());
                 }
-                app.runOnUiThread(() -> fin("Confirma la instalación en Android."));
+                app.runOnUiThread(() -> fin("Confirma la instalación en Android.", app.ACENTO));
             } catch (Exception e) {
                 if (id >= 0) try { pi.abandonSession(id); } catch (Exception ignored) {}
-                app.runOnUiThread(() -> fin("Error de instalación. " + Main.mensaje(e)));
+                app.runOnUiThread(() -> fin("Error de instalación. " + Main.mensaje(e), app.PELIGRO));
             }
         }, "nexus-instalar").start();
     }
