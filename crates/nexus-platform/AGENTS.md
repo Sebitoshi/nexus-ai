@@ -15,6 +15,8 @@ Paquete de abstracciones del sistema operativo (`Plataforma`) y detección real 
 
 ## Decisiones
 
+- 2027-01-01 — src/red.cjs y src/red.test.cjs: aviso único tras HTTP 202, prueba de rechazo y diagnóstico de conexión.
+
 - 2027-01-01 — src/red.cjs y src/red.test.cjs: permiso por sesión, nueva solicitud por toque y aviso en Windows. El agente automático no solicita permiso ni puede recuperar un acceso revocado.
 - 2027-01-01 — Conexión remota robusta: `discoverPin` reintenta el saludo TLS ante ECONNRESET/ECONNREFUSED/EPIPE y `/pair` reintenta cortes transitorios; las sesiones remotas (`connectPeer`/`connectKey`) exponen `release()` que llama a `POST /stop` al cerrar la entrada estándar, para apagar la IA del celular al desconectar. Prueba Node `--pair` pasa.
 - 2027-01-01 — `connectPeer` avisa en el PC «Solicitud enviada. Acepta en el celular el aviso «Solicitud de conexión» (código …)» y el error de conexión remota recuerda activar «Alojar IA en el celular», mantener NEXUS abierto y aceptar en el celular. Prueba Node `--pair` pasa.

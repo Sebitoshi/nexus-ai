@@ -1755,6 +1755,28 @@ export component MainWindow inherits Window {
                 }
             }
 
+            if root.aviso_manual != "": Tarjeta {
+                color_borde: root.remoto ? Tema.borde_acento : Tema.aviso_borde;
+                background: root.remoto ? Tema.acento_fondo : Tema.aviso_fondo;
+                HorizontalLayout {
+                    padding: Tema.espacio_md;
+                    spacing: Tema.espacio_md;
+                    Text {
+                        text: root.aviso_manual;
+                        color: Tema.texto;
+                        horizontal-stretch: 1;
+                        vertical-alignment: center;
+                        wrap: word-wrap;
+                    }
+                    if root.remoto && !root.listo_lan: BotonSecundario {
+                        compacto: true;
+                        texto: "Cancelar solicitud";
+                        horizontal-stretch: 0;
+                        pulsado => { root.compartir_ia(false); }
+                    }
+                }
+            }
+
             ScrollView {
                 vertical-stretch: 1;
 
@@ -1844,6 +1866,7 @@ export component MainWindow inherits Window {
                                 BotonSecundario {
                                     compacto: true;
                                     texto: "Limpiar";
+                                    habilitado: !root.remoto || root.listo_lan;
                                     pulsado => {
                                         root.manual_url = "";
                                         root.manual_huella = "";
@@ -1853,12 +1876,6 @@ export component MainWindow inherits Window {
                                 }
                             }
 
-                            if root.aviso_manual != "": Text {
-                                text: root.aviso_manual;
-                                font-size: 12px;
-                                color: Tema.acento;
-                                wrap: word-wrap;
-                            }
                         }
                     }
                     if root.mapa && root.equipos.length > 0: Rectangle {
@@ -2000,7 +2017,7 @@ export component MainWindow inherits Window {
                                 horizontal-stretch: 0;
                                 y: (parent.height - self.height) / 2;
                                 texto: "Usar IA";
-                                habilitado: equipo.estado == "Activo" && !root.generando && !root.descargando;
+                                habilitado: equipo.estado == "Activo" && !root.generando && !root.descargando && (!root.remoto || root.listo_lan);
                                 pulsado => { root.usar_nodo(equipo.direccion); }
                             }
                         }

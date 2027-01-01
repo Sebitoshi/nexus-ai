@@ -546,3 +546,18 @@ fn solicitud_visible_fuera_del_chat_y_en_chat() {
     w.set_solicitud("".into());
     assert!(!hay_texto(&w, "Rechazar"));
 }
+
+#[test]
+fn acceso_lan_visible_sin_desplegar_conexion_manual() {
+    let w = ventana_de_prueba();
+    w.set_ver_equipos(true);
+    w.set_remoto(true);
+    w.set_aviso_manual("Esperando permiso · ABC123".into());
+    assert!(hay_texto(&w, "Esperando permiso · ABC123"));
+    assert!(hay_texto(&w, "Cancelar solicitud"));
+    assert!(!w.get_ver_chat());
+    w.set_remoto(false);
+    w.set_aviso_manual("El anfitrión rechazó la solicitud.".into());
+    assert!(hay_texto(&w, "El anfitrión rechazó la solicitud."));
+    assert!(!hay_texto(&w, "Cancelar solicitud"));
+}

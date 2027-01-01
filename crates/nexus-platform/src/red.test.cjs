@@ -31,6 +31,12 @@ async function pairing(){
     assert.equal((await pair(id)).status,403);
     await assert.rejects(n.remoteRequest(local,port,'wrong','/chat',{},{}));
     await assert.rejects(n.connectPeer(local,port,()=>{},true),/Sin permiso/);
+    const denied=[];
+    await assert.rejects(n.connectPeer(local,port,line=>{
+      denied.push(line);
+      host.decide('deny',line.match(/código ([0-9A-F]{10})/)[1]);
+    }),/rechazó/);
+    assert.equal(denied.length,1);
     const notifications=[];
     const pending=n.connectPeer(local,port,line=>notifications.push(line));
     while(!notifications.length)await new Promise(r=>setTimeout(r,10));

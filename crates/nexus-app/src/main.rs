@@ -682,6 +682,9 @@ fn cerrar_red(estado: &mut EstadoAplicacion, w: &MainWindow) {
         w.set_ia_disponible(false);
     }
     w.set_ver_acceso_manual(false);
+    if w.get_remoto() {
+        w.set_aviso_manual("".into());
+    }
     w.set_remoto(false);
     w.set_listo_lan(false);
     w.set_solicitud("".into());
@@ -965,6 +968,9 @@ fn conectar_red(w: &MainWindow, estado: &Arc<Mutex<EstadoAplicacion>>) {
             Ok(c) => c,
             Err(e) => {
                 registrar_red("Fallo al iniciar servicio LAN");
+                if remoto.is_some() {
+                    w.set_aviso_manual(e.clone().into());
+                }
                 w.set_acceso_red(e.into());
                 return;
             }
@@ -972,14 +978,8 @@ fn conectar_red(w: &MainWindow, estado: &Arc<Mutex<EstadoAplicacion>>) {
         let id = child.id();
         let out = child.stdout.take().unwrap();
         if remoto.is_some() {
-            guard.receptor = None;
-            guard.chat_previo = Some(std::mem::take(&mut guard.mensajes_chat));
-            aplicar_mensajes_chat(&w, &[]);
-            w.set_ia_disponible(false);
             w.set_remoto(true);
-            w.set_consultar_web(false);
-            w.set_borrador_chat("".into());
-            w.set_estado_ia("Solicitando acceso".into());
+            w.set_aviso_manual("Contactando al anfitrión de IA…".into());
         }
         guard.servicio = Some(child);
         w.set_anfitrion(anfitrion);
@@ -1066,6 +1066,14 @@ fn conectar_red(w: &MainWindow, estado: &Arc<Mutex<EstadoAplicacion>>) {
                                 w.window().set_minimized(false);
                             }
                         } else if let Some(modelo) = linea.strip_prefix("READY|") {
+                            if es_remoto && !w.get_listo_lan() {
+                                let mut guard = candado(&estado);
+                                guard.chat_previo = Some(std::mem::take(&mut guard.mensajes_chat));
+                                aplicar_mensajes_chat(&w, &[]);
+                                w.set_consultar_web(false);
+                                w.set_borrador_chat("".into());
+                                w.set_panel_red(true);
+                            }
                             // No registrar un agente que aún no ha aceptado la solicitud.
                             if let Some(ip) = vincular {
                                 let mut guard = candado(&estado);
@@ -1111,13 +1119,19 @@ fn conectar_red(w: &MainWindow, estado: &Arc<Mutex<EstadoAplicacion>>) {
                 if guard.servicio.as_ref().is_some_and(|p| p.id() == id) {
                     registrar_red("Servicio LAN interrumpido o conexión rechazada");
                     cerrar_red(&mut guard, &w);
+                    if ultimo.starts_with("READY|") || ultimo.starts_with("Solicitud enviada") {
+                        ultimo =
+                            "Se interrumpió la conexión. Vuelve a solicitar acceso desde Red LAN."
+                                .into();
+                    }
                     if ultimo.is_empty() || ultimo.contains('/') {
                         ultimo = "Servicio detenido. Comprueba la red y los componentes.".into();
                     }
                     if es_remoto {
                         w.set_aviso_manual(ultimo.clone().into());
-                        w.set_ver_equipos(true);
-                        w.set_ver_chat(false);
+                        if w.get_ver_chat() {
+                            w.set_panel_red(true);
+                        }
                     }
                     w.set_acceso_red(ultimo.into());
                 }
@@ -1137,11 +1151,10 @@ fn conectar_red(w: &MainWindow, estado: &Arc<Mutex<EstadoAplicacion>>) {
             if !addr.ip().is_private() {
                 return;
             }
-            w.set_ver_equipos(false);
-            w.set_ver_agentes(false);
-            w.set_ver_actualizaciones(false);
-            w.set_ver_chat(true);
-            w.set_panel_red(true);
+            // La vista cambia únicamente al recibir READY del anfitrión.
+            if w.get_remoto() && !w.get_listo_lan() {
+                return;
+            }
             iniciar(false, Some((*addr.ip(), String::new(), String::new())));
         }
     });

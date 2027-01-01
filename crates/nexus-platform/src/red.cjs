@@ -340,7 +340,7 @@ async function connectPeer(host,port=47802,notify=report,auto=false){
   if(auto)headers['X-Nexus-Auto']='1';
   else if(previous)headers['X-Nexus-Previous']=previous;
   const id=digest(token);
-  if(!auto)notify('Solicitud enviada. Acepta en el equipo anfitrión el aviso «Solicitud de conexión» (código '+pairingCode(pin,id)+'). Esperando permiso…');
+  let notified=false;
   async function pedirPar(){
     let ultimo;
     for(let j=0;j<3;j++){
@@ -374,6 +374,10 @@ async function connectPeer(host,port=47802,notify=report,auto=false){
     }
     if(status===403)throw Error(auto?'Permiso retirado. Pulsa Usar IA para solicitar acceso.':'El anfitrión rechazó la solicitud.');
     if(status!==202)throw Error(status===429?'Otra solicitud en curso':'Solicitud rechazada o versión incompatible');
+    if(!auto && !notified){
+      notified=true;
+      notify('Solicitud enviada. Acepta en el equipo anfitrión el aviso «Solicitud de conexión» (código '+pairingCode(pin,id)+'). Esperando permiso.');
+    }
     if(auto)throw Error('Permiso pendiente o retirado. Pulsa «Usar IA» y acepta la solicitud en el equipo.');
     await delay(1500);
   }
@@ -471,7 +475,15 @@ else {
         config.NX_PEERS=data.slice(0,cut);
         ready=main(data.slice(cut+1)).catch(e=>{
           const detail=String(e.code||e.message).split('\n')[0];
-          const msg=config.NX_REMOTE?'No se pudo conectar. '+detail:detail;
+          const reason={
+            ECONNREFUSED:'El equipo rechazó la conexión en el puerto 47802. Activa Alojar IA en el anfitrión.',
+            ECONNRESET:'El anfitrión cerró la conexión. Comprueba que sigue alojando la IA.',
+            EPIPE:'El anfitrión cerró la conexión antes de confirmar el acceso.',
+            ETIMEDOUT:'Tiempo agotado. Comprueba la red y el puerto 47802.',
+            EHOSTUNREACH:'El equipo no responde. Comprueba que ambos siguen en la misma red.',
+            ENETUNREACH:'La red del anfitrión no está disponible.'
+          }[detail]||detail;
+          const msg=config.NX_REMOTE?'No se pudo conectar. '+reason:detail;
           process.stdout.write(msg+'\n',stop);
         });
         ready.then(s=>{if(s&&s.release)sesionRemota=s;}).catch(()=>{});
