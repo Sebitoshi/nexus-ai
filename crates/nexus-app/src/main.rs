@@ -855,8 +855,13 @@ fn conectar_red(w: &MainWindow, estado: &Arc<Mutex<EstadoAplicacion>>) {
         let Some(w) = weak.upgrade() else { return };
         let mut guard = candado(&estado);
         if guard.servicio.is_some() {
+            let es_remoto = remoto.is_some();
             cerrar_red(&mut guard, &w);
-            return;
+            // «Usar IA» cambia de anfitrión aunque ya hubiera un servicio activo:
+            // se cierra el anterior y se sigue con la nueva conexión.
+            if !es_remoto {
+                return;
+            }
         }
         if w.get_descargando() {
             w.set_acceso_red("Espera a que termine la descarga.".into());
@@ -1044,7 +1049,7 @@ fn conectar_red(w: &MainWindow, estado: &Arc<Mutex<EstadoAplicacion>>) {
     let weak = w.as_weak();
     w.on_usar_nodo(move |direccion| {
         let Some(w) = weak.upgrade() else { return };
-        if w.get_servicio_activo() || w.get_generando() || w.get_descargando() {
+        if w.get_generando() || w.get_descargando() {
             return;
         }
         if let Ok(addr) = direccion.parse::<std::net::SocketAddrV4>() {
@@ -1079,10 +1084,8 @@ fn conectar_red(w: &MainWindow, estado: &Arc<Mutex<EstadoAplicacion>>) {
     let weak = w.as_weak();
     w.on_conectar_manual(move || {
         let Some(w) = weak.upgrade() else { return };
-        if w.get_servicio_activo() || w.get_generando() || w.get_descargando() {
-            w.set_aviso_manual(
-                "Desconecta o espera a que termine la tarea actual antes de conectar.".into(),
-            );
+        if w.get_generando() || w.get_descargando() {
+            w.set_aviso_manual("Espera a que termine la tarea actual antes de conectar.".into());
             return;
         }
         match parsear_conexion_manual(

@@ -1347,7 +1347,7 @@ export component MainWindow inherits Window {
                         TarjetaNavegacion {
                             horizontal-stretch: 1;
                             titulo: "Ver equipos";
-                            subtitulo: "Usar IA sin compartir recursos";
+                            subtitulo: "Conectar con la IA de otro equipo";
                             tipo_icono: 1;
                             pulsado => { root.cambiar_vista(); }
                         }
@@ -1656,6 +1656,12 @@ export component MainWindow inherits Window {
                         font-size: 12px;
                         wrap: word-wrap;
                     }
+                    Text {
+                        text: "Una sola acción: pulsa «Usar IA» para conectar el Chat con el modelo de ese equipo. Para compartir tu CPU y RAM, usa «Aportar recursos a la red» en Inicio.";
+                        font-size: 12px;
+                        color: Tema.texto_secundario;
+                        wrap: word-wrap;
+                    }
                     if root.diagnostico != "": Text {
                         text: root.diagnostico;
                         color: Tema.texto;
@@ -1813,7 +1819,7 @@ export component MainWindow inherits Window {
                             }
 
                             Text {
-                                text: "Abre NEXUS en el otro equipo y aloja un modelo en la misma red privada. Aquí basta con esperar y elegir Usar IA.";
+                                text: "Abre NEXUS en el otro equipo y aloja un modelo en la misma red privada. Cuando aparezca, pulsa «Usar IA».";
                                 font-size: 12px;
                                 color: Tema.texto_secundario;
                                 horizontal-alignment: center;
@@ -1872,34 +1878,12 @@ export component MainWindow inherits Window {
                                 color_borde: equipo.estado == "Activo" ? Tema.exito_borde : Tema.borde;
                             }
 
-                            BotonSecundario {
-                                compacto: true;
-                                horizontal-stretch: 0;
-                                texto: "Probar";
-                                habilitado: equipo.estado == "Activo" && root.diagnostico != "Comprobando…";
-                                pulsado => { root.diagnosticar(equipo.direccion); }
-                            }
-                            BotonSecundario {
-                                compacto: true;
+                            BotonPrimario {
                                 horizontal-stretch: 0;
                                 y: (parent.height - self.height) / 2;
                                 texto: "Usar IA";
-                                habilitado: equipo.estado == "Activo" && !root.servicio_activo && !root.generando && !root.descargando;
+                                habilitado: equipo.estado == "Activo" && !root.generando && !root.descargando;
                                 pulsado => { root.usar_nodo(equipo.direccion); }
-                            }
-                            BotonSecundario {
-                                compacto: true;
-                                horizontal-stretch: 0;
-                                texto: "Agente";
-                                habilitado: equipo.estado == "Activo";
-                                pulsado => { root.conectar_agente(equipo.nombre, equipo.direccion); }
-                            }
-                            BotonSecundario {
-                                compacto: true;
-                                horizontal-stretch: 0;
-                                texto: "Enviar tarea";
-                                habilitado: equipo.estado == "Activo";
-                                pulsado => { root.abrir_tarea(equipo.nombre, equipo.direccion); }
                             }
                         }
                     }

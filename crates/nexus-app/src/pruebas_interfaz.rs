@@ -366,6 +366,15 @@ fn consumidor_descubre_sin_autorizar_ni_abrir_servidor() {
     }
     assert!(hay_texto(&window, "Android · Qwen"));
     assert!(hay_texto(&window, "Usar IA"));
+    // «Usar IA» sigue disponible aunque este PC tenga un servicio activo.
+    window.set_servicio_activo(true);
+    window.set_generando(false);
+    window.set_descargando(false);
+    assert_eq!(
+        elemento(&window, "Usar IA").accessible_enabled(),
+        Some(true)
+    );
+    window.set_servicio_activo(false);
     window.invoke_cambiar_vista();
     assert!(crate::candado(&estado).receptor.is_none());
     std::net::UdpSocket::bind(destino).unwrap();
