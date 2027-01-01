@@ -14,6 +14,8 @@ pub struct OpcionesRed {
     pub clave: String,
     /// Huella SHA-256 esperada del certificado del anfitrión (64 hex; vacía = descubrir).
     pub huella: String,
+    /// En modo agente: no pedir emparejamiento si el equipo no autorizó antes.
+    pub agente_auto: bool,
     pub modelo: Option<PathBuf>,
     pub cpu: usize,
     pub ram_mb: u64,

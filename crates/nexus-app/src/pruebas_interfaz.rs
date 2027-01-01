@@ -475,3 +475,37 @@ fn conexion_manual_permite_editar_huella_y_clave() {
     assert_eq!(w.get_manual_url(), "https://192.168.18.30:47802");
     assert_eq!(w.get_manual_clave(), "TaKnFBnigZVmCw2QIESjaFBC");
 }
+
+#[test]
+fn apartado_agentes_muestra_dispositivos_y_tareas() {
+    let w = ventana_de_prueba();
+    w.set_ver_agentes(true);
+    w.set_agentes_conectados(ModelRc::new(VecModel::from(vec![
+        nexus_ui::AgenteVisto {
+            id: "local".into(),
+            nombre: "Este PC".into(),
+            detalle: "Modelo local".into(),
+            estado: "Listo".into(),
+            tarea: "Responde el chat local".into(),
+            tipo: "Local".into(),
+        },
+        nexus_ui::AgenteVisto {
+            id: "192.168.18.151".into(),
+            nombre: "Sebitas".into(),
+            detalle: "IA remota".into(),
+            estado: "Disponible".into(),
+            tarea: "Sin tareas todavía".into(),
+            tipo: "IA remota".into(),
+        },
+    ])));
+    w.set_tareas_agentes(ModelRc::new(VecModel::from(vec![nexus_ui::TareaVista {
+        agente: "Sebitas".into(),
+        descripcion: "Coordina y responde · Hola".into(),
+        estado: "Completada".into(),
+    }])));
+    assert!(hay_texto(&w, "Dispositivos conectados"));
+    assert!(hay_texto(&w, "TAREAS REPARTIDAS"));
+    assert!(hay_texto(&w, "Sebitas"));
+    w.set_ver_agentes(false);
+    assert!(hay_texto(&w, "Agentes conectados"));
+}

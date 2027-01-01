@@ -112,6 +112,10 @@ impl Plataforma for Windows {
             )
             .env("NX_REMOTE_KEY", &opciones.clave)
             .env("NX_REMOTE_PIN", &opciones.huella)
+            .env(
+                "NX_REMOTE_AUTO",
+                if opciones.agente_auto { "1" } else { "0" },
+            )
             .env("NX_TOOLS", &dir)
             .env("NX_OPENSSL", ssl)
             .env("NX_MODEL", opciones.modelo.unwrap_or_default())

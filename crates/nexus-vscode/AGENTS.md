@@ -12,6 +12,7 @@ Paquete de integración con VS Code: puente local entre la extensión de VS Code
 | `package.json` | Hecho | Manifiesto de `nexus-local` 0.4.1 con comandos `nexus.chat`, `nexus.agente` y `nexus.preguntar`, y botón `nexus.agente` en la barra del editor. | 2027-01-01 |
 
 ## Decisiones
+- 2027-01-01 — Versión 0.4.2: `--consulta` reparte automáticamente una parte de cada pregunta a los agentes guardados en `agentes.json` y añade sus aportes a la respuesta (la extensión no cambia).
 - 2027-01-01 — Versión 0.4.1: el agente pide `max_tokens` 1200 por tarea (antes 700). El error «Mensaje demasiado largo para el contexto del modelo» venía del contexto fijo de 512 tokens en `nexus-ai`; ahora se amplía a 2048–8192. Instalada con `--conectar-vscode`.
 - 2027-01-01 — Agente en la extensión sin dependencias nuevas: el modelo local (`--consulta` con `max_tokens` acotado a 1200) devuelve un plan numerado de hasta 5 tareas y luego cambios en JSON `{cambios:[{ruta,buscar,reemplazar}]}` (o bloque `ARCHIVO:` + cerrado). La extensión valida rutas, muestra cada propuesta y espera permiso antes de aplicar y antes de compilar. `--consulta` acepta `max_tokens` opcional en el JSON (por defecto 300). Verificado con `node --check`, pruebas Node de las utilidades y `cargo`; falta probar el flujo completo en VS Code con un modelo real.
 - 2026-12-27 — El puente será local; no saldrá de la máquina.

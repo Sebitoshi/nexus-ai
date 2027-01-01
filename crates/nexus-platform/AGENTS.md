@@ -13,6 +13,7 @@ Paquete de abstracciones del sistema operativo (`Plataforma`) y detección real 
 | `src/desconocido.rs` | Hecho | Implementación de reserva: datos de entorno y hardware `NoSoportado`. | 2026-12-27 |
 
 ## Decisiones
+- 2027-01-01 — `OpcionesRed.agente_auto` pasa `NX_REMOTE_AUTO=1` a `red.cjs`: `connectPeer(host, port, notify, auto)` no pide `/pair` si no hay token guardado y falla rápido si el permiso está pendiente o retirado. Así las consultas automáticas de agentes no abren solicitudes en el otro equipo. `red.test.cjs --pair` cubre el rechazo sin token y la reconexión automática.
 - 2027-01-01 — `red.cjs` añade `connectKey(host, port, huella, clave)`: fija la huella SHA-256 indicada por el usuario y consulta `/modelos` y `/chat` con `Authorization: Bearer clave`; `remoteRequest` acepta un parámetro `method` (por defecto POST) para poder hacer GET. `NX_REMOTE_KEY` y `NX_REMOTE_PIN` se pasan desde `windows.rs` con `OpcionesRed { clave, huella }`.
 - 2027-01-01 — `Plataforma::elegir_carpeta()` abre `FolderBrowserDialog` con PowerShell (`-STA`) en Windows y devuelve la carpeta elegida o `None`; las demás plataformas devuelven `None`.
 - 2027-01-01 — `MetricasEquipo` (CPU, GPU, RAM y RPM) con `Plataforma::metricas_equipo()`: CPU/RAM con un `System` de sysinfo reutilizado; GPU con un proceso PowerShell oculto que consulta `Win32_PerfFormattedData_GPUPerformanceCounters_GPUEngine` cada 2 s y termina al morir el proceso padre; ventilador siempre `None` (Windows no da RPM sin controladores extra). Todo dato ausente queda en `None`.

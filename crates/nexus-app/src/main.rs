@@ -1,6 +1,7 @@
 //! NEXUS AI — punto de entrada.
 //! Red P2P descentralizada en LAN sin Internet para compartir recursos y ejecutar IA distribuida.
 
+mod agentes;
 mod app;
 mod archivos;
 #[cfg(test)]
@@ -17,7 +18,7 @@ use nexus_resources::{
     ahora_unix, AdministradorRecursos, AlmacenAutorizaciones, InstantaneaRecursos, LimitesRecursos,
     ModoParticipacion,
 };
-use nexus_ui::{CambioPropuesta, Equipo, MainWindow, MensajeChat};
+use nexus_ui::{AgenteVisto, CambioPropuesta, Equipo, MainWindow, MensajeChat, TareaVista};
 use slint::{ComponentHandle, ModelRc, VecModel};
 
 // Solo eventos conocidos, nunca claves, direcciones, conversaciones ni errores sin filtrar.
@@ -106,6 +107,8 @@ pub(crate) struct EstadoAplicacion {
     pub(crate) tokens_salida: u64,
     pub(crate) respuestas: u64,
     pub(crate) cambios_pendientes: Vec<archivos::CambioPreparado>,
+    pub(crate) agentes: Vec<agentes::AgenteConfig>,
+    pub(crate) tareas_agentes: Vec<agentes::TareaAgente>,
     servicio: Option<std::process::Child>,
     chat_previo: Option<Vec<MensajeChat>>,
 }
@@ -207,6 +210,198 @@ fn aplicar_equipos(window: &MainWindow, lista: &[EquipoVisto]) {
         })
         .collect();
     window.set_equipos(ModelRc::new(VecModel::from(equipos)));
+}
+
+fn ruta_agentes() -> std::path::PathBuf {
+    nexus_platform::directorio_datos().join("agentes.json")
+}
+
+fn recortar(texto: &str, max: usize) -> String {
+    let limpio = texto.trim().replace(['\r', '\n'], " ");
+    if limpio.chars().count() <= max {
+        limpio
+    } else {
+        let mut corto: String = limpio.chars().take(max).collect();
+        corto.push('…');
+        corto
+    }
+}
+
+fn nombre_modelo_local() -> Option<String> {
+    if let Some(i) = activo(&carpeta_modelos()) {
+        return Some(MODELOS[i].archivo());
+    }
+    std::env::var("NEXUS_MODELO_LLAMA").ok().map(|ruta| {
+        std::path::Path::new(&ruta)
+            .file_name()
+            .map(|n| n.to_string_lossy().into_owned())
+            .unwrap_or(ruta)
+    })
+}
+
+/// Pasa a la interfaz la lista de dispositivos conectados y sus tareas.
+fn aplicar_agentes_ui(window: &MainWindow, estado: &EstadoAplicacion) {
+    let modelo = nombre_modelo_local();
+    let mut lista = vec![AgenteVisto {
+        id: "local".into(),
+        nombre: format!("{} (este PC)", window.get_nombre_equipo()).into(),
+        detalle: match &modelo {
+            Some(m) => format!("Modelo local · {m}"),
+            None => "Sin modelo local activo".into(),
+        }
+        .into(),
+        estado: if modelo.is_some() || window.get_servicio_activo() {
+            "Listo"
+        } else {
+            "Sin modelo"
+        }
+        .into(),
+        tarea: "Responde el chat local de este PC".into(),
+        tipo: "Local".into(),
+    }];
+    for cfg in &estado.agentes {
+        let ultima = estado
+            .tareas_agentes
+            .iter()
+            .find(|t| t.agente == cfg.nombre);
+        let (estado_txt, tarea) = match ultima {
+            Some(t) => (
+                if t.estado == "Error" {
+                    "Revisar permiso"
+                } else {
+                    t.estado
+                },
+                format!(
+                    "{} · {}",
+                    t.descripcion,
+                    if t.resultado.is_empty() {
+                        ""
+                    } else {
+                        t.resultado.as_str()
+                    }
+                ),
+            ),
+            None => ("Disponible", "Sin tareas todavía".to_string()),
+        };
+        lista.push(AgenteVisto {
+            id: cfg.host.clone().into(),
+            nombre: cfg.nombre.clone().into(),
+            detalle: if cfg.clave.is_empty() {
+                format!("IA remota · {} · permiso emparejado", cfg.host)
+            } else {
+                format!("IA remota · {} · huella y clave guardadas", cfg.host)
+            }
+            .into(),
+            estado: estado_txt.into(),
+            tarea: recortar(&tarea, 150).into(),
+            tipo: "IA remota".into(),
+        });
+    }
+    window.set_agentes_conectados(ModelRc::new(VecModel::from(lista)));
+    let tareas: Vec<TareaVista> = estado
+        .tareas_agentes
+        .iter()
+        .take(20)
+        .map(|t| TareaVista {
+            agente: t.agente.clone().into(),
+            descripcion: t.descripcion.clone().into(),
+            estado: match t.estado {
+                "En curso" => "En curso",
+                "Completada" => "Completada",
+                _ => "Error",
+            }
+            .into(),
+        })
+        .collect();
+    window.set_tareas_agentes(ModelRc::new(VecModel::from(tareas)));
+}
+
+fn guardar_agentes(estado: &EstadoAplicacion) {
+    if let Err(error) = agentes::guardar(&ruta_agentes(), &estado.agentes) {
+        registrar_red("No se pudo guardar agentes.json");
+        eprintln!("No se pudo guardar la lista de agentes: {error}");
+    }
+}
+
+fn nombre_equipo_para(estado: &EstadoAplicacion, host: &str) -> String {
+    estado
+        .equipos
+        .listar(ahora_unix())
+        .into_iter()
+        .find(|e| e.direccion.starts_with(host))
+        .map(|e| e.nombre_equipo)
+        .unwrap_or_else(|| format!("Equipo {host}"))
+}
+
+/// Envía automáticamente una parte de la pregunta a cada agente conectado.
+fn lanzar_agentes_pregunta(
+    window: &MainWindow,
+    estado: &Arc<Mutex<EstadoAplicacion>>,
+    pregunta: &str,
+) {
+    let (configs, trabajos) = {
+        let guard = candado(estado);
+        if guard.agentes.is_empty() {
+            return;
+        }
+        let configs = guard.agentes.clone();
+        let nombres: Vec<String> = configs.iter().map(|c| c.nombre.clone()).collect();
+        (configs, agentes::repartir(pregunta, &nombres))
+    };
+    for (cfg, trabajo) in configs.into_iter().zip(trabajos) {
+        let descripcion = format!("{} · {}", trabajo.rol, recortar(pregunta, 70));
+        {
+            let mut guard = candado(estado);
+            guard.tareas_agentes.insert(
+                0,
+                agentes::TareaAgente {
+                    agente: cfg.nombre.clone(),
+                    descripcion: descripcion.clone(),
+                    estado: "En curso",
+                    resultado: String::new(),
+                },
+            );
+            guard.tareas_agentes.truncate(30);
+            aplicar_agentes_ui(window, &guard);
+        }
+        let destino = window.as_weak();
+        let estado = Arc::clone(estado);
+        std::thread::spawn(move || {
+            let resultado = agentes::consultar(&cfg, &trabajo.instruccion, Duration::from_secs(90));
+            let _ = destino.upgrade_in_event_loop(move |w| {
+                let mut guard = candado(&estado);
+                if let Some(t) = guard.tareas_agentes.iter_mut().find(|t| {
+                    t.agente == cfg.nombre && t.descripcion == descripcion && t.estado == "En curso"
+                }) {
+                    match &resultado {
+                        Ok(texto) => {
+                            t.estado = "Completada";
+                            t.resultado = recortar(texto, 160);
+                        }
+                        Err(error) => {
+                            t.estado = "Error";
+                            t.resultado = recortar(error, 160);
+                        }
+                    }
+                }
+                aplicar_agentes_ui(&w, &guard);
+                let (texto, aviso) = match &resultado {
+                    Ok(respuesta) => (format!("{}: {}", trabajo.rol, respuesta.trim()), false),
+                    Err(error) => (
+                        format!("{}: no pudo responder. {}", trabajo.rol, error),
+                        true,
+                    ),
+                };
+                guard.mensajes_chat.push(MensajeChat {
+                    autor: format!("Agente · {}", cfg.nombre).into(),
+                    texto: texto.into(),
+                    es_usuario: false,
+                    es_aviso: aviso,
+                });
+                aplicar_mensajes_chat(&w, &guard.mensajes_chat);
+            });
+        });
+    }
 }
 
 fn aplicar_mensajes_chat(window: &MainWindow, lista: &[MensajeChat]) {
@@ -499,6 +694,7 @@ fn opciones_red(
         remoto: None,
         clave: String::new(),
         huella: String::new(),
+        agente_auto: false,
         modelo,
         cpu,
         ram_mb,
@@ -654,6 +850,7 @@ fn conectar_red(w: &MainWindow, estado: &Arc<Mutex<EstadoAplicacion>>) {
     let weak = w.as_weak();
     let estado = Arc::clone(estado);
     let permisos = Arc::clone(&estado);
+    let estado_agentes_reg = Arc::clone(&estado);
     let iniciar = move |anfitrion: bool, remoto: Option<(std::net::Ipv4Addr, String, String)>| {
         let Some(w) = weak.upgrade() else { return };
         let mut guard = candado(&estado);
@@ -676,6 +873,7 @@ fn conectar_red(w: &MainWindow, estado: &Arc<Mutex<EstadoAplicacion>>) {
                 remoto: Some(ip),
                 clave,
                 huella,
+                agente_auto: false,
                 modelo: None,
                 cpu: 0,
                 ram_mb: 0,
@@ -842,6 +1040,7 @@ fn conectar_red(w: &MainWindow, estado: &Arc<Mutex<EstadoAplicacion>>) {
     let accion = iniciar.clone();
     w.on_compartir_ia(move |host| accion(host, None));
     let accion_manual = iniciar.clone();
+    let estado_usar = Arc::clone(&estado_agentes_reg);
     let weak = w.as_weak();
     w.on_usar_nodo(move |direccion| {
         let Some(w) = weak.upgrade() else { return };
@@ -852,13 +1051,31 @@ fn conectar_red(w: &MainWindow, estado: &Arc<Mutex<EstadoAplicacion>>) {
             if !addr.ip().is_private() {
                 return;
             }
+            {
+                let ip = addr.ip().to_string();
+                let mut guard = candado(&estado_usar);
+                let nombre = nombre_equipo_para(&guard, &ip);
+                agentes::agrupar(
+                    &mut guard.agentes,
+                    agentes::AgenteConfig {
+                        nombre,
+                        host: ip,
+                        huella: String::new(),
+                        clave: String::new(),
+                    },
+                );
+                guardar_agentes(&guard);
+                aplicar_agentes_ui(&w, &guard);
+            }
             w.set_ver_equipos(false);
+            w.set_ver_agentes(false);
             w.set_ver_actualizaciones(false);
             w.set_ver_chat(true);
             w.set_panel_red(true);
             iniciar(false, Some((*addr.ip(), String::new(), String::new())));
         }
     });
+    let estado_manual = Arc::clone(&estado_agentes_reg);
     let weak = w.as_weak();
     w.on_conectar_manual(move || {
         let Some(w) = weak.upgrade() else { return };
@@ -874,11 +1091,73 @@ fn conectar_red(w: &MainWindow, estado: &Arc<Mutex<EstadoAplicacion>>) {
             &w.get_manual_clave(),
         ) {
             Ok((ip, huella, clave)) => {
+                let host = ip.to_string();
+                {
+                    let mut guard = candado(&estado_manual);
+                    let nombre = nombre_equipo_para(&guard, &host);
+                    agentes::agrupar(
+                        &mut guard.agentes,
+                        agentes::AgenteConfig {
+                            nombre,
+                            host,
+                            huella: huella.clone(),
+                            clave: clave.clone(),
+                        },
+                    );
+                    guardar_agentes(&guard);
+                    aplicar_agentes_ui(&w, &guard);
+                }
                 w.set_aviso_manual("Conectando con la huella y la clave indicadas…".into());
                 w.set_panel_red(true);
                 accion_manual(false, Some((ip, huella, clave)));
             }
             Err(mensaje) => w.set_aviso_manual(mensaje.into()),
+        }
+    });
+    let estado_agente = Arc::clone(&estado_agentes_reg);
+    let weak = w.as_weak();
+    w.on_conectar_agente(move |nombre, direccion| {
+        let Some(w) = weak.upgrade() else { return };
+        let Ok(addr) = direccion.parse::<std::net::SocketAddrV4>() else {
+            w.set_aviso_agentes("La dirección del equipo no es válida.".into());
+            return;
+        };
+        if !addr.ip().is_private() {
+            w.set_aviso_agentes("El agente debe estar en la red privada.".into());
+            return;
+        }
+        let host = addr.ip().to_string();
+        let mut guard = candado(&estado_agente);
+        let nombre = if nombre.trim().is_empty() {
+            format!("Equipo {host}")
+        } else {
+            nombre.trim().chars().take(80).collect()
+        };
+        agentes::agrupar(
+            &mut guard.agentes,
+            agentes::AgenteConfig {
+                nombre,
+                host,
+                huella: String::new(),
+                clave: String::new(),
+            },
+        );
+        guardar_agentes(&guard);
+        aplicar_agentes_ui(&w, &guard);
+        w.set_aviso_agentes(
+            "Agente guardado. Si aún no tiene permiso, pulsa «Usar IA» y acepta la solicitud en ese equipo, o usa la conexión manual con huella y clave."
+                .into(),
+        );
+    });
+    let estado_quitar = Arc::clone(&estado_agentes_reg);
+    let weak = w.as_weak();
+    w.on_quitar_agente(move |id| {
+        let Some(w) = weak.upgrade() else { return };
+        let mut guard = candado(&estado_quitar);
+        if agentes::quitar(&mut guard.agentes, &id) {
+            guardar_agentes(&guard);
+            aplicar_agentes_ui(&w, &guard);
+            w.set_aviso_agentes("Agente quitado de la lista.".into());
         }
     });
     let weak = w.as_weak();
@@ -1352,6 +1631,12 @@ pub(crate) fn conectar_ventana_con_almacen(
         tokens_salida: 0,
         respuestas: 0,
         cambios_pendientes: Vec::new(),
+        agentes: if cfg!(test) {
+            Vec::new()
+        } else {
+            agentes::cargar(&ruta_agentes())
+        },
+        tareas_agentes: Vec::new(),
         servicio: None,
         chat_previo: None,
     }));
@@ -1366,6 +1651,8 @@ pub(crate) fn conectar_ventana_con_almacen(
     window.set_manual_huella("".into());
     window.set_manual_clave("".into());
     window.set_aviso_manual("".into());
+    window.set_ver_agentes(false);
+    window.set_aviso_agentes("".into());
     aplicar_cambios_ui(window, &[]);
     window.set_autorizado(autorizado);
     aplicar_modo_ventana(window, modo);
@@ -1413,6 +1700,10 @@ pub(crate) fn conectar_ventana_con_almacen(
     aplicar_mensajes_chat(window, &[]);
     aplicar_limites_ventana(window, &limites);
     aplicar_recursos(window, None);
+    {
+        let guard = candado(&estado);
+        aplicar_agentes_ui(window, &guard);
+    }
 
     // Botón "Iniciar nodo".
     let weak = window.as_weak();
@@ -1539,8 +1830,29 @@ pub(crate) fn conectar_ventana_con_almacen(
             window.set_ver_tarea(false);
             window.set_ver_actualizaciones(false);
         }
+        window.set_ver_agentes(false);
         window.set_ver_equipos(abrir);
         refrescar_lan(&window, &mut candado(&estado_vista));
+    });
+
+    // Botón "Agentes conectados" y "Volver" del apartado de dispositivos.
+    let weak = window.as_weak();
+    let estado_agentes_vista = Arc::clone(&estado);
+    window.on_cambiar_agentes(move || {
+        let Some(window) = weak.upgrade() else {
+            return;
+        };
+        let abrir = !window.get_ver_agentes();
+        if abrir {
+            window.set_ver_equipos(false);
+            window.set_ver_recursos(false);
+            window.set_ver_chat(false);
+            window.set_ver_tarea(false);
+            window.set_ver_actualizaciones(false);
+            let guard = candado(&estado_agentes_vista);
+            aplicar_agentes_ui(&window, &guard);
+        }
+        window.set_ver_agentes(abrir);
     });
 
     // Botón "Recursos del equipo" y "Volver" de la pantalla de recursos.
@@ -1553,6 +1865,7 @@ pub(crate) fn conectar_ventana_con_almacen(
         let abrir = !window.get_ver_recursos();
         if abrir {
             window.set_ver_equipos(false);
+            window.set_ver_agentes(false);
             window.set_ver_chat(false);
             window.set_ver_tarea(false);
             window.set_ver_actualizaciones(false);
@@ -1572,6 +1885,7 @@ pub(crate) fn conectar_ventana_con_almacen(
         let abrir = !window.get_ver_chat();
         if abrir {
             window.set_ver_equipos(false);
+            window.set_ver_agentes(false);
             window.set_ver_recursos(false);
             window.set_ver_tarea(false);
             window.set_ver_actualizaciones(false);
@@ -1671,6 +1985,9 @@ pub(crate) fn conectar_ventana_con_almacen(
         }
         if window.get_remoto() && !window.get_listo_lan() {
             return;
+        }
+        if !window.get_remoto() {
+            lanzar_agentes_pregunta(&window, &estado_enviar, limpio);
         }
         let max_tokens = window
             .get_max_tokens_chat()
@@ -2199,11 +2516,48 @@ fn main() -> Result<(), slint::PlatformError> {
     }
     if std::env::args().nth(1).as_deref() == Some("--consulta") {
         let entrada = std::io::read_to_string(std::io::stdin()).unwrap_or_default();
-        let prompt = prompt_chat(&mensajes_consulta(&entrada));
+        let mensajes = mensajes_consulta(&entrada);
+        let prompt = prompt_chat(&mensajes);
         let max_tokens = max_tokens_consulta(&entrada);
-        match motor_chat_con(max_tokens)
-            .and_then(|m| responder_con_tokens(m.as_ref(), &prompt, max_tokens).0)
-        {
+        let pregunta = mensajes.last().map(|m| m.texto.clone()).unwrap_or_default();
+        let configs = agentes::cargar(&ruta_agentes());
+        let mut hilos = Vec::new();
+        if !configs.is_empty() {
+            let nombres: Vec<String> = configs.iter().map(|c| c.nombre.clone()).collect();
+            for (cfg, trabajo) in configs
+                .into_iter()
+                .zip(agentes::repartir(&pregunta, &nombres))
+            {
+                hilos.push(std::thread::spawn(move || {
+                    let r = agentes::consultar(&cfg, &trabajo.instruccion, Duration::from_secs(75));
+                    (cfg.nombre, trabajo.rol.to_string(), r)
+                }));
+            }
+        }
+        let local = motor_chat_con(max_tokens)
+            .and_then(|m| responder_con_tokens(m.as_ref(), &prompt, max_tokens).0);
+        let mut aportes = Vec::new();
+        for hilo in hilos {
+            if let Ok((nombre, rol, Ok(texto))) = hilo.join() {
+                aportes.push((nombre, rol, texto));
+            }
+        }
+        let resultado = match local {
+            Ok(texto) if !aportes.is_empty() => {
+                let extra = aportes
+                    .iter()
+                    .map(|(nombre, rol, t)| format!("• {nombre} ({rol}): {}", t.trim()))
+                    .collect::<Vec<_>>()
+                    .join("\n");
+                Ok(format!(
+                    "{texto}\n\n---\nAportes automáticos de los agentes:\n{extra}"
+                ))
+            }
+            Ok(texto) => Ok(texto),
+            Err(_) if !aportes.is_empty() => Ok(agentes::unir_respuestas(&pregunta, &aportes)),
+            Err(e) => Err(e),
+        };
+        match resultado {
             Ok(r) => println!("{r}"),
             Err(e) => {
                 eprintln!("{e}");

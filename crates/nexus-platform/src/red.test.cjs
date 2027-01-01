@@ -23,6 +23,7 @@ async function pairing(){
     host.decide('deny',n.digest(pin+id).slice(0,10));
     assert.equal((await pair(id)).status,403);
     await assert.rejects(n.remoteRequest(local,port,'wrong','/chat',{},{}));
+    await assert.rejects(n.connectPeer(local,port,()=>{},true),/Sin permiso/);
     const notifications=[];
     const pending=n.connectPeer(local,port,line=>notifications.push(line));
     while(!notifications.length)await new Promise(r=>setTimeout(r,10));
@@ -40,6 +41,8 @@ async function pairing(){
     assert(n.permissions(pin,()=>{}).valid('Bearer '+stored));
     const second=await n.connectPeer(local,port,()=>{});
     assert.equal((await second.chat({q:'hola',history:[]})).text,'demo');
+    const auto=await n.connectPeer(local,port,()=>{},true);
+    assert.equal((await auto.chat({q:'hola',history:[]})).text,'demo');
     host.decide('revoke');
     assert(!n.permissions(pin,()=>{}).valid('Bearer '+stored));
     assert.match((await second.chat({q:'hola',history:[]})).error,/retirado/);

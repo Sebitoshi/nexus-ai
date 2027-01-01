@@ -7,6 +7,23 @@ export struct Equipo {
     estado: string,
 }
 
+/// Dispositivo conectado que recibe tareas automáticas de IA.
+export struct AgenteVisto {
+    id: string,
+    nombre: string,
+    detalle: string,
+    estado: string,
+    tarea: string,
+    tipo: string,
+}
+
+/// Tarea de pensamiento repartida a un agente.
+export struct TareaVista {
+    agente: string,
+    descripcion: string,
+    estado: string,
+}
+
 export struct MensajeChat {
     autor: string,
     texto: string,
@@ -876,11 +893,20 @@ export component MainWindow inherits Window {
     in-out property <bool> nodo_activo: false;
     in-out property <bool> autorizado: false;
     in-out property <bool> ver_equipos: false;
+    in-out property <bool> ver_agentes: false;
     in-out property <bool> ver_recursos: false;
     in-out property <bool> ver_chat: false;
     in-out property <bool> ver_tarea: false;
     in-out property <bool> ver_actualizaciones: false;
     in-out property <[Equipo]> equipos;
+
+    // Agentes conectados y tareas repartidas
+    in-out property <[AgenteVisto]> agentes_conectados;
+    in-out property <[TareaVista]> tareas_agentes;
+    in-out property <string> aviso_agentes: "";
+    callback cambiar_agentes();
+    callback conectar_agente(string, string);
+    callback quitar_agente(string);
 
     // Actualizaciones de la app de escritorio
     in-out property <string> version_instalada: "Desarrollo";
@@ -1075,6 +1101,7 @@ export component MainWindow inherits Window {
             pulsado => {
                 root.ver_recursos = false;
                 root.ver_equipos = false;
+                root.ver_agentes = false;
                 root.ver_tarea = false;
                 root.ver_actualizaciones = false;
                 root.ver_chat = true;
@@ -1083,7 +1110,7 @@ export component MainWindow inherits Window {
         }
 
         // Vista 1: Resumen principal del nodo
-        if !root.ver_equipos && !root.ver_recursos && !root.ver_chat && !root.ver_tarea && !root.ver_actualizaciones: ScrollView {
+        if !root.ver_equipos && !root.ver_agentes && !root.ver_recursos && !root.ver_chat && !root.ver_tarea && !root.ver_actualizaciones: ScrollView {
             vertical-stretch: 1;
 
             VerticalLayout {
@@ -1326,12 +1353,24 @@ export component MainWindow inherits Window {
                         }
                     }
 
-                    TarjetaNavegacion {
-                        horizontal-stretch: 1;
-                        titulo: "Actualizaciones";
-                        subtitulo: root.version_instalada + " · Versiones firmadas desde GitHub";
-                        tipo_icono: 0;
-                        pulsado => { root.cambiar_actualizaciones(); }
+                    HorizontalLayout {
+                        spacing: Tema.espacio_md;
+
+                        TarjetaNavegacion {
+                            horizontal-stretch: 1;
+                            titulo: "Agentes conectados";
+                            subtitulo: root.agentes_conectados.length + " dispositivos · tareas automáticas";
+                            tipo_icono: 1;
+                            pulsado => { root.cambiar_agentes(); }
+                        }
+
+                        TarjetaNavegacion {
+                            horizontal-stretch: 1;
+                            titulo: "Actualizaciones";
+                            subtitulo: root.version_instalada + " · Versiones firmadas desde GitHub";
+                            tipo_icono: 0;
+                            pulsado => { root.cambiar_actualizaciones(); }
+                        }
                     }
 
                     if root.aviso_vscode != "": Text {
@@ -1611,6 +1650,12 @@ export component MainWindow inherits Window {
                         font-size: 13px;
                         wrap: word-wrap;
                     }
+                    if root.aviso_agentes != "": Text {
+                        text: root.aviso_agentes;
+                        color: Tema.acento;
+                        font-size: 12px;
+                        wrap: word-wrap;
+                    }
                     if root.diagnostico != "": Text {
                         text: root.diagnostico;
                         color: Tema.texto;
@@ -1845,9 +1890,174 @@ export component MainWindow inherits Window {
                             BotonSecundario {
                                 compacto: true;
                                 horizontal-stretch: 0;
+                                texto: "Agente";
+                                habilitado: equipo.estado == "Activo";
+                                pulsado => { root.conectar_agente(equipo.nombre, equipo.direccion); }
+                            }
+                            BotonSecundario {
+                                compacto: true;
+                                horizontal-stretch: 0;
                                 texto: "Enviar tarea";
                                 habilitado: equipo.estado == "Activo";
                                 pulsado => { root.abrir_tarea(equipo.nombre, equipo.direccion); }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        // Vista de dispositivos conectados y sus tareas automáticas
+        if root.ver_agentes: VerticalLayout {
+            vertical-stretch: 1;
+            padding: Tema.espacio_lg;
+            spacing: Tema.espacio_md;
+
+            HorizontalLayout {
+                spacing: Tema.espacio_md;
+
+                BotonSecundario {
+                    compacto: true;
+                    texto: "Volver";
+                    pulsado => { root.cambiar_agentes(); }
+                }
+
+                Text {
+                    text: "Dispositivos conectados";
+                    font-size: 18px;
+                    font-weight: 700;
+                    color: Tema.texto;
+                    horizontal-stretch: 1;
+                    vertical-alignment: center;
+                }
+
+                InsigniaEstado {
+                    y: (parent.height - self.height) / 2;
+                    texto: root.agentes_conectados.length + " agentes";
+                    color_punto: root.agentes_conectados.length > 0 ? Tema.acento : Tema.neutro_punto;
+                    color_texto: root.agentes_conectados.length > 0 ? Tema.acento : Tema.texto_secundario;
+                    color_fondo: root.agentes_conectados.length > 0 ? Tema.acento_fondo : Tema.neutro_fondo;
+                    color_borde: root.agentes_conectados.length > 0 ? Tema.borde_acento : Tema.borde;
+                }
+            }
+
+            ScrollView {
+                vertical-stretch: 1;
+
+                VerticalLayout {
+                    spacing: Tema.espacio_md;
+                    padding-right: 6px;
+                    alignment: start;
+
+                    Text {
+                        text: "Cada modelo conectado recibe automáticamente una parte de tus preguntas (pensamiento) cuando escribes en el Chat o usas la extensión. Aquí ves qué tarea tiene cada equipo.";
+                        font-size: 12px;
+                        color: Tema.texto_secundario;
+                        wrap: word-wrap;
+                    }
+
+                    if root.aviso_agentes != "": Text {
+                        text: root.aviso_agentes;
+                        color: Tema.acento;
+                        font-size: 12px;
+                        wrap: word-wrap;
+                    }
+
+                    EtiquetaSeccion { text: "DISPOSITIVOS"; }
+
+                    for agente in root.agentes_conectados: Tarjeta {
+                        HorizontalLayout {
+                            padding: Tema.espacio_lg;
+                            spacing: Tema.espacio_md;
+
+                            IconoRed {
+                                y: (parent.height - self.height) / 2;
+                                color_icono: Tema.acento;
+                                color_fondo: Tema.acento_fondo;
+                                color_borde: Tema.borde_acento;
+                            }
+
+                            VerticalLayout {
+                                horizontal-stretch: 1;
+                                spacing: 2px;
+                                alignment: center;
+
+                                Text {
+                                    text: agente.nombre;
+                                    overflow: elide;
+                                    font-size: 14px;
+                                    font-weight: 600;
+                                    color: Tema.texto;
+                                }
+                                Text {
+                                    text: agente.tipo + " · " + agente.detalle;
+                                    overflow: elide;
+                                    font-size: 12px;
+                                    color: Tema.texto_secundario;
+                                }
+                                Text {
+                                    text: agente.tarea;
+                                    overflow: elide;
+                                    font-size: 11px;
+                                    color: Tema.texto_tenue;
+                                }
+                            }
+
+                            InsigniaEstado {
+                                y: (parent.height - self.height) / 2;
+                                texto: agente.estado;
+                                color_punto: agente.estado == "Error" || agente.estado == "Revisar permiso" ? Tema.peligro : Tema.exito;
+                                color_texto: agente.estado == "Error" || agente.estado == "Revisar permiso" ? Tema.peligro : Tema.exito;
+                                color_fondo: agente.estado == "Error" || agente.estado == "Revisar permiso" ? Tema.superficie_alt : Tema.exito_fondo;
+                                color_borde: agente.estado == "Error" || agente.estado == "Revisar permiso" ? Tema.borde : Tema.exito_borde;
+                            }
+
+                            if agente.id != "local": BotonSecundario {
+                                compacto: true;
+                                horizontal-stretch: 0;
+                                texto: "Quitar";
+                                pulsado => { root.quitar_agente(agente.id); }
+                            }
+                        }
+                    }
+
+                    EtiquetaSeccion { text: "TAREAS REPARTIDAS"; }
+
+                    if root.tareas_agentes.length == 0: Text {
+                        text: "Aún no hay tareas. Escribe en el Chat o usa la extensión de VS Code para que se repartan automáticamente.";
+                        font-size: 12px;
+                        color: Tema.texto_secundario;
+                        wrap: word-wrap;
+                    }
+
+                    for tarea in root.tareas_agentes: Tarjeta {
+                        HorizontalLayout {
+                            padding-top: 10px;
+                            padding-bottom: 10px;
+                            padding-left: 14px;
+                            padding-right: 14px;
+                            spacing: Tema.espacio_md;
+
+                            Text {
+                                text: tarea.agente;
+                                font-size: 12px;
+                                font-weight: 600;
+                                color: Tema.texto;
+                            }
+                            Text {
+                                text: tarea.descripcion;
+                                horizontal-stretch: 1;
+                                overflow: elide;
+                                font-size: 12px;
+                                color: Tema.texto_secundario;
+                            }
+                            InsigniaEstado {
+                                y: (parent.height - self.height) / 2;
+                                texto: tarea.estado;
+                                color_punto: tarea.estado == "En curso" ? Tema.aviso : tarea.estado == "Completada" ? Tema.exito : Tema.peligro;
+                                color_texto: tarea.estado == "En curso" ? Tema.aviso : tarea.estado == "Completada" ? Tema.exito : Tema.peligro;
+                                color_fondo: Tema.superficie_alt;
+                                color_borde: Tema.borde;
                             }
                         }
                     }

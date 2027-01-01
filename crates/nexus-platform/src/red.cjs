@@ -298,10 +298,11 @@ async function connectKey(host,port=47802,pin,key,notify=report){
     return result.data;
   }};
 }
-async function connectPeer(host,port=47802,notify=report){
+async function connectPeer(host,port=47802,notify=report,auto=false){
   if(!privateIP(host)&&!(config.NX_TEST&&host===loop))throw Error('Usa una IP privada');
   const pin=await discoverPin(host,port);
   const file=path.join(storage(),pin+'.token');
+  if(auto&&!fs.existsSync(file))throw Error('Sin permiso. Pulsa «Usar IA» y acepta la solicitud en el equipo.');
   const token=fs.existsSync(file)?fs.readFileSync(file,'utf8'):secret();
   const id=digest(token);
   notify('Compara '+pairingCode(pin,id)+' con el anfitrión. Esperando permiso…');
@@ -318,6 +319,7 @@ async function connectPeer(host,port=47802,notify=report){
       }};
     }
     if(status!==202)throw Error(status===429?'Otra solicitud en curso':'Solicitud rechazada o versión incompatible');
+    if(auto)throw Error('Permiso pendiente o retirado. Pulsa «Usar IA» y acepta la solicitud en el equipo.');
     await delay(1500);
   }
   throw Error('La solicitud expiró');
@@ -383,7 +385,7 @@ async function main(html){
       }catch{report('Servicio detenido por límite de RAM o fallo de medición');stop()}
     },4000);
   }
-  if(config.NX_REMOTE)return config.NX_REMOTE_KEY?connectKey(config.NX_REMOTE,47802,config.NX_REMOTE_PIN,config.NX_REMOTE_KEY):connectPeer(config.NX_REMOTE);
+  if(config.NX_REMOTE)return config.NX_REMOTE_KEY?connectKey(config.NX_REMOTE,47802,config.NX_REMOTE_PIN,config.NX_REMOTE_KEY):connectPeer(config.NX_REMOTE,47802,report,config.NX_REMOTE_AUTO==='1');
   if(!ip)throw Error('Conecta el equipo a una LAN privada');
   if(config.NX_MODEL)return serve(ip,47802,config.NX_MODEL,config.NX_PEERS.split(',').map(x=>x.trim()).filter(Boolean).slice(0,4),html);
   else await worker(ip,47803);
