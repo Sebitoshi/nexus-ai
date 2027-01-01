@@ -26,6 +26,8 @@ Paquete de interfaz de usuario con Slint. La ventana `MainWindow` está en `ui/m
 - **Sin dependencias ni imágenes externas**: iconos y emblemas geométricos se dibujan con primitivas de Slint (`Rectangle`, `Path`) y widgets de `std-widgets.slint`.
 
 ## Decisiones
+
+- 2027-01-01 — ui/main.slint muestra Aceptar y Rechazar con IP, código y alcance desde cualquier vista.
 - 2027-01-01 — Nombre del equipo editable en la tarjeta hero (`editando_nombre`, `borrador_nombre`, `aviso_nombre`, `error_nombre`, callback `guardar_nombre`). En reposo solo añade el botón compacto «Editar nombre» en la fila del nombre para no desplazar las tarjetas de navegación.
 - 2027-01-01 — Pantalla «Actualizaciones» en la app de escritorio (`ver_actualizaciones`): tarjeta de versión instalada, estado con punto de color, botón «Buscar actualización» y nota de versiones firmadas. Entrada desde la tarjeta de navegación «Actualizaciones» de la pantalla principal. Prueba headless `actualizaciones_muestra_version_estado_y_vuelve`.
 - 2027-01-01 — Tema claro y oscuro en Slint y web, mapa de hasta seis equipos, selección, tamaño y prueba TCP.

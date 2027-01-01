@@ -1272,7 +1272,9 @@ public class Main extends Activity {
             try {
                 if (!InetAddress.getByName(ip).isSiteLocalAddress()) throw new IOException();
                 String huella = observar(ip);
-                String token = prefs().getString("lan-" + huella, secret(18));
+                // Cada toque pide permiso nuevo. El sondeo mantiene el mismo código.
+                String anterior = prefs().getString("lan-" + huella, "");
+                String token = secret(18);
                 String id = Lan.digest(token);
                 SSLContext tls = contextoPc(huella);
                 runOnUiThread(() -> {
@@ -1286,6 +1288,7 @@ public class Main extends Activity {
                         c.setConnectTimeout(5000);
                         c.setReadTimeout(6000);
                         c.setRequestProperty("X-Nexus-Id", id);
+                        if (!anterior.isEmpty()) c.setRequestProperty("X-Nexus-Previous", anterior);
                         int status = c.getResponseCode();
                         if (status == 200) {
                             runOnUiThread(() -> {
@@ -1303,7 +1306,7 @@ public class Main extends Activity {
                             return;
                         }
                         if (status != 202) {
-                            String error = status == 429 ? "Otra solicitud en curso." : "Acceso rechazado o versión incompatible.";
+                            String error = status == 429 ? "Otra solicitud en curso." : status == 403 ? "El anfitrión rechazó la solicitud." : "No se pudo solicitar acceso.";
                             runOnUiThread(() -> { avisoVinculo(actual, error); });
                             return;
                         }

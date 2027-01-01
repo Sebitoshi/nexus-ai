@@ -152,7 +152,7 @@ final class Host {
     }
 
     void stop() {
-        synchronized(this) { pending = null; }
+        synchronized(this) { active = false; revoke(); }
         cancelled = true;
         active = false;
         if (server != null) {
@@ -206,6 +206,7 @@ final class Host {
         busy = false;
     }
 
+    private final Set<String> permisos = Collections.synchronizedSet(new HashSet<>());
     private String pending, denied;
     private long expires, retryAfter;
     private String lastId = "", lastCode = "", lastAddress = "";
@@ -234,7 +235,8 @@ final class Host {
                 : new android.app.Notification.Builder(activity);
             b.setSmallIcon(android.R.drawable.stat_notify_chat)
                 .setContentTitle("Solicitud de conexión · " + code)
-                .setContentText(address + " quiere usar tu modelo. Abre NEXUS y pulsa Aceptar.")
+                .setContentText(address + " quiere usar tu modelo. Abre NEXUS para aceptar o rechazar.")
+                .setTimeoutAfter(60000)
                 .setAutoCancel(true)
                 .setContentIntent(pi);
             nm.notify(77, b.build());
@@ -251,21 +253,25 @@ final class Host {
         }
     }
 
-    private void mostrarDialogo(final String id, final String code, final String address) {
-        if (!active || activity.isFinishing() || activity.isDestroyed()) return;
-        if (dialogo != null && dialogo.isShowing()) return;
+    private synchronized void mostrarDialogo(final String id, final String code, final String address) {
+        if (!active || !id.equals(pending) || android.os.SystemClock.elapsedRealtime() >= expires || activity.isFinishing() || activity.isDestroyed()) return;
+        if (dialogo != null && dialogo.isShowing()) {
+            if (id.equals(dialogo.getWindow().getDecorView().getTag())) return;
+            dialogo.dismiss();
+        }
         final android.app.AlertDialog prompt = new android.app.AlertDialog.Builder(activity)
             .setTitle("Solicitud de conexión · " + code)
-            .setMessage(address + " quiere usar tu modelo. Acepta solo si ves el mismo código en el otro dispositivo. El permiso se recordará hasta que lo revoques.")
+            .setMessage(address + " quiere usar tu IA. Compara el código en ambos equipos. Aceptar permite procesar consultas con CPU y RAM mientras alojas el modelo, hasta que revoques el acceso. No habilita otras tareas.")
             .setPositiveButton("Aceptar", (dialog, which) -> decide(id, true))
             .setNegativeButton("Rechazar", (dialog, which) -> decide(id, false))
             .setOnCancelListener(dialog -> decide(id, false)).create();
         prompt.setOnDismissListener(dialog -> { if (dialogo == prompt) dialogo = null; });
         dialogo = prompt;
+        prompt.getWindow().getDecorView().setTag(id);
         prompt.show();
         prompt.getWindow().getDecorView().postDelayed(() -> {
             if (prompt.isShowing() && !activity.isDestroyed()) prompt.dismiss();
-        }, 60000);
+        }, Math.max(1, expires - android.os.SystemClock.elapsedRealtime()));
     }
 
     /** Vuelve a mostrar el aviso si el celular estaba en segundo plano cuando llegó la solicitud. */
@@ -275,30 +281,32 @@ final class Host {
         activity.runOnUiThread(() -> mostrarDialogo(id, code, address));
     }
 
-    private android.content.SharedPreferences allowed() {
-        return activity.getSharedPreferences("chat-allowed", Activity.MODE_PRIVATE);
-    }
-
     synchronized void revoke() {
         pending = null;
-        allowed().edit().clear().apply();
+        permisos.clear();
         quitarAviso();
+        activity.runOnUiThread(() -> {
+            if (dialogo != null && pending == null) dialogo.dismiss();
+        });
     }
 
     private synchronized void decide(String id, boolean accept) {
         if (!active || !id.equals(pending) || android.os.SystemClock.elapsedRealtime() >= expires) return;
         pending = null;
         quitarAviso();
-        if (accept) allowed().edit().putBoolean(id, true).apply();
+        if (accept) permisos.add(id);
         else {
             denied = id;
             retryAfter = android.os.SystemClock.elapsedRealtime() + 60000;
         }
     }
 
-    private synchronized int pair(String id, String address) {
+    private synchronized int pair(String id, String address, String previous, boolean auto) {
         if (!active || id == null || !id.matches("[A-F0-9]{64}")) return 400;
-        if (allowed().getBoolean(id, false)) return 200;
+        if (permisos.contains(id)) return 200;
+        if (auto) return 403;
+        if (previous != null && previous.matches("[a-zA-Z0-9_-]{24}"))
+            permisos.remove(Lan.digest(previous));
         long now = android.os.SystemClock.elapsedRealtime();
         if (id.equals(denied) && now < retryAfter) return 403;
         if (pending != null && now < expires) return id.equals(pending) ? 202 : 429;
@@ -425,7 +433,8 @@ final class Host {
             return;
         }
         if (method.equals("POST") && path.equals("/pair")) {
-            int status = pair(headers.get("x-nexus-id"), socket.getInetAddress().getHostAddress());
+            int status = pair(headers.get("x-nexus-id"), socket.getInetAddress().getHostAddress(),
+                headers.get("x-nexus-previous"), "1".equals(headers.get("x-nexus-auto")));
             JSONObject result = new JSONObject();
             if (status == 200) result.put("activo", modelName);
             write(out, status, "application/json", result.toString().getBytes(StandardCharsets.UTF_8));
@@ -433,7 +442,7 @@ final class Host {
         }
         String auth = headers.get("authorization");
         boolean linked = auth != null && auth.matches("Bearer [a-zA-Z0-9_-]{24}")
-            && allowed().getBoolean(Lan.digest(auth.substring(7)), false);
+            && permisos.contains(Lan.digest(auth.substring(7)));
         if (auth == null || !linked && !MessageDigest.isEqual(auth.getBytes(StandardCharsets.UTF_8),
                 ("Bearer " + hostKey).getBytes(StandardCharsets.UTF_8))) {
             write(out, 403, "application/json", jsonError("Clave incorrecta o caducada"));

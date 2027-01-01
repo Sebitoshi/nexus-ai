@@ -1060,6 +1060,7 @@ export component MainWindow inherits Window {
     in property <bool> remoto;
     in property <bool> listo_lan;
     in property <string> solicitud;
+    in property <string> solicitud_ip;
     in property <string> aviso_lan;
     in property <bool> servicio_activo;
     in property <bool> anfitrion;
@@ -1137,16 +1138,43 @@ export component MainWindow inherits Window {
             }
         }
 
-        if root.solicitud != "" && !root.ver_chat: BotonSecundario {
-            texto: "Solicitud de acceso · Revisar en Chat";
-            pulsado => {
-                root.ver_recursos = false;
-                root.ver_equipos = false;
-                root.ver_agentes = false;
-                root.ver_tarea = false;
-                root.ver_actualizaciones = false;
-                root.ver_chat = true;
-                root.panel_red = true;
+        if root.solicitud != "": Tarjeta {
+            color_borde: Tema.borde_acento;
+            background: Tema.acento_fondo;
+            HorizontalLayout {
+                padding: Tema.espacio_lg;
+                spacing: Tema.espacio_md;
+                VerticalLayout {
+                    horizontal-stretch: 1;
+                    spacing: Tema.espacio_xs;
+                    Text {
+                        text: "Solicitud de conexión · " + root.solicitud_ip;
+                        color: Tema.texto;
+                        font-size: 16px;
+                        font-weight: 700;
+                        wrap: word-wrap;
+                    }
+                    Text {
+                        text: "Compara el código " + root.solicitud + " en ambos equipos.";
+                        color: Tema.acento;
+                        font-size: 14px;
+                        font-weight: 600;
+                        wrap: word-wrap;
+                    }
+                    Text {
+                        text: "Permite consultas de IA con la CPU y RAM autorizadas hasta revocar el acceso o dejar de alojar. No habilita otras tareas.";
+                        color: Tema.texto;
+                        font-size: 12px;
+                        wrap: word-wrap;
+                    }
+                }
+                VerticalLayout {
+                    alignment: center;
+                    horizontal-stretch: 0;
+                    spacing: Tema.espacio_sm;
+                    BotonPrimario { texto: "Aceptar"; pulsado => { root.permiso_lan("allow"); } }
+                    BotonSecundario { texto: "Rechazar"; pulsado => { root.permiso_lan("deny"); } }
+                }
             }
         }
 
@@ -2720,18 +2748,6 @@ export component MainWindow inherits Window {
                     color: Tema.acento;
                     font-size: 13px;
                     wrap: char-wrap;
-                }
-            }
-            if root.solicitud != "": VerticalLayout {
-                spacing: Tema.espacio_sm;
-                Text {
-                    text: "Solicitud de chat · código e IP  " + root.solicitud + "  · Acepta solo si los códigos coinciden.";
-                    color: Tema.acento;
-                    wrap: word-wrap;
-                }
-                HorizontalLayout {
-                    BotonSecundario { texto: "Aceptar y recordar"; pulsado => { root.permiso_lan("allow"); } }
-                    BotonSecundario { texto: "Rechazar"; pulsado => { root.permiso_lan("deny"); } }
                 }
             }
             if root.anfitrion && root.panel_red: BotonSecundario {

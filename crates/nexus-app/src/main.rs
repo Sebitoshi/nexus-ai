@@ -908,6 +908,14 @@ fn conectar_red(w: &MainWindow, estado: &Arc<Mutex<EstadoAplicacion>>) {
         let mut guard = candado(&estado);
         if guard.servicio.is_some() {
             let es_remoto = remoto.is_some();
+            if let (Some((ip, _, _)), Some(stdin)) = (
+                &remoto,
+                guard.servicio.as_mut().and_then(|p| p.stdin.as_mut()),
+            ) {
+                use std::io::Write;
+                let cmd = serde_json::json!({"reconnect":ip.to_string()});
+                let _ = write!(stdin, "{cmd}\0");
+            }
             cerrar_red(&mut guard, &w);
             // «Usar IA» cambia de anfitrión aunque ya hubiera un servicio activo:
             // se cierra el anterior y se sigue con la nueva conexión.
@@ -1008,6 +1016,9 @@ fn conectar_red(w: &MainWindow, estado: &Arc<Mutex<EstadoAplicacion>>) {
             });
         }
         let es_remoto = remoto.is_some();
+        let vincular = remoto
+            .as_ref()
+            .and_then(|(ip, _, clave)| clave.is_empty().then_some(*ip));
         let destino = w.as_weak();
         let control = Arc::clone(&estado);
         std::thread::spawn(move || {
@@ -1048,11 +1059,30 @@ fn conectar_red(w: &MainWindow, estado: &Arc<Mutex<EstadoAplicacion>>) {
                             }
                         }
                         if let Some(ticket) = linea.strip_prefix("PAIR|") {
-                            w.set_solicitud(ticket.into());
-                            if !ticket.is_empty() {
-                                w.set_panel_red(true);
+                            let (codigo, ip) = ticket.split_once('|').unwrap_or_default();
+                            w.set_solicitud_ip(ip.into());
+                            w.set_solicitud(codigo.into());
+                            if !codigo.is_empty() {
+                                w.window().set_minimized(false);
                             }
                         } else if let Some(modelo) = linea.strip_prefix("READY|") {
+                            // No registrar un agente que aún no ha aceptado la solicitud.
+                            if let Some(ip) = vincular {
+                                let mut guard = candado(&estado);
+                                let host = ip.to_string();
+                                let nombre = nombre_equipo_para(&guard, &host);
+                                agentes::agrupar(
+                                    &mut guard.agentes,
+                                    agentes::AgenteConfig {
+                                        nombre,
+                                        host,
+                                        huella: String::new(),
+                                        clave: String::new(),
+                                    },
+                                );
+                                guardar_agentes(&guard);
+                                aplicar_agentes_ui(&w, &guard);
+                            }
                             registrar_red("Modelo LAN conectado");
                             w.set_listo_lan(true);
                             w.set_ia_disponible(true);
@@ -1097,7 +1127,6 @@ fn conectar_red(w: &MainWindow, estado: &Arc<Mutex<EstadoAplicacion>>) {
     let accion = iniciar.clone();
     w.on_compartir_ia(move |host| accion(host, None));
     let accion_manual = iniciar.clone();
-    let estado_usar = Arc::clone(&estado_agentes_reg);
     let weak = w.as_weak();
     w.on_usar_nodo(move |direccion| {
         let Some(w) = weak.upgrade() else { return };
@@ -1107,22 +1136,6 @@ fn conectar_red(w: &MainWindow, estado: &Arc<Mutex<EstadoAplicacion>>) {
         if let Ok(addr) = direccion.parse::<std::net::SocketAddrV4>() {
             if !addr.ip().is_private() {
                 return;
-            }
-            {
-                let ip = addr.ip().to_string();
-                let mut guard = candado(&estado_usar);
-                let nombre = nombre_equipo_para(&guard, &ip);
-                agentes::agrupar(
-                    &mut guard.agentes,
-                    agentes::AgenteConfig {
-                        nombre,
-                        host: ip,
-                        huella: String::new(),
-                        clave: String::new(),
-                    },
-                );
-                guardar_agentes(&guard);
-                aplicar_agentes_ui(&w, &guard);
             }
             w.set_ver_equipos(false);
             w.set_ver_agentes(false);
@@ -1222,7 +1235,7 @@ fn conectar_red(w: &MainWindow, estado: &Arc<Mutex<EstadoAplicacion>>) {
         let mut estado = candado(&permisos);
         if let Some(stdin) = estado.servicio.as_mut().and_then(|c| c.stdin.as_mut()) {
             let ticket = w.get_solicitud();
-            let code = ticket.split('|').next().unwrap_or_default();
+            let code = ticket.as_str();
             let cmd = serde_json::json!({"pair":accion.as_str(),"code":code});
             if write!(stdin, "{cmd}\0").is_err() {
                 w.set_acceso_red("Servicio no disponible".into());

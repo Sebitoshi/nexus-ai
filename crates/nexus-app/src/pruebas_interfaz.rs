@@ -531,3 +531,18 @@ fn apartado_agentes_muestra_dispositivos_y_tareas() {
     w.set_ver_agentes(false);
     assert!(hay_texto(&w, "Agentes conectados"));
 }
+
+#[test]
+fn solicitud_visible_fuera_del_chat_y_en_chat() {
+    let w = ventana_de_prueba();
+    w.set_solicitud_ip("192.168.1.23".into());
+    w.set_solicitud("AB12345678".into());
+    for chat in [false, true] {
+        w.set_ver_chat(chat);
+        assert!(hay_texto(&w, "Aceptar"));
+        assert!(hay_texto(&w, "Rechazar"));
+        assert!(hay_texto(&w, "Solicitud de conexión · 192.168.1.23"));
+    }
+    w.set_solicitud("".into());
+    assert!(!hay_texto(&w, "Rechazar"));
+}

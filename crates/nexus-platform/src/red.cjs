@@ -214,27 +214,45 @@ function identity(host){
   fs.writeFileSync(file,JSON.stringify({key:key.toString(),cert:cert.toString()}),{mode:0o600});
   return {key,cert};
 }
+// Aviso complementario. La decisión siempre se toma dentro de NEXUS.
+function avisoWindows(){
+  if(config.NX_TEST||process.platform!=='win32')return;
+  const script=[
+    'Add-Type -AssemblyName System.Windows.Forms',
+    '$icon = New-Object System.Windows.Forms.NotifyIcon',
+    'try { $icon.Icon = [System.Drawing.SystemIcons]::Information',
+    '$icon.Visible = $true',
+    '$icon.ShowBalloonTip(8000,"NEXUS AI","Solicitud de acceso a tu IA. Abre NEXUS para aceptar o rechazar.",[System.Windows.Forms.ToolTipIcon]::Info)',
+    'Start-Sleep -Seconds 9 } finally { $icon.Dispose() }'
+  ].join(';');
+  const notice=spawn('powershell.exe',['-NoProfile','-NonInteractive','-Command',script],{
+    windowsHide:true,stdio:'ignore',env:{SystemRoot:config.SystemRoot,PATH:config.PATH,TEMP:os.tmpdir()}
+  });
+  notice.on('error',()=>{}); // Si Windows silencia el aviso, se mantiene la tarjeta.
+  notice.unref();
+}
 function permissions(pin,notify){
   let pending=null, refused='',until=0;
-  const file=path.join(storage(),'allowed.json');
-  const allowed=new Set(fs.existsSync(file)?JSON.parse(fs.readFileSync(file,'utf8')):[]);
+  const allowed=new Set(); // Autorizaciones de este alojamiento únicamente.
   function clear(){pending=null;notify('PAIR|');}
-  function save(){fs.writeFileSync(file,JSON.stringify([...allowed]),{mode:0o600});}
   function decide(action,code){
-    if(action==='revoke'){allowed.clear();save();clear();return}
+    if(action==='revoke'){allowed.clear();clear();return}
     if(!pending||code!==pending.code||Date.now()>=pending.end)return;
-    if(action==='allow'){allowed.add(pending.id);save();}
+    if(action==='allow'){allowed.add(pending.id);}
     else {refused=pending.id;until=Date.now()+60000;}
     clear();
   }
-  function request(id,address){
+  function request(id,address,previous,auto){
     if(typeof id!=='string'||!/^[0-9A-F]{64}$/.test(id))return 400;
     if(allowed.has(id))return 200;
+    if(auto)return 403;
+    if(typeof previous==='string'&&/^[\w-]{24}$/.test(previous))allowed.delete(digest(previous));
     if(refused===id&&until>Date.now())return 403;
     if(pending&&pending.end>Date.now())return pending.id===id?202:429;
     const ticket={id,code:pairingCode(pin,id),end:Date.now()+60000};
     pending=ticket;
     notify('PAIR|'+ticket.code+'|'+address);
+    avisoWindows();
     setTimeout(()=>{if(pending===ticket)clear()},60000).unref();
     return 202;
   }
@@ -316,13 +334,17 @@ async function connectPeer(host,port=47802,notify=report,auto=false){
   const pin=await discoverPin(host,port);
   const file=path.join(storage(),pin+'.token');
   if(auto&&!fs.existsSync(file))throw Error('Sin permiso. Pulsa «Usar IA» y acepta la solicitud en el equipo.');
-  const token=fs.existsSync(file)?fs.readFileSync(file,'utf8'):secret();
+  const previous=fs.existsSync(file)?fs.readFileSync(file,'utf8'):'';
+  const token=auto?previous:secret();
+  const headers={'X-Nexus-Id':digest(token)};
+  if(auto)headers['X-Nexus-Auto']='1';
+  else if(previous)headers['X-Nexus-Previous']=previous;
   const id=digest(token);
-  if(!auto)notify('Solicitud enviada. Acepta en el celular el aviso «Solicitud de conexión» (código '+pairingCode(pin,id)+'). Esperando permiso…');
+  if(!auto)notify('Solicitud enviada. Acepta en el equipo anfitrión el aviso «Solicitud de conexión» (código '+pairingCode(pin,id)+'). Esperando permiso…');
   async function pedirPar(){
     let ultimo;
     for(let j=0;j<3;j++){
-      try{return await remoteRequest(host,port,pin,'/pair',{'X-Nexus-Id':id});}
+      try{return await remoteRequest(host,port,pin,'/pair',headers);}
       catch(e){
         ultimo=e;
         if(!['ECONNRESET','EPIPE'].includes(e.code))throw e;
@@ -339,7 +361,7 @@ async function connectPeer(host,port=47802,notify=report,auto=false){
       throw e;
     }
     if(status===200&&typeof data.activo==='string'){
-      fs.writeFileSync(file,token,{mode:0o600});
+      if(!auto)fs.writeFileSync(file,token,{mode:0o600});
       notify('READY|'+host+' · '+data.activo.replace(/[\x00-\x1f]/g,' ').slice(0,96));
       return {
         release:async()=>{try{await remoteRequest(host,port,pin,'/stop',{Authorization:'Bearer '+token});}catch{}},
@@ -350,6 +372,7 @@ async function connectPeer(host,port=47802,notify=report,auto=false){
           return result.data;
         }};
     }
+    if(status===403)throw Error(auto?'Permiso retirado. Pulsa Usar IA para solicitar acceso.':'El anfitrión rechazó la solicitud.');
     if(status!==202)throw Error(status===429?'Otra solicitud en curso':'Solicitud rechazada o versión incompatible');
     if(auto)throw Error('Permiso pendiente o retirado. Pulsa «Usar IA» y acepta la solicitud en el equipo.');
     await delay(1500);
@@ -379,7 +402,8 @@ async function serve(host,port,model,peers,html){
     const answer=(status,obj)=>{res.writeHead(status,{'Content-Type':'application/json'});res.end(JSON.stringify(obj))};
     if(req.method==='GET'&&req.url==='/'){res.writeHead(200,{'Content-Type':'text/html; charset=utf-8'});return res.end(config.NX_WEB==='1'?html:html.replace('<label id="web-row" class="check">','<label id="web-row" class="check" hidden style="display:none">'));}
     if(req.method==='POST'&&req.url==='/pair'){
-      const status=access.request(req.headers['x-nexus-id'],req.socket.remoteAddress);
+      const status=access.request(req.headers['x-nexus-id'],req.socket.remoteAddress,
+        req.headers['x-nexus-previous'],req.headers['x-nexus-auto']==='1');
       return answer(status,status===200?{activo:path.basename(model)}:{});
     }
     const authorized=req.headers.authorization==='Bearer '+code||access.valid(req.headers.authorization);
@@ -454,6 +478,11 @@ else {
       }else{
         if(!data.trim())continue; // Compatibilidad con agentes que repetían el inicio.
         const command=JSON.parse(data);
+        // Volver a pedir permiso al mismo móvil no debe apagar su modelo.
+        if(command.reconnect){
+          if(command.reconnect===config.NX_REMOTE)sesionRemota=null;
+          continue;
+        }
         if(command.pair){
           ready.then(s=>s.decide?.(command.pair,command.code)).catch(()=>report('No se pudo guardar el permiso'));
           continue;

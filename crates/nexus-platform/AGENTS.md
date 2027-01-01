@@ -14,6 +14,8 @@ Paquete de abstracciones del sistema operativo (`Plataforma`) y detección real 
 | src/red.cjs y src/red.test.cjs | Hecho | En modo automático se omite el aviso interactivo antes de READY y se espera el envío del error antes de salir. | 2027-01-01 |
 
 ## Decisiones
+
+- 2027-01-01 — src/red.cjs y src/red.test.cjs: permiso por sesión, nueva solicitud por toque y aviso en Windows. El agente automático no solicita permiso ni puede recuperar un acceso revocado.
 - 2027-01-01 — Conexión remota robusta: `discoverPin` reintenta el saludo TLS ante ECONNRESET/ECONNREFUSED/EPIPE y `/pair` reintenta cortes transitorios; las sesiones remotas (`connectPeer`/`connectKey`) exponen `release()` que llama a `POST /stop` al cerrar la entrada estándar, para apagar la IA del celular al desconectar. Prueba Node `--pair` pasa.
 - 2027-01-01 — `connectPeer` avisa en el PC «Solicitud enviada. Acepta en el celular el aviso «Solicitud de conexión» (código …)» y el error de conexión remota recuerda activar «Alojar IA en el celular», mantener NEXUS abierto y aceptar en el celular. Prueba Node `--pair` pasa.
 - 2027-01-01 — `OpcionesRed.agente_auto` pasa `NX_REMOTE_AUTO=1` a `red.cjs`: `connectPeer(host, port, notify, auto)` no pide `/pair` si no hay token guardado y falla rápido si el permiso está pendiente o retirado. Así las consultas automáticas de agentes no abren solicitudes en el otro equipo. `red.test.cjs --pair` cubre el rechazo sin token y la reconexión automática.

@@ -34,7 +34,7 @@ async function pairing(){
     const notifications=[];
     const pending=n.connectPeer(local,port,line=>notifications.push(line));
     while(!notifications.length)await new Promise(r=>setTimeout(r,10));
-    assert.match(notifications[0],/Acepta en el celular/);
+    assert.match(notifications[0],/Acepta en el equipo anfitrión/);
     const code=notifications[0].match(/código ([0-9A-F]{10})/)[1];
     const timer=setInterval(()=>host.decide('allow',code),50);
     const peer=await pending.finally(()=>clearInterval(timer));
@@ -46,8 +46,15 @@ async function pairing(){
     await assert.rejects(n.connectKey(local,port,'0'.repeat(64),host.code,()=>{}),/huella/);
     await assert.rejects(n.connectKey(local,port,pin,'x'.repeat(24),()=>{}),/Clave/);
     const stored=fs.readFileSync(path.join(process.env.NX_TEST_STORE,pin+'.token'),'utf8');
-    assert(n.permissions(pin,()=>{}).valid('Bearer '+stored));
-    const second=await n.connectPeer(local,port,()=>{});
+    assert(!n.permissions(pin,()=>{}).valid('Bearer '+stored));
+    const again=[];
+    const waiting=n.connectPeer(local,port,line=>again.push(line));
+    while(!again.length)await new Promise(r=>setTimeout(r,10));
+    const next=again[0].match(/código ([0-9A-F]{10})/)[1];
+    assert.notEqual(next,code);
+    const grant=setInterval(()=>host.decide('allow',next),50);
+    const second=await waiting.finally(()=>clearInterval(grant));
+    assert.match((await peer.chat({q:'hola',history:[]})).error,/retirado/);
     assert.equal((await second.chat({q:'hola',history:[]})).text,'demo');
     const startup=[];
     const auto=await n.connectPeer(local,port,line=>startup.push(line),true);
@@ -55,6 +62,7 @@ async function pairing(){
     assert.match(startup[0],/^READY\|/);
     assert.equal((await auto.chat({q:'hola',history:[]})).text,'demo');
     host.decide('revoke');
+    await assert.rejects(n.connectPeer(local,port,()=>{},true),/Permiso retirado/);
     assert(!n.permissions(pin,()=>{}).valid('Bearer '+stored));
     assert.match((await second.chat({q:'hola',history:[]})).error,/retirado/);
     console.log('OK: HTTPS, rechazo, aceptación, chat simulado, reconexión y revocación');

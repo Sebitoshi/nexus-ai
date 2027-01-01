@@ -9,10 +9,12 @@ Cliente Android y colaborador ARM64 de NEXUS bajo consentimiento.
 | Lan.java | Hecho | Arma el anuncio v1 de `nexus.proto` (id, nombre, puerto 47803) y lo decodifica con Protocol Buffers; parser estricto con límites de longitud y puerto. Probado con javac/java contra el anuncio PC y Android | 2026-12-27 |
 | Host.java | Hecho | Anfitrión local: inicia `llama-server` ARM64 en 127.0.0.1, sirve HTTPS en 47802 con certificado de AndroidKeyStore, atiende `/`, `/modelos` y `/chat` con clave efímera y comparte el mismo motor con el chat nativo. Selección explícita de certificado TLS por servicio | 2027-01-01 |
 | Worker.java | En curso | Proceso dedicado GGML RPC con autorización, vigilancia de memoria, clave temporal y TLS | 2027-01-01 |
-| AndroidManifest.xml | En curso | ai.nexus.mobile 0.2.0-beta.12 (código 14), procesos, permisos de instalación, Wi-Fi/multicast y tráfico local para llama-server. | 2027-01-01 |
+| AndroidManifest.xml | En curso | ai.nexus.mobile 0.2.0-beta.16 (código 18), procesos, permisos de instalación, Wi-Fi/multicast y tráfico local para llama-server. | 2027-01-01 |
 | build.ps1 | En curso | Empaquetado y firma persistente; incluye `llama-server` y bibliotecas ARM64 de llama.cpp b13735, `movil.html` como asset, compila `Main.java`, `Lan.java`, `NodoRed.java`, `Host.java` y `Worker.java`, y genera `target/Nexus-Mobile-<versionCode>.apk` | 2027-01-01 |
 | Actualizador.java | Hecho | Consulta versiones públicas, valida APK y abre el instalador de Android. Tarjeta rediseñada: versión instalada, estado con punto de color, permiso automático y botón primario al haber actualización. | 2027-01-01 |
 ## Decisiones
+
+- 2027-01-01 — Main.java genera una solicitud por toque en Usar IA. Host.java muestra IP, código y alcance, permite aceptar o rechazar durante 60 s y olvida los permisos al detener el alojamiento. APK 18 firmada, pendiente prueba física.
 
 - 2027-01-01 — Beta 12 (código 14): la pestaña LAN adquiere `WifiManager.MulticastLock` mientras escucha para recibir la difusión del PC; «Actualizar lista» reinicia el receptor si murió, reanuncia el celular si la visibilidad está marcada y avisa si no hay Wi-Fi privada. Las filas de PC distinguen «Usar IA ›» (puerto 47802) de «PC visible» (solo presencia). Compilada y firmada (`Nexus-Mobile-14.apk`, SHA-256 `9cf52b3d…b0fd1f3`); falta probar en teléfono físico.
 - 2027-01-01 — Beta 11 (código 13): nombre del dispositivo editable en Dispositivo (1 a 32 caracteres, guardado en preferencias). Se usa en la portada, en los anuncios de presencia y en el nodo de recursos. Reinicia el nodo de recursos si estaba activo para anunciar el nuevo nombre. Compilada y firmada; falta probar en teléfono físico.
