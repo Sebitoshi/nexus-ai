@@ -107,16 +107,37 @@ function extraerJson(texto){
   return null;
 }
 
+// Normaliza un cambio del modelo. Si `buscar` trae marcas del protocolo
+// (<<<archivo>>> o <<<fin>>>), se trata como archivo nuevo y se limpia el
+// contenido. Un cambio sin contenido útil se descarta.
+function limpiarCambio(c){
+  if(!c||typeof c!=='object')return null;
+  const rutaRaw=typeof c.ruta==='string'?c.ruta:typeof c.archivo==='string'?c.archivo:'';
+  const ruta=rutaRaw.trim().replace(/^["'`«»]+|["'`«»]+$/g,'').replace(/\\/g,'/');
+  if(!ruta||ruta.includes('<<<'))return null;
+  let buscar=typeof c.buscar==='string'?c.buscar:'';
+  let reemplazar=typeof c.reemplazar==='string'?c.reemplazar:
+    typeof c.contenido==='string'?c.contenido:
+    typeof c.nuevo==='string'?c.nuevo:'';
+  const marcas=/«?\s*<<\s*(archivo|buscar|reemplazar|fin|contenido)\b/i;
+  if(marcas.test(buscar))buscar='';
+  if(marcas.test(reemplazar)){
+    reemplazar=reemplazar.replace(/«?\s*<<[\s\S]*?>>+\s*»?/g,'').trim();
+    if(reemplazar==='')return null;
+  }
+  if(buscar.length>400||(/\n/.test(buscar)&&buscar.trim().length>120))buscar='';
+  if(buscar.trim()===''&&reemplazar.trim()==='')return null;
+  return {ruta,buscar,reemplazar};
+}
+
 function parsearCambios(texto){
   const cambios=[];
   const j=extraerJson(texto);
   if(j&&Array.isArray(j.cambios)){
     for(const c of j.cambios){
-      if(!c||typeof c.ruta!=='string')continue;
-      const buscar=typeof c.buscar==='string'?c.buscar:'';
-      const reemplazar=typeof c.reemplazar==='string'?c.reemplazar:'';
-      if(buscar===''&&reemplazar==='')continue;
-      cambios.push({ruta:c.ruta.trim().replace(/\\/g,'/'),buscar,reemplazar});
+      const limpio=limpiarCambio(c);
+      if(!limpio)continue;
+      cambios.push(limpio);
       if(cambios.length>=6)break;
     }
   }
@@ -124,10 +145,22 @@ function parsearCambios(texto){
   const re=/ARCHIVO:\s*([^\r\n]+)[\r\n]+(?:BUSCAR:\s*([\s\S]*?)[\r\n]+)?(?:REEMPLAZAR:|CONTENIDO:)[ \t]*[\r\n]?```[a-zA-Z0-9_-]*\r?\n([\s\S]*?)```/gi;
   let m;
   while((m=re.exec(String(texto||'')))&&cambios.length<6){
-    const ruta=m[1].trim().replace(/\\/g,'/');
-    if(ruta)cambios.push({ruta,buscar:(m[2]||'').trim(),reemplazar:m[3]});
+    const limpio=limpiarCambio({ruta:m[1],buscar:m[2]||'',reemplazar:m[3]||''});
+    if(limpio)cambios.push(limpio);
   }
   return cambios;
+}
+
+// Un archivo nuevo con contenido demasiado corto o de relleno se considera débil
+// y merece un reintento antes de proponerlo.
+function contenidoDebil(raiz,cambio){
+  const abs=rutaSegura(raiz,cambio.ruta);
+  if(!abs||fs.existsSync(abs))return false;
+  const t=String(cambio.reemplazar||'').trim();
+  const ext=path.extname(cambio.ruta).toLowerCase();
+  if(/^(no necesariamente|no|sí|si|ok|ninguno|nada|texto)\.?$/i.test(t))return true;
+  if(t.length<25&&['.html','.htm','.css','.js','.jsx','.ts','.tsx','.py','.rs','.java'].includes(ext))return true;
+  return false;
 }
 
 function promptPlan(peticion,raiz,archivos,activo){
@@ -147,7 +180,7 @@ function promptPlan(peticion,raiz,archivos,activo){
   ].filter(Boolean).join('\n');
 }
 
-function promptCambios(peticion,tarea,raiz,objetivo,activo,archivos){
+function promptCambios(peticion,tarea,raiz,objetivo,activo,archivos,reintento){
   let contexto='';
   let restante=2600;
   const vistos=new Set();
@@ -155,23 +188,27 @@ function promptCambios(peticion,tarea,raiz,objetivo,activo,archivos){
     if(!rel||vistos.has(rel))continue;
     vistos.add(rel);
     const c=leerTexto(raiz,rel,Math.max(400,restante));
-    if(c===null)continue;
-    contexto+='<<<archivo: '+rel+'>>>\n'+c+'\n<<<fin>>>\n';
+    if(c===null){contexto+='(El archivo '+rel+' no existe todavía. Para crearlo usa buscar vacío y todo el contenido en reemplazar.)\n';continue;}
+    contexto+='Contenido de '+rel+':\n'+c+'\n---fin de '+rel+'---\n';
     restante-=Math.min(c.length,2600);
     if(restante<=400)break;
   }
   return [
-    'Eres un agente de código. Propón cambios exactos para cumplies la tarea.',
+    'Eres un agente de código. Propón cambios exactos para cumplir la tarea.',
     'Responde SOLO con JSON válido, sin markdown ni explicaciones, con esta forma:',
     '{"cambios":[{"ruta":"ruta/relativa","buscar":"texto exacto que ya existe","reemplazar":"texto nuevo"}]}',
-    'Para crear un archivo nuevo usa "buscar":"" y "reemplazar" con el contenido completo.',
+    'Si el archivo NO existe, créalo: usa "buscar":"" y pon TODO el contenido real en "reemplazar" (por ejemplo una página HTML completa).',
+    'Si el archivo ya existe y hay que cambiar algo, "buscar" debe ser un fragmento exacto y corto del archivo actual, y "reemplazar" el texto nuevo.',
+    'No uses "<<<archivo>>>", "<<<fin>>>" ni marcas raras dentro de buscar o reemplazar.',
+    'No dejes reemplazar vacío ni con texto como "no necesariamente".',
     'Usa solo archivos del proyecto. No uses rutas absolutas.',
+    reintento?'IMPORTANTE: la respuesta anterior no sirvió. Devuelve ahora un JSON válido con contenido real para '+tarea+'.':'',
     '',
     'Petición original: '+peticion.slice(0,600),
     'Tarea actual: '+tarea,
     'Archivos del proyecto: '+archivos.slice(0,50).join(', '),
     activo?'Archivo abierto: '+activo:'',
-    contexto?('Contenido actual:\n'+contexto):''
+    contexto?('Contexto de archivos:\n'+contexto):''
   ].filter(Boolean).join('\n');
 }
 
@@ -190,7 +227,7 @@ function detectarBuild(raiz){
 }
 // </agente-utilidades>
 
-exports._prueba={listarArchivos,rutaSegura,archivosMencionados,parsearPlan,extraerJson,parsearCambios,detectarBuild};
+exports._prueba={listarArchivos,rutaSegura,archivosMencionados,parsearPlan,extraerJson,parsearCambios,contenidoDebil,detectarBuild};
 
 exports.activate=context=>{
   const exe=path.join(context.extensionPath,'nexus-ai.exe');
@@ -526,9 +563,15 @@ aplicarModo('chat');actualizarEstado();vscode.postMessage({type:'ready'});
     if(!abs)throw new Error('Ruta fuera del proyecto o no permitida: '+cambio.ruta);
     const rel=path.relative(raiz,abs).replace(/\\/g,'/');
     const uri=vscode.Uri.file(abs);
-    if(cambio.buscar===''){
+    const existe=fs.existsSync(abs);
+    if(cambio.buscar===''||!existe){
+      if(typeof cambio.reemplazar!=='string'||cambio.reemplazar.trim()===''){
+        throw new Error('El modelo no devolvió contenido para '+rel+'.');
+      }
+      const padre=path.dirname(abs);
+      if(!fs.existsSync(padre))await vscode.workspace.fs.createDirectory(vscode.Uri.file(padre));
       await vscode.workspace.fs.writeFile(uri,Buffer.from(cambio.reemplazar,'utf8'));
-      return 'Archivo escrito: '+rel;
+      return existe?'Archivo escrito: '+rel:'Archivo creado: '+rel;
     }
     let doc;
     try{doc=await vscode.workspace.openTextDocument(uri);}catch{throw new Error('El archivo no existe: '+rel);}
@@ -593,8 +636,16 @@ aplicarModo('chat');actualizarEstado();vscode.postMessage({type:'ready'});
       let aplicados=0;
       for(let i=0;i<tareas.length;i++){
         post({type:'agent-paso',text:'Tarea '+(i+1)+'/'+tareas.length+': '+tareas[i]});
-        const respuesta=await consultar(promptCambios(q,tareas[i],raiz,objetivo,activo,archivos),1200,180000);
-        const cambios=parsearCambios(respuesta);
+        let respuesta=await consultar(promptCambios(q,tareas[i],raiz,objetivo,activo,archivos),1200,180000);
+        let cambios=parsearCambios(respuesta);
+        if(!cambios.length||cambios.some(c=>contenidoDebil(raiz,c))){
+          const reintento=await consultar(promptCambios(q,tareas[i],raiz,objetivo,activo,archivos,true),1200,180000);
+          const otros=parsearCambios(reintento);
+          if(otros.length&&(!cambios.length||otros.every(c=>!contenidoDebil(raiz,c)))){
+            respuesta=reintento;
+            cambios=otros;
+          }
+        }
         if(!cambios.length){
           post({type:'agent-aviso',text:'Tarea '+(i+1)+': el modelo no devolvió cambios aplicables. Respuesta: '+respuesta.slice(0,300)});
           continue;
@@ -604,7 +655,7 @@ aplicarModo('chat');actualizarEstado();vscode.postMessage({type:'ready'});
           if(!abs){post({type:'agent-aviso',text:'Se omitió una ruta no permitida: '+cambio.ruta});continue;}
           const rel=path.relative(raiz,abs).replace(/\\/g,'/');
           if(/(^|\/)(\.git|node_modules|target|\.freebuff)(\/|$)/.test(rel)){post({type:'agent-aviso',text:'Se omitió una carpeta protegida: '+rel});continue;}
-          const esNuevo=!fs.existsSync(abs);
+          const esNuevo=!fs.existsSync(abs)||cambio.buscar==='';
           post({type:'propuesta',ruta:rel,antes:cambio.buscar,despues:cambio.reemplazar,esNuevo});
           const ok=await esperarDecision();
           if(!ok){post({type:'propuesta-resultado',ok:false,texto:'Cambio omitido en '+rel});continue;}

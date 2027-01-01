@@ -274,6 +274,7 @@ Usar `node publicar.cjs` para validar sin publicar. Con main limpio y sincroniza
 
 El instalador crea accesos en Inicio. Para cambiar la opción de actualización, volver a ejecutar el instalador de la versión actual. El diagnóstico local está en conexion.log junto a nexus.db y en %LOCALAPPDATA%/NexusMobilePC/actualizaciones.log.
 
+- 2027-01-01 — Extensión VS Code 0.4.3: el agente crea archivos nuevos que no existen (incluidas carpetas), limpia marcas `<<<archivo>>>`/`<<<fin>>>` del modelo, reintenta si el contenido nuevo es de relleno y mejora las instrucciones de subtareas. `node --check`, prueba Node de utilidades y `cargo check/test/fmt/clippy` pasan; instalada con `--conectar-vscode`; falta probar el flujo completo en VS Code con un modelo real.
 - 2027-01-01 — Agentes conectados en PC: cada equipo guardado como agente recibe automáticamente una parte de las preguntas del Chat o de `--consulta` (extensión VS Code), con aportes visibles y nuevo apartado «Agentes conectados» con sus tareas. `agentes.json` guarda los equipos (clave/huella o permiso emparejado); `red.cjs` admite `NX_REMOTE_AUTO` para reconectar sin pedir permiso nuevo. `cargo check/test/fmt/clippy` (56 pruebas en nexus-app) y la prueba Node de emparejamiento con modo automático pasan; falta probar con el celular físico y revisar la ventana.
 
 ## 7. Cómo se pide un cambio (para quien trabaja aquí)
