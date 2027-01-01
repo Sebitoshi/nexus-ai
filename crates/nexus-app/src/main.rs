@@ -85,6 +85,56 @@ fn aplicar_modo_ventana(window: &MainWindow, modo: ModoParticipacion) {
     window.set_puede_enviar_tareas(modo.puede_enviar_tareas());
 }
 
+/// Lee el código de versión que deja el instalador de Windows en %LOCALAPPDATA%/NexusMobilePC/version.
+fn codigo_version_pc() -> Option<u32> {
+    let base = std::env::var_os("LOCALAPPDATA")?;
+    let ruta = std::path::PathBuf::from(base)
+        .join("NexusMobilePC")
+        .join("version");
+    std::fs::read_to_string(ruta).ok()?.trim().parse().ok()
+}
+
+fn texto_version_pc() -> String {
+    match codigo_version_pc() {
+        Some(codigo) => format!("Código {codigo}"),
+        None => format!("Desarrollo · {}", env!("CARGO_PKG_VERSION")),
+    }
+}
+
+/// Ejecuta el actualizador firmado que acompaña al ejecutable instalado.
+fn ejecutar_actualizador() -> Result<(), String> {
+    let exe = std::env::current_exe().map_err(|e| format!("No se pudo localizar NEXUS: {e}"))?;
+    let Some(dir) = exe.parent() else {
+        return Err("No se pudo localizar la carpeta de NEXUS.".into());
+    };
+    let node = dir
+        .join("nexus-runtime")
+        .join(if cfg!(windows) { "node.exe" } else { "node" });
+    if !node.is_file() || !dir.join("actualizar.cjs").is_file() {
+        return Err(
+            "No se encontró el actualizador en esta carpeta. Usa NEXUS instalado para actualizar."
+                .into(),
+        );
+    }
+    let version = codigo_version_pc()
+        .map(|codigo| codigo.to_string())
+        .unwrap_or_else(|| "0".into());
+    let salida = std::process::Command::new(&node)
+        .arg("actualizar.cjs")
+        .arg(&version)
+        .current_dir(dir)
+        .output()
+        .map_err(|e| format!("No se pudo iniciar el actualizador: {e}"))?;
+    if salida.status.success() {
+        Ok(())
+    } else {
+        Err(
+            "No se pudo actualizar. Revisa actualizaciones.log en la carpeta de datos de NEXUS."
+                .into(),
+        )
+    }
+}
+
 fn tipo_tarea_desde_indice(indice: i32) -> &'static str {
     match indice {
         1 => "contar",
@@ -656,6 +706,7 @@ fn conectar_red(w: &MainWindow, estado: &Arc<Mutex<EstadoAplicacion>>) {
                 return;
             }
             w.set_ver_equipos(false);
+            w.set_ver_actualizaciones(false);
             w.set_ver_chat(true);
             w.set_panel_red(true);
             iniciar(false, Some(*addr.ip()));
@@ -1034,6 +1085,11 @@ pub(crate) fn conectar_ventana_con_almacen(
     aplicar_modo_ventana(window, modo);
     window.set_mensaje_modo("".into());
     window.set_ver_tarea(false);
+    window.set_ver_actualizaciones(false);
+    window.set_version_instalada(texto_version_pc().into());
+    window.set_actualizacion_codigo(0);
+    window.set_actualizando(false);
+    window.set_estado_actualizacion("Sin comprobar. Pulsa «Buscar actualización».".into());
     window.set_tarea_estado_texto("Sin enviar".into());
     window.set_tarea_estado_codigo(0);
     window.set_tarea_resultado("Todavía no se ha enviado ninguna tarea.".into());
@@ -1195,6 +1251,7 @@ pub(crate) fn conectar_ventana_con_almacen(
             window.set_ver_recursos(false);
             window.set_ver_chat(false);
             window.set_ver_tarea(false);
+            window.set_ver_actualizaciones(false);
         }
         window.set_ver_equipos(abrir);
         refrescar_lan(&window, &mut candado(&estado_vista));
@@ -1211,6 +1268,8 @@ pub(crate) fn conectar_ventana_con_almacen(
         if abrir {
             window.set_ver_equipos(false);
             window.set_ver_chat(false);
+            window.set_ver_tarea(false);
+            window.set_ver_actualizaciones(false);
             let guard = candado(&estado_recursos);
             aplicar_recursos(&window, guard.admin.ultima());
         }
@@ -1228,10 +1287,63 @@ pub(crate) fn conectar_ventana_con_almacen(
         if abrir {
             window.set_ver_equipos(false);
             window.set_ver_recursos(false);
+            window.set_ver_tarea(false);
+            window.set_ver_actualizaciones(false);
             let guard = candado(&estado_chat);
             aplicar_mensajes_chat(&window, &guard.mensajes_chat);
         }
         window.set_ver_chat(abrir);
+    });
+
+    // Botón "Actualizaciones" y "Volver" de la pantalla de actualizaciones.
+    let weak = window.as_weak();
+    window.on_cambiar_actualizaciones(move || {
+        let Some(window) = weak.upgrade() else {
+            return;
+        };
+        let abrir = !window.get_ver_actualizaciones();
+        if abrir {
+            window.set_ver_equipos(false);
+            window.set_ver_recursos(false);
+            window.set_ver_chat(false);
+            window.set_ver_tarea(false);
+            window.set_version_instalada(texto_version_pc().into());
+        }
+        window.set_ver_actualizaciones(abrir);
+    });
+
+    // Botón "Buscar actualización": usa el actualizador firmado junto al ejecutable.
+    let weak = window.as_weak();
+    window.on_buscar_actualizacion(move || {
+        let Some(window) = weak.upgrade() else {
+            return;
+        };
+        if window.get_actualizando() {
+            return;
+        }
+        window.set_actualizando(true);
+        window.set_actualizacion_codigo(1);
+        window.set_estado_actualizacion("Consultando versiones en GitHub…".into());
+        let destino = window.as_weak();
+        std::thread::spawn(move || {
+            let resultado = ejecutar_actualizador();
+            let _ = destino.upgrade_in_event_loop(move |w| {
+                w.set_actualizando(false);
+                match resultado {
+                    Ok(()) => {
+                        w.set_actualizacion_codigo(2);
+                        w.set_estado_actualizacion(
+                            "Comprobación terminada. Si hay una versión nueva firmada, se instalará y se aplicará al reiniciar NEXUS."
+                                .into(),
+                        );
+                    }
+                    Err(mensaje) => {
+                        w.set_actualizacion_codigo(3);
+                        w.set_estado_actualizacion(mensaje.into());
+                    }
+                }
+            });
+        });
     });
 
     // Envío de un mensaje en el chat local.
@@ -1389,6 +1501,7 @@ pub(crate) fn conectar_ventana_con_almacen(
         window.set_ver_equipos(false);
         window.set_ver_recursos(false);
         window.set_ver_chat(false);
+        window.set_ver_actualizaciones(false);
         window.set_tarea_equipo_nombre(nombre);
         window.set_tarea_destino(direccion);
         window.set_tarea_estado_texto("Sin enviar".into());

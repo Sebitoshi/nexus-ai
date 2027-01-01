@@ -373,6 +373,25 @@ fn consumidor_descubre_sin_autorizar_ni_abrir_servidor() {
 }
 
 #[test]
+fn actualizaciones_muestra_version_estado_y_vuelve() {
+    let window = ventana_de_prueba();
+    window.invoke_cambiar_actualizaciones();
+    assert!(window.get_ver_actualizaciones());
+    assert!(hay_texto(&window, "Actualizaciones"));
+    assert!(hay_texto(&window, "VERSIÓN INSTALADA"));
+    assert!(!window.get_version_instalada().is_empty());
+    assert!(hay_texto(&window, "Buscar actualización"));
+    assert!(hay_texto(
+        &window,
+        "Sin comprobar. Pulsa «Buscar actualización»."
+    ));
+
+    elemento(&window, BOTON_VOLVER).invoke_accessible_default_action();
+    assert!(!window.get_ver_actualizaciones());
+    assert!(hay_texto(&window, ESTADO_DETENIDO));
+}
+
+#[test]
 fn tema_y_mapa_sin_iniciar_nodo() {
     let w = ventana_de_prueba();
     elemento(&w, "Modo claro").invoke_accessible_default_action();

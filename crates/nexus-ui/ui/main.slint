@@ -658,7 +658,14 @@ export component MainWindow inherits Window {
     in-out property <bool> ver_recursos: false;
     in-out property <bool> ver_chat: false;
     in-out property <bool> ver_tarea: false;
+    in-out property <bool> ver_actualizaciones: false;
     in-out property <[Equipo]> equipos;
+
+    // Actualizaciones de la app de escritorio
+    in-out property <string> version_instalada: "Desarrollo";
+    in-out property <string> estado_actualizacion: "Sin comprobar. Pulsa «Buscar actualización».";
+    in-out property <int> actualizacion_codigo: 0;
+    in-out property <bool> actualizando: false;
 
     // Modo de participación: 0 = Consumidor, 1 = Colaborador, 2 = Híbrido
     in-out property <int> modo_participacion: 0;
@@ -708,6 +715,8 @@ export component MainWindow inherits Window {
     callback cambiar_vista();
     callback cambiar_recursos();
     callback cambiar_chat();
+    callback cambiar_actualizaciones();
+    callback buscar_actualizacion();
     callback cambiar_modo(int);
     callback abrir_tarea(string, string);
     callback volver_de_tarea();
@@ -814,13 +823,14 @@ export component MainWindow inherits Window {
                 root.ver_recursos = false;
                 root.ver_equipos = false;
                 root.ver_tarea = false;
+                root.ver_actualizaciones = false;
                 root.ver_chat = true;
                 root.panel_red = true;
             }
         }
 
         // Vista 1: Resumen principal del nodo
-        if !root.ver_equipos && !root.ver_recursos && !root.ver_chat && !root.ver_tarea: ScrollView {
+        if !root.ver_equipos && !root.ver_recursos && !root.ver_chat && !root.ver_tarea && !root.ver_actualizaciones: ScrollView {
             vertical-stretch: 1;
 
             VerticalLayout {
@@ -1107,6 +1117,14 @@ export component MainWindow inherits Window {
                             tipo_icono: 1;
                             pulsado => { root.cambiar_vista(); }
                         }
+                    }
+
+                    TarjetaNavegacion {
+                        horizontal-stretch: 1;
+                        titulo: "Actualizaciones";
+                        subtitulo: root.version_instalada + " · Versiones firmadas desde GitHub";
+                        tipo_icono: 0;
+                        pulsado => { root.cambiar_actualizaciones(); }
                     }
 
                     if root.aviso_vscode != "": Text {
@@ -1561,6 +1579,133 @@ export component MainWindow inherits Window {
                                 wrap: word-wrap;
                             }
                         }
+                    }
+                }
+            }
+        }
+
+        // Vista 3b: Actualizaciones de la app de escritorio
+        if root.ver_actualizaciones: VerticalLayout {
+            vertical-stretch: 1;
+            padding: Tema.espacio_lg;
+            spacing: Tema.espacio_md;
+
+            // Barra superior de la subpantalla
+            HorizontalLayout {
+                spacing: Tema.espacio_md;
+
+                BotonSecundario {
+                    compacto: true;
+                    texto: "Volver";
+                    pulsado => { root.cambiar_actualizaciones(); }
+                }
+
+                Text {
+                    text: "Actualizaciones";
+                    font-size: 18px;
+                    font-weight: 700;
+                    color: Tema.texto;
+                    horizontal-stretch: 1;
+                    vertical-alignment: center;
+                }
+
+                InsigniaEstado {
+                    y: (parent.height - self.height) / 2;
+                    texto: root.version_instalada;
+                    color_punto: root.actualizacion_codigo == 2 ? Tema.exito
+                        : root.actualizacion_codigo == 1 ? Tema.acento
+                        : root.actualizacion_codigo == 3 ? Tema.peligro
+                        : Tema.neutro_punto;
+                    color_texto: Tema.texto_secundario;
+                    color_fondo: Tema.neutro_fondo;
+                    color_borde: Tema.borde;
+                }
+            }
+
+            ScrollView {
+                vertical-stretch: 1;
+
+                VerticalLayout {
+                    spacing: Tema.espacio_md;
+                    padding-right: 6px;
+                    alignment: start;
+
+                    // Versión instalada
+                    Tarjeta {
+                        radio: Tema.radio_lg;
+
+                        VerticalLayout {
+                            padding: Tema.espacio_xl;
+                            spacing: Tema.espacio_xs;
+                            alignment: start;
+
+                            EtiquetaSeccion {
+                                text: "VERSIÓN INSTALADA";
+                                color: Tema.acento;
+                            }
+
+                            Text {
+                                text: root.version_instalada;
+                                font-size: 22px;
+                                font-weight: 700;
+                                color: Tema.texto;
+                            }
+
+                            Text {
+                                text: "NEXUS AI · Windows x64 · Actualizador firmado";
+                                font-size: 12px;
+                                color: Tema.texto_secundario;
+                                wrap: word-wrap;
+                            }
+                        }
+                    }
+
+                    // Estado de la última comprobación
+                    Rectangle {
+                        vertical-stretch: 0;
+                        border-radius: Tema.radio_sm;
+                        background: Tema.superficie_alt;
+                        border-width: 1px;
+                        border-color: Tema.borde_suave;
+
+                        HorizontalLayout {
+                            padding: 12px;
+                            spacing: Tema.espacio_sm;
+
+                            Rectangle {
+                                width: 8px;
+                                height: 8px;
+                                y: (parent.height - self.height) / 2;
+                                border-radius: 4px;
+                                background: root.actualizacion_codigo == 2 ? Tema.exito
+                                    : root.actualizacion_codigo == 1 ? Tema.acento
+                                    : root.actualizacion_codigo == 3 ? Tema.peligro
+                                    : Tema.neutro_punto;
+                            }
+
+                            Text {
+                                text: root.estado_actualizacion;
+                                font-size: 13px;
+                                color: Tema.texto;
+                                horizontal-stretch: 1;
+                                wrap: word-wrap;
+                                vertical-alignment: center;
+                            }
+                        }
+                    }
+
+                    BotonPrimario {
+                        horizontal-stretch: 0;
+                        texto: root.actualizando ? "Buscando actualización…" : "Buscar actualización";
+                        habilitado: !root.actualizando;
+                        pulsado => { root.buscar_actualizacion(); }
+                    }
+
+                    Text {
+                        text: "Consulta GitHub, incluidas betas. Solo se instalan versiones firmadas. La actualización se aplica al reiniciar NEXUS. La búsqueda automática al abrir se elige en el instalador.";
+                        font-size: 12px;
+                        color: Tema.texto_tenue;
+                        wrap: word-wrap;
                     }
                 }
             }
