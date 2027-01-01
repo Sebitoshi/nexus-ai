@@ -637,7 +637,7 @@ component EtiquetaSeccion inherits Text {
 export component MainWindow inherits Window {
     title: "NEXUS AI";
     preferred-width: 920px;
-    preferred-height: 760px;
+    preferred-height: 940px;
     min-width: 620px;
     min-height: 600px;
     background: Tema.fondo;
@@ -1005,120 +1005,26 @@ export component MainWindow inherits Window {
                             }
                         }
 
-                        // Acciones del nodo
-                        HorizontalLayout {
-                            padding-top: 4px;
-                            spacing: Tema.espacio_md;
-
-                            BotonPrimario {
-                                horizontal-stretch: 1;
-                                texto: "Iniciar nodo";
-                                habilitado: root.autorizado;
-                                pulsado => { root.iniciar(); }
-                            }
-
-                            BotonPeligro {
-                                horizontal-stretch: 1;
-                                texto: "Detener nodo";
-                                resaltado: root.nodo_activo;
-                                pulsado => { root.detener(); }
+                        // Aporte de recursos: igual que en el celular, solo con autorización y modo Colaborador o Híbrido.
+                        BotonPrimario {
+                            horizontal-stretch: 0;
+                            texto: root.nodo_activo ? "Dejar de aportar recursos" : "Aportar recursos a la red";
+                            habilitado: root.nodo_activo || (root.autorizado && root.modo_participacion != 0);
+                            pulsado => {
+                                if (root.nodo_activo) { root.detener(); } else { root.iniciar(); }
                             }
                         }
 
                         Text {
-                            text: "Iniciar nodo es opcional: solo comparte CPU y RAM para tareas. Para usar la IA en la LAN pulsa «Compartir IA» en Chat.";
+                            text: root.modo_participacion == 0
+                                ? "En modo Consumidor solo usas la IA de otros equipos. Cambia a Colaborador o Híbrido para aportar CPU y RAM."
+                                : root.nodo_activo
+                                    ? "Aportando CPU y RAM a la red privada. Pulsa el botón para dejar de aportar."
+                                    : "Comparte CPU y RAM de este PC con la red privada. Se detiene al quitar la autorización.";
                             font-size: 11px;
                             color: Tema.texto_secundario;
                             wrap: word-wrap;
                         }
-                    }
-                }
-
-                // Resumen rápido en dos indicadores
-                HorizontalLayout {
-                    vertical-stretch: 0;
-                    spacing: Tema.espacio_md;
-
-                    Tarjeta {
-                        horizontal-stretch: 1;
-                        height: 82px;
-
-                        VerticalLayout {
-                            padding-left: Tema.espacio_lg;
-                            padding-right: Tema.espacio_lg;
-                            spacing: 6px;
-                            alignment: center;
-
-                            EtiquetaSeccion { text: "SUPERVISIÓN"; }
-
-                            HorizontalLayout {
-                                spacing: Tema.espacio_sm;
-                                alignment: start;
-
-                                Rectangle {
-                                    width: 8px;
-                                    height: 8px;
-                                    y: (parent.height - self.height) / 2;
-                                    border-radius: 4px;
-                                    background: root.supervision_activa ? Tema.exito : Tema.neutro_punto;
-                                }
-
-                                Text {
-                                    text: root.estado_supervision;
-                                    font-size: 16px;
-                                    font-weight: 700;
-                                    color: Tema.texto;
-                                    vertical-alignment: center;
-                                }
-                            }
-                        }
-                    }
-
-                    Tarjeta {
-                        horizontal-stretch: 1;
-                        height: 82px;
-
-                        VerticalLayout {
-                            padding-left: Tema.espacio_lg;
-                            padding-right: Tema.espacio_lg;
-                            spacing: 6px;
-                            alignment: center;
-
-                            EtiquetaSeccion { text: "EQUIPOS EN LAN"; }
-
-                            Text {
-                                text: root.equipos.length == 1
-                                    ? "1 encontrado"
-                                    : root.equipos.length + " encontrados";
-                                font-size: 16px;
-                                font-weight: 700;
-                                color: Tema.texto;
-                            }
-                        }
-                    }
-                }
-
-                // Selector de modo de participación (guardado en SQLite)
-                HorizontalLayout {
-                    spacing: Tema.espacio_sm;
-
-                    BotonSecundario {
-                        compacto: true;
-                        seleccionado: root.modo_participacion == 0;
-                        texto: "Consumidor";
-                        pulsado => { root.cambiar_modo(0); }
-                    }
-                    BotonSecundario {
-                        compacto: true;
-                        seleccionado: root.modo_participacion == 1;
-                        texto: "Colaborador";
-                        pulsado => { root.cambiar_modo(1); }
-                    }
-                    BotonSecundario {
-                        compacto: true;
-                        seleccionado: root.modo_participacion == 2;
-                        texto: "Híbrido";
-                        pulsado => { root.cambiar_modo(2); }
                     }
                 }
 
@@ -1186,6 +1092,142 @@ export component MainWindow inherits Window {
                         font-size: 12px;
                         wrap: word-wrap;
                     }
+
+                // Participación: mismo esquema que en el celular (Consumidor, Colaborador e Híbrido)
+                Tarjeta {
+                    VerticalLayout {
+                        padding-top: 12px;
+                        padding-bottom: 12px;
+                        padding-left: 14px;
+                        padding-right: 14px;
+                        spacing: Tema.espacio_sm;
+                        alignment: start;
+
+                        HorizontalLayout {
+                            spacing: Tema.espacio_sm;
+
+                            VerticalLayout {
+                                horizontal-stretch: 1;
+                                spacing: 1px;
+                                alignment: center;
+
+                                Text {
+                                    text: "Participación";
+                                    font-size: 14px;
+                                    font-weight: 700;
+                                    color: Tema.texto;
+                                }
+
+                                Text {
+                                    text: "Elige cómo usar la red";
+                                    font-size: 11px;
+                                    color: Tema.texto_secundario;
+                                }
+                            }
+
+                            BotonSecundario {
+                                compacto: true;
+                                seleccionado: root.modo_participacion == 0;
+                                texto: "Consumidor";
+                                pulsado => { root.cambiar_modo(0); }
+                            }
+                            BotonSecundario {
+                                compacto: true;
+                                seleccionado: root.modo_participacion == 1;
+                                texto: "Colaborador";
+                                pulsado => { root.cambiar_modo(1); }
+                            }
+                            BotonSecundario {
+                                compacto: true;
+                                seleccionado: root.modo_participacion == 2;
+                                texto: "Híbrido";
+                                pulsado => { root.cambiar_modo(2); }
+                            }
+                        }
+
+                        Text {
+                            text: root.modo_participacion == 0
+                                ? "Usa la IA de otros equipos sin aportar recursos."
+                                : root.modo_participacion == 1
+                                    ? "Puedes aportar recursos cuando lo autorices."
+                                    : "Usa la IA de la red y elige si quieres aportar recursos.";
+                            font-size: 12px;
+                            color: Tema.texto_secundario;
+                            wrap: word-wrap;
+                        }
+                    }
+                }
+
+                // IA local en este PC: descarga, elige y aloja sin pasar por Chat
+                if !root.remoto: Tarjeta {
+                    VerticalLayout {
+                        padding: 14px;
+                        spacing: Tema.espacio_sm;
+                        alignment: start;
+
+                        Text {
+                            text: "IA EN ESTE PC · Alójala para usarla desde el celular y otros equipos.";
+                            font-size: 11px;
+                            font-weight: 700;
+                            color: Tema.texto_secundario;
+                            wrap: word-wrap;
+                        }
+
+                        if !root.servicio_activo: HorizontalLayout {
+                            spacing: Tema.espacio_sm;
+
+                            ComboBox {
+                                horizontal-stretch: 1;
+                                model: root.catalogo;
+                                current-index <=> root.elegido;
+                                enabled: !root.descargando && !root.generando;
+                                selected(_) => { root.elegir_modelo(self.current-index); }
+                            }
+
+                            BotonPrimario {
+                                horizontal-stretch: 0;
+                                texto: root.accion_modelo;
+                                habilitado: !root.descargando && !root.generando && root.accion_modelo != "En uso";
+                                pulsado => { root.instalar_modelo(); }
+                            }
+                        }
+
+                        Text {
+                            text: root.detalle_modelo;
+                            font-size: 12px;
+                            color: Tema.texto_secundario;
+                            wrap: word-wrap;
+                        }
+
+                        HorizontalLayout {
+                            spacing: Tema.espacio_sm;
+
+                            BotonPrimario {
+                                horizontal-stretch: 0;
+                                texto: root.servicio_activo ? "Detener servicio" : "Alojar IA en este PC";
+                                habilitado: !root.generando && !root.descargando;
+                                pulsado => { root.compartir_ia(true); }
+                            }
+
+                            InsigniaEstado {
+                                y: (parent.height - self.height) / 2;
+                                texto: root.servicio_activo ? "Compartiendo" : "Apagada";
+                                color_punto: root.servicio_activo ? Tema.exito : Tema.neutro_punto;
+                                color_texto: root.servicio_activo ? Tema.exito : Tema.texto_secundario;
+                                color_fondo: root.servicio_activo ? Tema.exito_fondo : Tema.neutro_fondo;
+                                color_borde: root.servicio_activo ? Tema.exito_borde : Tema.borde;
+                            }
+                        }
+
+                        if root.anfitrion && root.acceso_red != "": Text {
+                            text: root.acceso_red;
+                            font-size: 12px;
+                            color: Tema.acento;
+                            wrap: word-wrap;
+                        }
+                    }
+                }
+
                 }
             }
         }

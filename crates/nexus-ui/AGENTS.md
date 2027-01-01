@@ -56,6 +56,7 @@ Paquete de interfaz de usuario con Slint. La ventana `MainWindow` está en `ui/m
 
 ## Pendientes
 - [x] 2026-12-27 — Selector en Chat con tamaño, descarga, progreso en MB y activación de modelos instalados.
+- [x] 2027-01-01 — Pantalla principal estilo móvil: tarjeta «Participación» (Consumidor, Colaborador, Híbrido), tarjeta «IA en este PC» (modelo, descarga y «Alojar IA en este PC»/«Detener servicio» sin pasar por Chat) y botón «Aportar recursos a la red»/«Dejar de aportar recursos» (habilitado solo con autorización y modo Colaborador o Híbrido). Las pruebas de interfaz usan `set_modo_participacion(1)` porque el nuevo bloque queda fuera del área visible headless.
 - [ ] Mostrar el historial de autorizaciones.
 - [x] 2026-12-27 — Mostrar progreso, respuestas y fallos del motor local.
 - [x] 2026-12-27 — Revisar visualmente las pantallas "Chat", "Equipos en la LAN", "Recursos del equipo" y la pantalla principal (con y sin autorización) en la ventana real de Windows (capturas guardadas en `docs/`).

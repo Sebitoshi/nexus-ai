@@ -270,10 +270,28 @@ fn mostrar_modelo(w: &MainWindow, indice: i32) {
     });
 }
 
+/// Anuncia la presencia de este PC en la LAN aunque no se esté viendo la pantalla de equipos.
+/// Así el celular encuentra el PC con solo abrir NEXUS. No anuncia recursos ni abre puertos.
+fn anunciar_presencia(w: &MainWindow, estado: &EstadoAplicacion) {
+    if estado.nodo.is_some() || w.get_servicio_activo() {
+        return;
+    }
+    if let (Ok(destino), Ok(emisor)) = (
+        app::destino_difusion().parse::<SocketAddr>(),
+        std::net::UdpSocket::bind("0.0.0.0:0"),
+    ) {
+        let _ = emisor.set_broadcast(true);
+        let (_, nombre_equipo) = app::identidad_nodo();
+        let anuncio = Anuncio::nuevo(estado.id_nodo.clone(), nombre_equipo, 47800);
+        let _ = emisor.send_to(&anuncio.codificar(), destino);
+    }
+}
+
 // Un consumidor solo recibe anuncios. No abre el servidor TCP ni publica capacidades.
 fn refrescar_lan(w: &MainWindow, estado: &mut EstadoAplicacion) {
     if !w.get_ver_equipos() {
         estado.receptor = None;
+        anunciar_presencia(w, estado);
         return;
     }
     let ahora = ahora_unix();
@@ -301,15 +319,7 @@ fn refrescar_lan(w: &MainWindow, estado: &mut EstadoAplicacion) {
         if let Some(socket) = &estado.receptor {
             // También anuncia la presencia del PC para que los celulares lo vean,
             // desde otro socket para no mezclar errores de envío con la recepción.
-            if let (Ok(destino), Ok(emisor)) = (
-                app::destino_difusion().parse::<SocketAddr>(),
-                std::net::UdpSocket::bind("0.0.0.0:0"),
-            ) {
-                let _ = emisor.set_broadcast(true);
-                let (_, nombre_equipo) = app::identidad_nodo();
-                let anuncio = Anuncio::nuevo(estado.id_nodo.clone(), nombre_equipo, 47800);
-                let _ = emisor.send_to(&anuncio.codificar(), destino);
-            }
+            anunciar_presencia(w, estado);
             let mut buf = [0u8; 1024];
             for _ in 0..64 {
                 let (n, origen) = match socket.recv_from(&mut buf) {

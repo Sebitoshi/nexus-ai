@@ -6,6 +6,7 @@ import android.database.Cursor;
 import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
 import android.net.Uri;
+import android.net.wifi.WifiManager;
 import android.os.*;
 import android.provider.OpenableColumns;
 import android.text.InputType;
@@ -70,6 +71,7 @@ public class Main extends Activity {
     volatile boolean lanActivo;
     volatile DatagramSocket lanSocket;
     volatile Thread lanReceptor;
+    WifiManager.MulticastLock multicastLock;
     final Map<String, EquipoLan> equiposLanMap = new LinkedHashMap<>();
     final String device = "android-" + UUID.randomUUID().toString();
     final Runnable lanTicker = new Runnable() {
@@ -725,7 +727,7 @@ public class Main extends Activity {
         lanLista = new LinearLayout(this);
         lanLista.setOrientation(LinearLayout.VERTICAL);
         inner.addView(lanLista,new LinearLayout.LayoutParams(-1,-2));
-        addFull(inner, boton("Actualizar lista", false, v -> pintarLan()));
+        addFull(inner, boton("Actualizar lista", false, v -> actualizarRed()));
         inner = tarjeta(pagina,"Visibilidad","Controla quién puede encontrarte","movil",false);
         visible = check("Mostrar mi celular en la red privada");
         addFull(inner, visible);
@@ -733,7 +735,7 @@ public class Main extends Activity {
         addFull(inner, discovery);
         visible.setOnCheckedChangeListener((v, on) -> announce(on));
         inner = tarjeta(pagina,"Diagnóstico","Dirección IP, puertos y conexión","red",true);
-        nota(inner,"Con la visibilidad activa, el celular se anuncia cada 2 segundos. Para anunciarlo directamente al PC, indica su IP en Conexión manual.");
+        nota(inner,"El PC se anuncia mientras NEXUS está abierto en la misma red Wi-Fi. Si el botón «Actualizar lista» no muestra nada, pulsa «Diagnóstico de conexión».");
         addFull(inner, boton("Diagnóstico de conexión", false, v -> {
             InetAddress ip = localWifiAddress();
             String info = (ip == null ? "Sin IPv4 privada" : ip.getHostAddress())
@@ -746,9 +748,36 @@ public class Main extends Activity {
         return contenedor;
     }
 
+    /** El botón «Actualizar lista» reanuda la escucha, reanuncia el celular y repinta. */
+    void actualizarRed() {
+        if (!lanActivo || lanReceptor == null || !lanReceptor.isAlive()) {
+            detenerReceptorLan();
+            iniciarReceptorLan();
+        }
+        InetAddress ip = localWifiAddress();
+        if (ip == null) {
+            if (discovery != null) discovery.setText("Sin Wi-Fi privada. Conecta el celular y el PC a la misma red.");
+        } else if (visible != null && visible.isChecked()) {
+            announce(true);
+        } else if (discovery != null) {
+            discovery.setText("El celular no se anuncia. Marca «Mostrar mi celular» para que el PC te encuentre.");
+        }
+        pintarLan();
+    }
+
     void iniciarReceptorLan() {
         if (lanActivo) return;
         lanActivo = true;
+        try {
+            WifiManager wm = (WifiManager) getApplicationContext().getSystemService(WIFI_SERVICE);
+            if (wm != null) {
+                multicastLock = wm.createMulticastLock("nexus-lan");
+                multicastLock.setReferenceCounted(false);
+                multicastLock.acquire();
+            }
+        } catch (RuntimeException ignored) {
+            // Sin bloqueo multicast el socket sigue escuchando; algunas redes filtran difusión.
+        }
         handler.removeCallbacks(lanTicker);
         handler.postDelayed(lanTicker, 1000);
         lanReceptor = new Thread(this::escucharLan, "nexus-lan");
@@ -798,6 +827,13 @@ public class Main extends Activity {
 
     synchronized void detenerReceptorLan() {
         lanActivo = false;
+        if (multicastLock != null) {
+            try {
+                if (multicastLock.isHeld()) multicastLock.release();
+            } catch (RuntimeException ignored) {
+            }
+            multicastLock = null;
+        }
         handler.removeCallbacks(lanTicker);
         Thread anterior = lanReceptor;
         lanReceptor = null;
@@ -832,7 +868,7 @@ public class Main extends Activity {
         mapa.mostrar(lista);
         lanLista.removeAllViews();
         if (lista.isEmpty()) {
-            TextView vacio = textoBase("En el PC abre Chat → Compartir IA → Alojar modelo. Conecta ambos dispositivos a la misma red privada.", 13, TENUE, false);
+            TextView vacio = textoBase("Enciende NEXUS en el PC y conecta ambos a la misma red Wi-Fi. Para usar su IA, en el PC pulsa «Alojar IA en este PC».", 13, TENUE, false);
             vacio.setPadding(dp(12), dp(12), dp(12), dp(12));
             vacio.setBackground(fondo(SUPERFICIE, 14));
             lanLista.addView(vacio, new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT));
@@ -862,10 +898,16 @@ public class Main extends Activity {
                 fila.addView(estado);
                 if (activo && e.direccion.indexOf(':') == e.direccion.lastIndexOf(':')) {
                     String ip = e.direccion.substring(0, e.direccion.indexOf(':'));
+                    String puerto = e.direccion.substring(e.direccion.indexOf(':') + 1);
                     detalle.setText(ip);
-                    estado.setText("Usar IA  ›");
-                    fila.setFocusable(true);
-                    fila.setOnClickListener(v -> vincular(ip));
+                    if (puerto.equals("47802") || e.id.startsWith("android-")) {
+                        estado.setText("Usar IA  ›");
+                        fila.setFocusable(true);
+                        fila.setOnClickListener(v -> vincular(ip));
+                    } else if (!e.id.startsWith("android-")) {
+                        estado.setText("PC visible");
+                        detalle.setText(ip + "\nAbre «Alojar IA en este PC» para usar su IA.");
+                    }
                 }
                 LinearLayout.LayoutParams flp = new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
                 flp.bottomMargin = dp(8);

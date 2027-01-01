@@ -13,8 +13,8 @@ use nexus_ui::{Equipo, MainWindow};
 use slint::{ModelRc, VecModel};
 
 const ETIQUETA_CASILLA: &str = "Autorizo compartir los recursos de este equipo";
-const BOTON_INICIAR: &str = "Iniciar nodo";
-const BOTON_DETENER: &str = "Detener nodo";
+const BOTON_INICIAR: &str = "Aportar recursos a la red";
+const BOTON_DETENER: &str = "Dejar de aportar recursos";
 const BOTON_CHAT: &str = "Chat";
 const BOTON_ENVIAR: &str = "Enviar";
 const BOTON_GUARDAR_LIMITES: &str = "Guardar límites";
@@ -89,16 +89,13 @@ fn estado_inicial_casilla_sin_marcar_e_iniciar_bloqueado() {
         elemento(&window, BOTON_INICIAR).accessible_enabled(),
         Some(false)
     );
-    assert_eq!(
-        elemento(&window, BOTON_DETENER).accessible_enabled(),
-        Some(true)
-    );
 }
 
 #[test]
 fn marcar_autorizacion_habilita_iniciar_y_detener_cambia_el_estado() {
     let window = ventana_de_prueba();
 
+    window.set_modo_participacion(1);
     elemento(&window, ETIQUETA_CASILLA).invoke_accessible_default_action();
     assert_eq!(
         elemento(&window, ETIQUETA_CASILLA).accessible_checked(),
@@ -120,6 +117,7 @@ fn marcar_autorizacion_habilita_iniciar_y_detener_cambia_el_estado() {
 fn quitar_autorizacion_con_el_nodo_iniciado_lo_detiene() {
     let window = ventana_de_prueba();
 
+    window.set_modo_participacion(1);
     elemento(&window, ETIQUETA_CASILLA).invoke_accessible_default_action();
     elemento(&window, BOTON_INICIAR).invoke_accessible_default_action();
     assert!(estado_iniciado(&window), "estado: {}", window.get_estado());
@@ -141,6 +139,7 @@ fn quitar_autorizacion_con_el_nodo_iniciado_lo_detiene() {
 fn volver_a_marcar_la_autorizacion_permite_iniciar_otra_vez() {
     let window = ventana_de_prueba();
 
+    window.set_modo_participacion(1);
     elemento(&window, ETIQUETA_CASILLA).invoke_accessible_default_action();
     elemento(&window, BOTON_INICIAR).invoke_accessible_default_action();
     elemento(&window, ETIQUETA_CASILLA).invoke_accessible_default_action();
