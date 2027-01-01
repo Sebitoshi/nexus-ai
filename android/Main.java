@@ -69,7 +69,7 @@ public class Main extends Activity {
     volatile Thread sender;
     volatile boolean lanActivo;
     volatile DatagramSocket lanSocket;
-    Thread lanReceptor;
+    volatile Thread lanReceptor;
     final Map<String, EquipoLan> equiposLanMap = new LinkedHashMap<>();
     final String device = "android-" + UUID.randomUUID().toString();
     final Runnable lanTicker = new Runnable() {
@@ -215,7 +215,7 @@ public class Main extends Activity {
             int n = Math.min(6, lista.size());
             for (int i = 0; i < n; i++) {
                 EquipoLan e = lista.get(i);
-                boolean activo = System.currentTimeMillis() - e.visto <= 6000;
+                boolean activo = SystemClock.elapsedRealtime() - e.visto <= 10000;
                 TextView t = textoBase(e.nombre, 12, activo ? ACENTO : TENUE, true);
                 t.setGravity(Gravity.CENTER);
                 t.setSingleLine(true);
@@ -684,6 +684,8 @@ public class Main extends Activity {
         });
         botonAportar = boton("Aportar recursos a la red", false, v -> aportarRecursos());
         addFull(inner, botonAportar);
+        nota(inner, "Para calcular capas del modelo de un PC de confianza, inicia una sesión dedicada y mantén su pantalla abierta.");
+        addFull(inner, boton("Colaborar en inferencia", true, v -> colaborarIA()));
 
         inner = tarjeta(pagina,"Actualizaciones","Versión y descargas","descarga",true);
         actualizador = new Actualizador(this, inner);
@@ -727,7 +729,7 @@ public class Main extends Activity {
         addFull(inner, boton("Diagnóstico de conexión", false, v -> {
             InetAddress ip = localWifiAddress();
             String info = (ip == null ? "Sin IPv4 privada" : ip.getHostAddress())
-                + "\nUDP 47801 · " + (lanReceptor != null && lanReceptor.isAlive() ? "Escuchando" : "Sin escucha")
+                + "\nUDP 47801 · " + (lanSocket != null ? "Escuchando" : "Reconectando")
                 + "\nChat 47802 · " + (pcConectado ? "Conectado" : "Sin conexión")
                 + "\nNodo 47803 · " + (nodoRed == null ? "Detenido" : "Activo")
                 + "\n" + prefs().getString("ultimoFallo", "Sin fallos de vinculación registrados");
@@ -741,58 +743,72 @@ public class Main extends Activity {
         lanActivo = true;
         handler.removeCallbacks(lanTicker);
         handler.postDelayed(lanTicker, 1000);
-        lanReceptor = new Thread(() -> {
-            try {
-                DatagramSocket socket = new DatagramSocket(null);
-                socket.setReuseAddress(true);
-                socket.setBroadcast(true);
-                socket.bind(new InetSocketAddress(Lan.PUERTO));
-                lanSocket = socket;
-                byte[] buf = new byte[1024];
-                while (lanActivo) {
-                    DatagramPacket p = new DatagramPacket(buf, buf.length);
-                    socket.receive(p);
-                    final Lan.Anuncio a = Lan.parse(p.getData(), p.getLength());
-                    if (a == null || device.equals(a.id)) continue;
-                    String dir = p.getAddress().getHostAddress() + ":" + a.puerto;
-                    synchronized (equiposLanMap) {
-                        equiposLanMap.put(a.id, new EquipoLan(a.id, a.nombre, dir, System.currentTimeMillis()));
-                    }
-                    runOnUiThread(() -> pintarLan());
-                }
-            } catch (Exception ignored) {
-            } finally {
-                DatagramSocket s = lanSocket;
-                lanSocket = null;
-                if (s != null) s.close();
-            }
-        }, "nexus-lan");
+        lanReceptor = new Thread(this::escucharLan, "nexus-lan");
         lanReceptor.setDaemon(true);
         lanReceptor.start();
     }
 
-    void detenerReceptorLan() {
+    void escucharLan() {
+        Thread actual = Thread.currentThread();
+        int espera = 500;
+        byte[] buf = new byte[1024];
+        while (actual == lanReceptor) {
+            try (DatagramSocket socket = new DatagramSocket(null)) {
+                socket.setReuseAddress(true);
+                socket.setBroadcast(true);
+                socket.bind(new InetSocketAddress(Lan.PUERTO));
+                synchronized (this) {
+                    if (actual != lanReceptor) return;
+                    lanSocket = socket;
+                }
+                while (actual == lanReceptor) {
+                    DatagramPacket p = new DatagramPacket(buf, buf.length);
+                    socket.receive(p);
+                    espera = 500;
+                    if (!(p.getAddress() instanceof Inet4Address) || !p.getAddress().isSiteLocalAddress()) continue;
+                    Lan.Anuncio a = Lan.parse(p.getData(), p.getLength());
+                    if (a == null || device.equals(a.id)) continue;
+                    String dir = p.getAddress().getHostAddress() + ":" + a.puerto;
+                    synchronized (equiposLanMap) {
+                        if (actual != lanReceptor) return;
+                        if (equiposLanMap.size() >= 128 && !equiposLanMap.containsKey(a.id)) continue;
+                        equiposLanMap.put(a.id, new EquipoLan(a.id, a.nombre, dir, SystemClock.elapsedRealtime()));
+                    }
+                }
+            } catch (IOException | SecurityException ex) {
+                if (actual != lanReceptor) return;
+                android.util.Log.w("NexusLAN", "Reintentando escucha UDP", ex);
+            } finally {
+                synchronized (this) {
+                    if (actual == lanReceptor) lanSocket = null;
+                }
+            }
+            try { Thread.sleep(espera); } catch (InterruptedException fin) { return; }
+            espera = Math.min(8000, espera * 2);
+        }
+    }
+
+    synchronized void detenerReceptorLan() {
         lanActivo = false;
         handler.removeCallbacks(lanTicker);
-        DatagramSocket s = lanSocket;
+        Thread anterior = lanReceptor;
+        lanReceptor = null;
+        if (lanSocket != null) lanSocket.close();
         lanSocket = null;
-        if (s != null) s.close();
-        if (lanReceptor != null) {
-            lanReceptor.interrupt();
-            lanReceptor = null;
-        }
+        if (anterior != null) anterior.interrupt();
     }
 
     List<Object> ultimaVistaLan;
 
     void pintarLan() {
         if (lanLista == null) return;
-        long ahora = System.currentTimeMillis();
+        long ahora = SystemClock.elapsedRealtime();
         List<EquipoLan> lista;
         synchronized (equiposLanMap) {
+            equiposLanMap.values().removeIf(e -> ahora - e.visto > 60000);
             lista = new ArrayList<>(equiposLanMap.values());
         }
-        Collections.sort(lista, Comparator.comparing((EquipoLan e) -> ahora - e.visto > 6000)
+        Collections.sort(lista, Comparator.comparing((EquipoLan e) -> ahora - e.visto > 10000)
             .thenComparing(e -> e.nombre, String.CASE_INSENSITIVE_ORDER));
         // Conservar el foco y los toques mientras solo cambie la hora del anuncio.
         List<Object> vista = new ArrayList<>();
@@ -800,7 +816,7 @@ public class Main extends Activity {
             vista.add(e.id);
             vista.add(e.nombre);
             vista.add(e.direccion);
-            vista.add(ahora - e.visto <= 6000);
+            vista.add(ahora - e.visto <= 10000);
         }
         if (vista.equals(ultimaVistaLan)) return;
         ultimaVistaLan = vista;
@@ -814,7 +830,7 @@ public class Main extends Activity {
             lanLista.addView(vacio, new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT));
         } else {
             for (EquipoLan e : lista) {
-                boolean activo = ahora - e.visto <= 6000;
+                boolean activo = ahora - e.visto <= 10000;
                 if (activo) activos++;
                 LinearLayout fila = new LinearLayout(this);
                 fila.setOrientation(LinearLayout.HORIZONTAL);
@@ -1041,7 +1057,7 @@ public class Main extends Activity {
                     } catch (Exception ignored) {
                     }
                     String extra = tokens.isEmpty() ? "" : " · Tokens · " + tokens;
-                    estadoChat.setText((local ? "IA en este celular" : "PC") + extra + (online && offline ? " · Sin web" : ""));
+                    estadoChat.setText((local ? "IA en este celular" : data.optBoolean("distributed") ? "Inferencia distribuida" : data.optBoolean("recovered") ? "PC · Respaldo local" : "PC") + extra + (online && offline ? " · Sin web" : ""));
                 });
             } catch (final Exception ex) {
                 runOnUiThread(() -> {
@@ -1346,6 +1362,28 @@ public class Main extends Activity {
         }
         if (nodoRed != null) label += " - Recursos";
         return label;
+    }
+
+    void colaborarIA() {
+        if (!puedeAportar() || !allow.isChecked()) {
+            Toast.makeText(this, "Elige Colaborador o Híbrido y autoriza CPU y RAM.", Toast.LENGTH_LONG).show();
+            return;
+        }
+        if (busy || hostBusy || vinculando || nodoRed != null || anfitrion.isActive() || modeloDescargando) {
+            Toast.makeText(this, "Termina la tarea o detén el nodo y la IA local antes de colaborar.", Toast.LENGTH_LONG).show();
+            return;
+        }
+        int ram = 256 << Math.max(0, Math.min(2, limites.getSelectedItemPosition()));
+        ActivityManager.MemoryInfo info = new ActivityManager.MemoryInfo();
+        getSystemService(ActivityManager.class).getMemoryInfo(info);
+        int cpu = hilos(true, Runtime.getRuntime().availableProcessors(), (int)(info.availMem >> 20), ram);
+        if (cpu == 0 || info.lowMemory) {
+            Toast.makeText(this, "Recursos insuficientes. Reduce el límite de memoria.", Toast.LENGTH_LONG).show();
+            return;
+        }
+        allow.setChecked(false);
+        startActivity(new Intent(this, Worker.class).putExtra("allow", true)
+            .putExtra("threads", cpu).putExtra("ram", ram));
     }
 
     void aportarRecursos() {

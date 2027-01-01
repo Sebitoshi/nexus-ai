@@ -56,14 +56,12 @@ public final class Worker extends Activity {
                     .setDigests(KeyProperties.DIGEST_SHA256,KeyProperties.DIGEST_SHA384,KeyProperties.DIGEST_SHA512).build());
                 g.generateKeyPair();
             }
-            KeyManagerFactory km=KeyManagerFactory.getInstance(KeyManagerFactory.getDefaultAlgorithm());
-            km.init(store,null);
-            SSLContext tls=SSLContext.getInstance("TLS");tls.init(km.getKeyManagers(),null,null);
+            SSLContext tls=Host.tlsServidor(store,alias);
             SSLServerSocket server=(SSLServerSocket)tls.getServerSocketFactory().createServerSocket(0,8,ip);
             byte[] bytes=new byte[18];new SecureRandom().nextBytes(bytes);
             String secret=Base64.getUrlEncoder().withoutPadding().encodeToString(bytes);
             String code=ip.getHostAddress()+":"+server.getLocalPort()+"/"+secret+"/"+Main.fingerprint((X509Certificate)store.getCertificate(alias));
-            runOnUiThread(()->status.setText("NEXUS · "+threads+" hilo(s) · "+ram+" MiB\n\nCopia el código en el PC de confianza. No cierres esta pantalla.\n\n"+code+"\n\n"));
+            runOnUiThread(()->status.setText("NEXUS · "+threads+" hilo(s) · "+ram+" MiB\n\nEn el PC, pega este código en Compartir IA → Códigos de colaboradores antes de alojar el modelo. No cierres esta pantalla.\n\n"+code+"\n\n"));
             java.util.concurrent.Semaphore slots=new java.util.concurrent.Semaphore(12);
             while(true){
                 SSLSocket client=(SSLSocket)server.accept();
@@ -78,14 +76,19 @@ public final class Worker extends Activity {
         if(port<10000)throw new IOException();
         started=true;
         new Thread(()->{iniciar(true,threads,port);stopNow();}).start();
-        runOnUiThread(()->status.append("Anfitrión autenticado. Motor activo.\n"));
+        runOnUiThread(()->status.append("PC autenticado. Iniciando motor.\n"));
     }
     void relay(SSLSocket client,String secret)throws Exception{
         try(SSLSocket s=client){
             s.setSoTimeout(6000);s.startHandshake();
-            byte[] auth=new byte[24];new DataInputStream(s.getInputStream()).readFully(auth);
+            byte[] auth=new byte[24];InputStream in=s.getInputStream();
+            for(int pos=0;pos<auth.length;){
+                int n=in.read(auth,pos,auth.length-pos);
+                if(n<0)return;
+                pos+=n;
+            }
             if(!MessageDigest.isEqual(auth,secret.getBytes("US-ASCII")))return;
-            s.setSoTimeout(180000);launch();
+            s.setTcpNoDelay(true);s.setSoTimeout(180000);launch();
             for(int i=0;i<50;i++){
                 try(Socket local=new Socket("127.0.0.1",port)){
                     local.setTcpNoDelay(true);

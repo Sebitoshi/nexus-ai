@@ -523,11 +523,32 @@ final class Host {
     }
 
     private SSLContext tlsContext() throws Exception {
-        KeyStore store = keyStore();
-        KeyManagerFactory km = KeyManagerFactory.getInstance(KeyManagerFactory.getDefaultAlgorithm());
-        km.init(store, null);
+        return tlsServidor(keyStore(), ALIAS);
+    }
+
+    // El certificado presentado debe coincidir con la huella del servicio elegido.
+    static SSLContext tlsServidor(KeyStore store, String alias) throws Exception {
+        PrivateKey key = (PrivateKey) store.getKey(alias, null);
+        X509Certificate cert = (X509Certificate) store.getCertificate(alias);
+        X509ExtendedKeyManager identidad = new X509ExtendedKeyManager() {
+            public String[] getClientAliases(String t, Principal[] p) { return null; }
+            public String chooseClientAlias(String[] t, Principal[] p, java.net.Socket s) { return null; }
+            public String[] getServerAliases(String t, Principal[] p) {
+                return "EC".equals(t) ? new String[]{alias} : null;
+            }
+            public String chooseServerAlias(String t, Principal[] p, java.net.Socket s) {
+                return "EC".equals(t) ? alias : null;
+            }
+            public String chooseEngineServerAlias(String t, Principal[] p, SSLEngine e) {
+                return chooseServerAlias(t, p, null);
+            }
+            public X509Certificate[] getCertificateChain(String a) {
+                return alias.equals(a) ? new X509Certificate[]{cert} : null;
+            }
+            public PrivateKey getPrivateKey(String a) { return alias.equals(a) ? key : null; }
+        };
         SSLContext tls = SSLContext.getInstance("TLS");
-        tls.init(km.getKeyManagers(), null, null);
+        tls.init(new KeyManager[]{identidad}, null, null);
         return tls;
     }
 
