@@ -156,6 +156,8 @@ export component EditorWindow inherits Window  {
     in-out property <bool> ocupado;
     in-out property <bool> adjunto;
     in-out property <bool> aplicable;
+    in-out property <bool> agente;
+    in-out property <bool> revision;
     in-out property <bool> sucio;
     in-out property <bool> solo;
     private property <bool> confirmar;
@@ -473,7 +475,7 @@ export component EditorWindow inherits Window  {
                             horizontal-stretch:1;
                         }
                         Label  {
-                            text:root.ocupado?"Generando…":"Modelo local";
+                            text:root.ocupado?"Generando…":"PC + LAN";
                         }
                     }
                     if root.mensajes.length==0: VerticalLayout  {
@@ -529,7 +531,17 @@ export component EditorWindow inherits Window  {
                             }
                         }
                     }
-                    if root.aplicable: BotonEditor  {
+                    if !root.solo: BotonEditor {
+                        texto:root.agente?"Agente activo · volver al chat":"Activar agente de código";
+                        habilitado:!root.ocupado && !root.revision;
+                        pulsado=>{root.agente = !root.agente;}
+                    }
+                    if root.revision: HorizontalLayout {
+                        spacing:6px;
+                        BotonEditor { texto:"Descartar"; pulsado=>{root.hacer("omitir",0);} }
+                        BotonEditor { texto:"Aplicar archivo"; pulsado=>{root.hacer("aceptar",0);} }
+                    }
+                    if root.aplicable && !root.revision: BotonEditor  {
                         texto:"Abrir respuesta en pestaña";
                         pulsado=> {
                             root.solo=false;
@@ -568,7 +580,7 @@ export component EditorWindow inherits Window  {
                         }
                     }
                     Label  {
-                        text:"Historial local  ·  Adjuntos hasta 2500 caracteres";
+                        text:"Agente: activo, lista y adjuntos a la LAN autorizada";
                         font-size:11px;
                         height:18px;
                     }

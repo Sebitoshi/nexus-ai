@@ -13,6 +13,7 @@ Paquete binario `nexus-ai`. Punto de entrada y capa de aplicación: conecta la i
 | src/agentes.rs, src/main.rs y src/pruebas_interfaz.rs | Hecho | Evita duplicar el mensaje inicial del puente. Distingue el cierre de conexión, la falta de permiso y el modelo ocupado. Prueba del aviso y acceso a LAN. | 2027-01-01 |
 
 ## Decisiones
+- 2027-01-01 — El editor solicita roles de programación a los agentes autorizados en paralelo y el PC integra los aportes. Se informa cada fallo y se reintenta en Markdown si falta código. Se valida el archivo contra la vista previa antes de escribir. Prueba real de botón local correcta, teléfono con permiso retirado.
 
 - 2027-01-01 — src/main.rs valida el encendido antes de repartir tareas o iniciar inferencia. src/pruebas_interfaz.rs cubre el apagado, los agentes y las conexiones pendientes.
 

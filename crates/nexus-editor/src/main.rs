@@ -4,6 +4,11 @@
 //! `nexus-ai --consulta` (el mismo puente que usa la extensión de VS Code).
 
 slint::include_modules!();
+#[allow(dead_code)]
+#[path = "../../nexus-app/src/archivos.rs"]
+mod archivos;
+
+const FORMATO: &str = r#"Eres un agente de programación. Implementa el pedido en el lenguaje del proyecto. Devuelve SOLO JSON válido: {"cambios":[{"ruta":"src/archivo.js","buscar":"","reemplazar":"contenido completo"}]}. Una entrada por archivo. Para editar usa buscar con un fragmento exacto y reemplazar con su sustituto. Para crear usa buscar vacío. Rutas relativas. Escapa saltos de línea. No escribas explicaciones."#;
 
 use std::io::Write;
 use std::path::PathBuf;
@@ -37,12 +42,16 @@ fn consultar_ia(
     pregunta: &str,
     contexto: &str,
     historial: &[Vec<String>],
+    agente: bool,
 ) -> Result<String, String> {
     let exe = exe_nexus_ai().ok_or("No se encontró nexus-ai.exe junto al editor.")?;
     let entrada = serde_json::json!({
         "q": pregunta,
         "history": historial,
         "context": contexto,
+        "editor_agente":agente,
+        "instrucciones":if agente {FORMATO}else{""},
+        "max_tokens":if agente {1200}else{300},
     });
     let mut proceso = Command::new(&exe)
         .arg("--consulta")
@@ -137,11 +146,70 @@ fn nombre(r: &str) -> String {
 
 #[derive(Default)]
 struct Chat {
+    activo_agente: String,
+    raiz: Option<PathBuf>,
+    cambios: Vec<archivos::CambioPreparado>,
     turnos: Vec<(String, String, bool)>,
     adjuntos: Vec<usize>,
     borrador: String,
 }
 impl Chat {
+    fn propuestas(&mut self, respuesta: &str) -> String {
+        let Some(base) = &self.raiz else {
+            return respuesta.into();
+        };
+        let Ok(datos) = serde_json::from_str::<serde_json::Value>(respuesta) else {
+            return "Actualiza nexus-ai.exe para usar el agente.".into();
+        };
+        let mut resumen = datos["equipo"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .filter_map(|s| s.as_str())
+            .collect::<Vec<_>>()
+            .join("\n");
+        for texto in datos["soluciones"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .filter_map(|s| s.as_str())
+        {
+            let mut cambios = archivos::parsear_cambios(texto);
+            if cambios.is_empty() {
+                let pedido = self.turnos.last().map_or("", |t| t.0.as_str());
+                cambios = bloques_codigo(texto, pedido, &self.activo_agente);
+            }
+            let (listos, errores) = archivos::preparar(base, &cambios);
+            for err in errores {
+                resumen.push_str(&format!("\nOmitido: {err}"));
+            }
+            for cambio in listos {
+                if !self
+                    .cambios
+                    .iter()
+                    .any(|c| c.ruta.eq_ignore_ascii_case(&cambio.ruta))
+                {
+                    self.cambios.push(cambio);
+                }
+            }
+        }
+        if self.cambios.is_empty() {
+            resumen
+                .push_str("\nSin cambios válidos. Prueba con una ruta y una tarea más concreta.\n");
+            resumen.push_str(datos["soluciones"][0].as_str().unwrap_or(""));
+        } else {
+            resumen.push_str(&format!(
+                "\nProyecto: {}\nPor revisar: {}",
+                base.display(),
+                self.cambios
+                    .iter()
+                    .map(|c| c.ruta.as_str())
+                    .collect::<Vec<_>>()
+                    .join(", ")
+            ));
+        }
+        resumen
+    }
     fn contexto(&self, docs: &[Documento]) -> String {
         let limite = 2500 / self.adjuntos.len().max(1);
         self.adjuntos
@@ -343,6 +411,7 @@ impl Sesion {
                 .into(),
         );
         w.set_ocupado(self.pendiente.is_some());
+        w.set_revision(!c.cambios.is_empty());
         let mut mensajes = vec![];
         for (q, a, error) in &c.turnos {
             mensajes.push(MensajeEditor {
@@ -356,6 +425,19 @@ impl Sesion {
                 texto: a.into(),
                 es_usuario: false,
                 es_aviso: *error,
+            });
+        }
+        if let Some(p) = c.cambios.first() {
+            mensajes.push(MensajeEditor {
+                autor: format!(
+                    "{} · {} · {} pendientes",
+                    if p.nuevo { "Crear" } else { "Editar" },
+                    p.ruta,
+                    c.cambios.len()
+                )
+                .into(),
+                texto: format!("ANTES\n{}\n\nDESPUÉS\n{}", p.antes, p.despues).into(),
+                ..Default::default()
             });
         }
         w.set_mensajes(ModelRc::new(VecModel::from(mensajes)));
@@ -425,20 +507,95 @@ impl Sesion {
                 }
             }
             "limpiar" => self.chats[self.chat].adjuntos.clear(),
+            "aceptar" | "omitir" => {
+                let c = &mut self.chats[self.chat];
+                let p = c.cambios.first().ok_or("No hay cambios")?;
+                let base = c.raiz.as_ref().ok_or("Falta proyecto")?;
+                let accion = if a == "aceptar" {
+                    if fs::canonicalize(&self.carpeta).as_ref().ok() != Some(base) {
+                        return Err("Vuelve a la carpeta original para aplicar.".into());
+                    }
+                    let ruta = archivos::ruta_segura(base, &p.ruta).ok_or("Ruta inválida")?;
+                    let abierto = self.docs.iter_mut().find(|d| {
+                        !d.ruta.is_empty() && fs::canonicalize(&d.ruta).is_ok_and(|r| r == ruta)
+                    });
+                    if abierto
+                        .as_ref()
+                        .is_some_and(|d| d.texto != d.original || d.original != p.antes)
+                    {
+                        return Err(
+                            "Hay cambios en la pestaña. Guarda y vuelve a pedir el cambio.".into(),
+                        );
+                    }
+                    archivos::aplicar(base, p)?;
+                    if let Some(d) = abierto {
+                        d.texto = p.despues.clone();
+                        d.original = p.despues.clone();
+                    }
+                    "Guardado"
+                } else {
+                    "Descartado"
+                };
+                let nota = format!("{accion}: {}", p.ruta);
+                c.turnos
+                    .last_mut()
+                    .unwrap()
+                    .1
+                    .push_str(&format!("\n{nota}"));
+                c.cambios.remove(0);
+                w.set_estado(nota.into());
+                self.navegar(self.carpeta.clone())?;
+                self.persistir()?;
+            }
             "enviar" if self.pendiente.is_none() => {
                 let c = &mut self.chats[self.chat];
+                if !c.cambios.is_empty() {
+                    return Err("Revisa los cambios pendientes.".into());
+                }
                 let q = c.borrador.trim().to_owned();
                 if q.is_empty() {
                     return Ok(());
                 }
-                let contexto = c.contexto(&self.docs);
+                let agente = w.get_agente() && !w.get_solo();
+                let mut contexto = c.contexto(&self.docs);
+                c.raiz = None;
+                c.activo_agente.clear();
+                if agente {
+                    if self.carpeta.is_empty() {
+                        return Err("Abre una carpeta para usar el agente.".into());
+                    }
+                    let base = fs::canonicalize(&self.carpeta)
+                        .map_err(|_| "Abre una carpeta para usar el agente.")?;
+                    let lista = archivos::listar_archivos(&base, 40)
+                        .join(", ")
+                        .chars()
+                        .take(500)
+                        .collect::<String>();
+                    let mut activo = String::new();
+                    if let Some((d, rel)) = self.docs.get(self.activo).and_then(|d| {
+                        let path = fs::canonicalize(&d.ruta).ok()?;
+                        Some((d, path.strip_prefix(&base).ok()?.to_owned()))
+                    }) {
+                        c.activo_agente = rel.display().to_string();
+                        activo = format!("Activo: {}\n", rel.display());
+                        if !c.adjuntos.contains(&self.activo) {
+                            activo.extend(d.texto.chars().take(if contexto.is_empty() {
+                                1700
+                            } else {
+                                750
+                            }));
+                        }
+                    }
+                    contexto = format!("{activo}\nArchivos: {lista}\n{contexto}");
+                    c.raiz = Some(base);
+                }
                 let h = c.historial();
                 c.borrador.clear();
                 c.turnos.push((q.clone(), "Generando…".into(), true));
                 self.pendiente = Some(self.chat);
                 let weak = w.as_weak();
                 std::thread::spawn(move || {
-                    let res = consultar_ia(&q, &contexto, &h);
+                    let res = consultar_ia(&q, &contexto, &h, agente);
                     let _ = weak.upgrade_in_event_loop(move |w| {
                         let error = res.is_err();
                         w.invoke_respuesta(res.unwrap_or_else(|e| e).into(), error)
@@ -449,6 +606,56 @@ impl Sesion {
         }
         Ok(())
     }
+}
+fn bloques_codigo(texto: &str, pedido: &str, activo: &str) -> Vec<archivos::CambioArchivo> {
+    let mut bloques = texto.split("```").skip(1);
+    let mut cambios = Vec::new();
+    while let (Some(bloque), Some(_)) = (bloques.next(), bloques.next()) {
+        let Some((cabecera, codigo)) = bloque.split_once('\n') else {
+            continue;
+        };
+        let etiqueta = cabecera.trim();
+        let ext = match etiqueta.to_ascii_lowercase().as_str() {
+            "javascript" | "js" => "js",
+            "typescript" | "ts" => "ts",
+            "python" | "py" => "py",
+            "rust" | "rs" => "rs",
+            "html" => "html",
+            "css" => "css",
+            "java" => "java",
+            "json" => "json",
+            "jsx" => "jsx",
+            "tsx" => "tsx",
+            "sql" => "sql",
+            _ => "",
+        };
+        let ruta = if etiqueta.contains('.') {
+            etiqueta.to_owned()
+        } else if !ext.is_empty() {
+            let fin = format!(".{ext}");
+            pedido
+                .split_whitespace()
+                .map(|p| p.trim_matches(['`', '"', ',', '.', '\'']))
+                .find(|p| p.ends_with(&fin))
+                .or_else(|| activo.ends_with(&fin).then_some(activo))
+                .map(str::to_owned)
+                .unwrap_or_else(|| match ext {
+                    "html" => "index.html".into(),
+                    "css" => "style.css".into(),
+                    _ => format!("main.{ext}"),
+                })
+        } else {
+            continue;
+        };
+        if !codigo.trim().is_empty() {
+            cambios.push(archivos::CambioArchivo {
+                ruta,
+                buscar: String::new(),
+                reemplazar: codigo.into(),
+            });
+        }
+    }
+    cambios
 }
 fn lista(it: impl Iterator<Item = String>) -> ModelRc<SharedString> {
     ModelRc::new(VecModel::from(it.map(Into::into).collect::<Vec<_>>()))
@@ -506,8 +713,13 @@ fn main() -> Result<(), slint::PlatformError> {
         let mut s = s.borrow_mut();
         s.capturar(&w);
         if let Some(i) = s.pendiente.take() {
+            let respuesta = if error {
+                texto.into()
+            } else {
+                s.chats[i].propuestas(texto.as_str())
+            };
             let t = s.chats[i].turnos.last_mut().unwrap();
-            t.1 = texto.into();
+            t.1 = respuesta;
             t.2 = error;
             if let Err(e) = s.persistir() {
                 w.set_estado(e.into())
@@ -538,6 +750,45 @@ mod tests {
     use super::*;
 
     #[test]
+    fn segundo_intento_recupera_boton() {
+        let cambios = bloques_codigo(
+            "```html\n<button>Hola</button>\n```\nTokens generados",
+            "Crea index.html con un botón",
+            "home.js",
+        );
+        assert_eq!(cambios[0].ruta, "index.html");
+        assert!(cambios[0].reemplazar.contains("<button>"));
+        assert!(bloques_codigo("```html\ntruncado", "", "").is_empty());
+    }
+
+    #[test]
+    fn equipo_revisa_y_protege_cambios() {
+        let dir = std::env::temp_dir().join(format!("nx-equipo-{}", std::process::id()));
+        fs::create_dir(&dir).unwrap();
+        let mut chat = Chat {
+            raiz: Some(dir.clone()),
+            ..Default::default()
+        };
+        let propuesta = |ruta: &str, codigo: &str| {
+            serde_json::json!({"cambios":[{"ruta":ruta,"buscar":"","reemplazar":codigo}]})
+                .to_string()
+        };
+        let respuesta = serde_json::json!({"equipo":["PC","Android"],"soluciones":[propuesta("home.js","document.createElement('button')"),propuesta("style.css","button {color:red}"),propuesta("home.js","otro"),propuesta("../fuera.txt","no")]});
+        assert!(chat.propuestas(&respuesta.to_string()).contains("Android"));
+        assert_eq!(chat.cambios.len(), 2);
+        assert!(!dir.join("home.js").exists());
+        archivos::aplicar(&dir, &chat.cambios[0]).unwrap();
+        assert!(fs::read_to_string(dir.join("home.js"))
+            .unwrap()
+            .contains("button"));
+        fs::write(dir.join("style.css"), "manual").unwrap();
+        assert!(archivos::aplicar(&dir, &chat.cambios[1]).is_err());
+        fs::remove_file(dir.join("home.js")).unwrap();
+        fs::remove_file(dir.join("style.css")).unwrap();
+        fs::remove_dir(dir).unwrap();
+    }
+
+    #[test]
     fn leer_y_guardar_archivo_funciona() {
         let ruta = std::env::temp_dir().join(format!("nexus-editor-{}.txt", std::process::id()));
         let ruta_txt = ruta.to_string_lossy().into_owned();
@@ -554,7 +805,7 @@ mod tests {
     #[test]
     fn consulta_ia_falla_con_ejecutable_inexistente() {
         std::env::set_var("NEXUS_AI_EXE", "Z:\\nexus-no-existe.exe");
-        let err = consultar_ia("hola", "", &[]).unwrap_err();
+        let err = consultar_ia("hola", "", &[], false).unwrap_err();
         std::env::remove_var("NEXUS_AI_EXE");
         assert!(!err.is_empty(), "el error debe explicar qué falló");
     }

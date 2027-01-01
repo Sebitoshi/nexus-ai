@@ -111,6 +111,20 @@ pub fn ruta_segura(raiz: &Path, rel: &str) -> Option<PathBuf> {
             return None;
         }
         salida.push(parte);
+        match salida.symlink_metadata() {
+            Ok(m) if m.file_type().is_symlink() || !m.is_file() && !m.is_dir() => return None,
+            Ok(_) => {
+                if !salida
+                    .canonicalize()
+                    .ok()?
+                    .starts_with(raiz.canonicalize().ok()?)
+                {
+                    return None;
+                }
+            }
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
+            Err(_) => return None,
+        }
     }
     if let (Ok(base), Ok(real)) = (raiz.canonicalize(), salida.canonicalize()) {
         if !real.starts_with(&base) {
@@ -442,6 +456,9 @@ pub fn aplicar(raiz: &Path, cambio: &CambioPreparado) -> Result<(), String> {
     } else {
         None
     };
+    if actual.as_deref() != (!cambio.nuevo).then_some(cambio.antes.as_str()) {
+        return Err("El archivo cambió desde la propuesta.".into());
+    }
     let nuevo = if cambio.buscar.is_empty() {
         cambio.reemplazar.clone()
     } else {
@@ -456,7 +473,14 @@ pub fn aplicar(raiz: &Path, cambio: &CambioPreparado) -> Result<(), String> {
     if let Some(padre) = ruta.parent() {
         std::fs::create_dir_all(padre).map_err(|e| e.to_string())?;
     }
-    std::fs::write(&ruta, nuevo).map_err(|e| e.to_string())
+    if cambio.nuevo {
+        use std::io::Write;
+        std::fs::File::create_new(&ruta)
+            .and_then(|mut f| f.write_all(nuevo.as_bytes()))
+            .map_err(|e| e.to_string())
+    } else {
+        std::fs::write(&ruta, nuevo).map_err(|e| e.to_string())
+    }
 }
 
 /// Texto corto para la vista previa de la tarjeta de cambios.
