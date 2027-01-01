@@ -32,6 +32,10 @@ async function pairing(){
     assert(notifications.at(-1).includes(path.basename(__filename)));
     host.motor.ask=async()=>({text:'demo'});
     assert.equal((await peer.chat({q:'hola',history:[]})).text,'demo');
+    const direct=await n.connectKey(local,port,pin,host.code,()=>{});
+    assert.equal((await direct.chat({q:'hola',history:[]})).text,'demo');
+    await assert.rejects(n.connectKey(local,port,'0'.repeat(64),host.code,()=>{}),/huella/);
+    await assert.rejects(n.connectKey(local,port,pin,'x'.repeat(24),()=>{}),/Clave/);
     const stored=fs.readFileSync(path.join(process.env.NX_TEST_STORE,pin+'.token'),'utf8');
     assert(n.permissions(pin,()=>{}).valid('Bearer '+stored));
     const second=await n.connectPeer(local,port,()=>{});

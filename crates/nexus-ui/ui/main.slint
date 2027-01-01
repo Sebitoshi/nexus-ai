@@ -981,6 +981,13 @@ export component MainWindow inherits Window {
     callback usar_nodo(string);
     callback diagnosticar(string);
     in-out property <string> diagnostico;
+    // Conexión manual al anfitrión editando IP/URL, huella SHA-256 y clave
+    in-out property <bool> panel_conexion_manual: false;
+    in-out property <string> manual_url: "";
+    in-out property <string> manual_huella: "";
+    in-out property <string> manual_clave: "";
+    in-out property <string> aviso_manual: "";
+    callback conectar_manual();
 
     callback permiso_lan(string);
     in property <bool> remoto;
@@ -1608,6 +1615,82 @@ export component MainWindow inherits Window {
                         text: root.diagnostico;
                         color: Tema.texto;
                         wrap: word-wrap;
+                    }
+                    HorizontalLayout {
+                        spacing: Tema.espacio_sm;
+
+                        BotonSecundario {
+                            compacto: true;
+                            texto: root.panel_conexion_manual ? "Ocultar conexión manual" : "Conexión manual · editar huella y clave";
+                            pulsado => { root.panel_conexion_manual = !root.panel_conexion_manual; }
+                        }
+                    }
+                    if root.panel_conexion_manual: Tarjeta {
+                        color_borde: Tema.borde_acento;
+
+                        VerticalLayout {
+                            padding-left: 14px;
+                            padding-right: 14px;
+                            padding-top: 12px;
+                            padding-bottom: 12px;
+                            spacing: Tema.espacio_sm;
+                            alignment: start;
+
+                            EtiquetaSeccion { text: "CONEXIÓN MANUAL"; }
+
+                            Text {
+                                text: "Escribe o edita la IP/URL del anfitrión, su huella SHA-256 y la clave de la sesión. Pega la línea que muestra el anfitrión («https://IP:47802 · Clave … · SHA256 …»).";
+                                font-size: 12px;
+                                color: Tema.texto_secundario;
+                                wrap: word-wrap;
+                            }
+
+                            LineEdit {
+                                height: 34px;
+                                text <=> root.manual_url;
+                                placeholder-text: "IP o URL del anfitrión · https://192.168.18.30:47802";
+                            }
+
+                            LineEdit {
+                                height: 34px;
+                                text <=> root.manual_huella;
+                                placeholder-text: "Huella SHA-256 (64 caracteres hex, con o sin dos puntos)";
+                            }
+
+                            LineEdit {
+                                height: 34px;
+                                text <=> root.manual_clave;
+                                placeholder-text: "Clave de la sesión";
+                            }
+
+                            HorizontalLayout {
+                                spacing: Tema.espacio_sm;
+
+                                BotonPrimario {
+                                    texto: "Conectar";
+                                    habilitado: root.manual_url != "" && root.manual_huella != "" && root.manual_clave != "" && !root.servicio_activo;
+                                    pulsado => { root.conectar_manual(); }
+                                }
+
+                                BotonSecundario {
+                                    compacto: true;
+                                    texto: "Limpiar";
+                                    pulsado => {
+                                        root.manual_url = "";
+                                        root.manual_huella = "";
+                                        root.manual_clave = "";
+                                        root.aviso_manual = "";
+                                    }
+                                }
+                            }
+
+                            if root.aviso_manual != "": Text {
+                                text: root.aviso_manual;
+                                font-size: 12px;
+                                color: Tema.acento;
+                                wrap: word-wrap;
+                            }
+                        }
                     }
                     if root.mapa && root.equipos.length > 0: Rectangle {
                         height: root.alto;

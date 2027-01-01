@@ -497,6 +497,8 @@ fn opciones_red(
     };
     Ok(nexus_platform::OpcionesRed {
         remoto: None,
+        clave: String::new(),
+        huella: String::new(),
         modelo,
         cpu,
         ram_mb,
@@ -504,6 +506,63 @@ fn opciones_red(
         pares: w.get_pares_rpc().to_string(),
         pagina: nexus_ui::MOVIL,
     })
+}
+
+/// Valida los datos de conexión manual al anfitrión (IP/URL, huella SHA-256 y clave).
+fn parsear_conexion_manual(
+    url: &str,
+    huella: &str,
+    clave: &str,
+) -> Result<(std::net::Ipv4Addr, String, String), String> {
+    let limpio = url.trim();
+    if limpio.is_empty() {
+        return Err("Escribe la IP o URL del anfitrión.".into());
+    }
+    let sin_esquema = limpio
+        .strip_prefix("https://")
+        .or_else(|| limpio.strip_prefix("http://"))
+        .unwrap_or(limpio);
+    let sin_ruta = sin_esquema.split('/').next().unwrap_or("").trim();
+    let (host, puerto) = match sin_ruta.rsplit_once(':') {
+        Some((h, p)) => (h, Some(p)),
+        None => (sin_ruta, None),
+    };
+    if let Some(p) = puerto {
+        if p != "47802" {
+            return Err("El chat de NEXUS usa el puerto 47802.".into());
+        }
+    }
+    let ip: std::net::Ipv4Addr = host
+        .parse()
+        .map_err(|_| "Escribe una IP IPv4 válida, por ejemplo 192.168.18.30.".to_string())?;
+    if !ip.is_private() {
+        return Err(
+            "Usa una IP privada de la red local (192.168.x.x, 10.x.x.x o 172.16 a 172.31.x.x)."
+                .into(),
+        );
+    }
+    let normal_huella: String = huella
+        .chars()
+        .filter(|c| !c.is_whitespace() && *c != ':')
+        .collect::<String>()
+        .to_ascii_uppercase();
+    if normal_huella.len() != 64 || !normal_huella.chars().all(|c| c.is_ascii_hexdigit()) {
+        return Err(
+            "La huella SHA-256 debe tener 64 caracteres hexadecimales (puedes pegarla con o sin dos puntos)."
+                .into(),
+        );
+    }
+    let normal_clave = clave.trim().to_string();
+    if !(16..=64).contains(&normal_clave.len())
+        || !normal_clave
+            .chars()
+            .all(|c| c.is_ascii_alphanumeric() || c == '_' || c == '-')
+    {
+        return Err(
+            "La clave de la sesión no es válida. Cópiala tal cual la muestra el anfitrión.".into(),
+        );
+    }
+    Ok((ip, normal_huella, normal_clave))
 }
 
 type RespuestaRed = (String, Option<(usize, usize)>);
@@ -595,7 +654,7 @@ fn conectar_red(w: &MainWindow, estado: &Arc<Mutex<EstadoAplicacion>>) {
     let weak = w.as_weak();
     let estado = Arc::clone(estado);
     let permisos = Arc::clone(&estado);
-    let iniciar = move |anfitrion: bool, remoto: Option<std::net::Ipv4Addr>| {
+    let iniciar = move |anfitrion: bool, remoto: Option<(std::net::Ipv4Addr, String, String)>| {
         let Some(w) = weak.upgrade() else { return };
         let mut guard = candado(&estado);
         if guard.servicio.is_some() {
@@ -609,12 +668,14 @@ fn conectar_red(w: &MainWindow, estado: &Arc<Mutex<EstadoAplicacion>>) {
         if w.get_generando() {
             return;
         }
-        let opciones = if let Some(ip) = remoto {
+        let opciones = if let Some((ip, huella, clave)) = remoto.clone() {
             if !ip.is_private() {
                 return;
             }
             Ok(nexus_platform::OpcionesRed {
                 remoto: Some(ip),
+                clave,
+                huella,
                 modelo: None,
                 cpu: 0,
                 ram_mb: 0,
@@ -691,6 +752,7 @@ fn conectar_red(w: &MainWindow, estado: &Arc<Mutex<EstadoAplicacion>>) {
                 std::thread::sleep(Duration::from_secs(2));
             });
         }
+        let es_remoto = remoto.is_some();
         let destino = w.as_weak();
         let control = Arc::clone(&estado);
         std::thread::spawn(move || {
@@ -744,7 +806,16 @@ fn conectar_red(w: &MainWindow, estado: &Arc<Mutex<EstadoAplicacion>>) {
                                 format!("Conectado a {modelo}. El anfitrión procesa este chat.")
                                     .into(),
                             );
+                            if w.get_ver_equipos() {
+                                w.set_ver_equipos(false);
+                                w.set_ver_actualizaciones(false);
+                                w.set_ver_chat(true);
+                            }
+                            w.set_aviso_manual("".into());
                         } else {
+                            if w.get_remoto() && !w.get_listo_lan() {
+                                w.set_aviso_manual(linea.clone().into());
+                            }
                             w.set_acceso_red(linea.into());
                         }
                     }
@@ -758,6 +829,11 @@ fn conectar_red(w: &MainWindow, estado: &Arc<Mutex<EstadoAplicacion>>) {
                     if ultimo.is_empty() || ultimo.contains('/') {
                         ultimo = "Servicio detenido. Comprueba la red y los componentes.".into();
                     }
+                    if es_remoto {
+                        w.set_aviso_manual(ultimo.clone().into());
+                        w.set_ver_equipos(true);
+                        w.set_ver_chat(false);
+                    }
                     w.set_acceso_red(ultimo.into());
                 }
             });
@@ -765,6 +841,7 @@ fn conectar_red(w: &MainWindow, estado: &Arc<Mutex<EstadoAplicacion>>) {
     };
     let accion = iniciar.clone();
     w.on_compartir_ia(move |host| accion(host, None));
+    let accion_manual = iniciar.clone();
     let weak = w.as_weak();
     w.on_usar_nodo(move |direccion| {
         let Some(w) = weak.upgrade() else { return };
@@ -779,7 +856,29 @@ fn conectar_red(w: &MainWindow, estado: &Arc<Mutex<EstadoAplicacion>>) {
             w.set_ver_actualizaciones(false);
             w.set_ver_chat(true);
             w.set_panel_red(true);
-            iniciar(false, Some(*addr.ip()));
+            iniciar(false, Some((*addr.ip(), String::new(), String::new())));
+        }
+    });
+    let weak = w.as_weak();
+    w.on_conectar_manual(move || {
+        let Some(w) = weak.upgrade() else { return };
+        if w.get_servicio_activo() || w.get_generando() || w.get_descargando() {
+            w.set_aviso_manual(
+                "Desconecta o espera a que termine la tarea actual antes de conectar.".into(),
+            );
+            return;
+        }
+        match parsear_conexion_manual(
+            &w.get_manual_url(),
+            &w.get_manual_huella(),
+            &w.get_manual_clave(),
+        ) {
+            Ok((ip, huella, clave)) => {
+                w.set_aviso_manual("Conectando con la huella y la clave indicadas…".into());
+                w.set_panel_red(true);
+                accion_manual(false, Some((ip, huella, clave)));
+            }
+            Err(mensaje) => w.set_aviso_manual(mensaje.into()),
         }
     });
     let weak = w.as_weak();
@@ -1114,6 +1213,30 @@ fn respuesta_red_extrae_los_tokens_de_salida() {
 }
 
 #[test]
+fn conexion_manual_valida_url_huella_y_clave() {
+    let huella = ["6ADF6A10"; 8].join(":");
+    let (ip, normalizada, clave) = parsear_conexion_manual(
+        "https://192.168.18.30:47802",
+        &huella,
+        "TaKnFBnigZVmCw2QIESjaFBC",
+    )
+    .unwrap();
+    assert_eq!(ip.to_string(), "192.168.18.30");
+    assert_eq!(normalizada, "6ADF6A10".repeat(8));
+    assert_eq!(clave, "TaKnFBnigZVmCw2QIESjaFBC");
+    assert!(parsear_conexion_manual("192.168.18.30", &huella, "TaKnFBnigZVmCw2QIESjaFBC").is_ok());
+    assert!(parsear_conexion_manual("8.8.8.8", &huella, "TaKnFBnigZVmCw2QIESjaFBC").is_err());
+    assert!(parsear_conexion_manual(
+        "https://192.168.18.30:47803",
+        &huella,
+        "TaKnFBnigZVmCw2QIESjaFBC"
+    )
+    .is_err());
+    assert!(parsear_conexion_manual("192.168.18.30", "ABC", "TaKnFBnigZVmCw2QIESjaFBC").is_err());
+    assert!(parsear_conexion_manual("192.168.18.30", &huella, "corta").is_err());
+}
+
+#[test]
 fn consulta_acepta_un_limite_de_tokens_acotado() {
     assert_eq!(max_tokens_consulta(r#"{"q":"x","max_tokens":900}"#), 900);
     assert_eq!(max_tokens_consulta(r#"{"q":"x","max_tokens":99999}"#), 1200);
@@ -1238,6 +1361,11 @@ pub(crate) fn conectar_ventana_con_almacen(
     window.set_panel_archivos(false);
     window.set_carpeta_trabajo(cargar_carpeta_trabajo().unwrap_or_default().into());
     window.set_aviso_archivos("".into());
+    window.set_panel_conexion_manual(false);
+    window.set_manual_url("".into());
+    window.set_manual_huella("".into());
+    window.set_manual_clave("".into());
+    window.set_aviso_manual("".into());
     aplicar_cambios_ui(window, &[]);
     window.set_autorizado(autorizado);
     aplicar_modo_ventana(window, modo);

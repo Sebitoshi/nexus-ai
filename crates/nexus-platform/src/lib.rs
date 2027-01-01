@@ -10,6 +10,10 @@
 mod desconocido;
 pub struct OpcionesRed {
     pub remoto: Option<std::net::Ipv4Addr>,
+    /// Clave de la sesión del anfitrión para conexión manual directa (vacía = emparejamiento).
+    pub clave: String,
+    /// Huella SHA-256 esperada del certificado del anfitrión (64 hex; vacía = descubrir).
+    pub huella: String,
     pub modelo: Option<PathBuf>,
     pub cpu: usize,
     pub ram_mb: u64,

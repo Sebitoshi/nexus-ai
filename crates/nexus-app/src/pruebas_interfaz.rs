@@ -461,3 +461,17 @@ fn chat_permite_mas_tokens_y_muestra_cambios_propuestos() {
         "web/index.html"
     );
 }
+
+#[test]
+fn conexion_manual_permite_editar_huella_y_clave() {
+    let w = ventana_de_prueba();
+    w.set_ver_equipos(true);
+    elemento(&w, "Conexión manual · editar huella y clave").invoke_accessible_default_action();
+    assert!(w.get_panel_conexion_manual());
+    assert!(hay_texto(&w, "CONEXIÓN MANUAL"));
+    w.set_manual_url("https://192.168.18.30:47802".into());
+    w.set_manual_huella("AA".repeat(32).into());
+    w.set_manual_clave("TaKnFBnigZVmCw2QIESjaFBC".into());
+    assert_eq!(w.get_manual_url(), "https://192.168.18.30:47802");
+    assert_eq!(w.get_manual_clave(), "TaKnFBnigZVmCw2QIESjaFBC");
+}

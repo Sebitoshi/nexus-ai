@@ -252,7 +252,7 @@ function discoverPin(host,port){
     s.on('error',reject);
   });
 }
-function remoteRequest(host,port,pin,route,headers,body){
+function remoteRequest(host,port,pin,route,headers,body,method='POST'){
   return new Promise((resolve,reject)=>{
     const socket=tls.connect({host,port,rejectUnauthorized:false,minVersion:'TLSv1.2'},()=>{
       if(socket.getPeerCertificate().fingerprint256?.replaceAll(':','')!==pin){
@@ -261,7 +261,7 @@ function remoteRequest(host,port,pin,route,headers,body){
       const agent=new https.Agent({keepAlive:false});
       agent.createConnection=()=>socket;
       const raw=body?Buffer.from(JSON.stringify(body)):Buffer.alloc(0);
-      const req=https.request({agent,host,port,path:route,method:'POST',
+      const req=https.request({agent,host,port,path:route,method,
         headers:{...headers,'Content-Type':'application/json','Content-Length':raw.length}},res=>{
         let data='';res.setEncoding('utf8');
         res.on('data',part=>{data+=part;if(data.length>262144)res.destroy(Error('Respuesta demasiado larga'));});
@@ -273,6 +273,30 @@ function remoteRequest(host,port,pin,route,headers,body){
     socket.setTimeout(body?180000:6000,()=>socket.destroy(Error('Tiempo agotado')));
     socket.on('error',reject);
   });
+}
+// Conexión manual: el usuario escribe la huella SHA-256 y la clave de la sesión del anfitrión.
+async function connectKey(host,port=47802,pin,key,notify=report){
+  if(!privateIP(host)&&!(config.NX_TEST&&host===loop))throw Error('Usa una IP privada');
+  const huella=String(pin||'').replaceAll(':','').replace(/\s/g,'').toUpperCase();
+  if(!/^[A-F0-9]{64}$/.test(huella))throw Error('La huella debe tener 64 caracteres hexadecimales');
+  const clave=String(key||'').trim();
+  if(!/^[\w-]{16,64}$/.test(clave))throw Error('La clave no es válida');
+  let r;
+  try{
+    r=await remoteRequest(host,port,huella,'/modelos',{Authorization:'Bearer '+clave},null,'GET');
+  }catch(e){
+    if(e.message==='Cambió la identidad del equipo')throw Error('La huella no coincide con el anfitrión');
+    throw Error(e.message||'No se pudo conectar');
+  }
+  if(r.status===403)throw Error('Clave incorrecta o caducada');
+  if(r.status!==200||typeof r.data.activo!=='string')throw Error(r.data&&r.data.error?r.data.error:'El anfitrión no respondió como NEXUS');
+  notify('READY|'+host+' · '+String(r.data.activo).replace(/[\x00-\x1f]/g,' ').slice(0,96));
+  return {chat:async body=>{
+    const result=await remoteRequest(host,port,huella,'/chat',{Authorization:'Bearer '+clave},body);
+    if(result.status===403)return {error:'Clave incorrecta o caducada'};
+    if(typeof result.data.text!=='string')return {error:result.data.error||'El modelo no está disponible'};
+    return result.data;
+  }};
 }
 async function connectPeer(host,port=47802,notify=report){
   if(!privateIP(host)&&!(config.NX_TEST&&host===loop))throw Error('Usa una IP privada');
@@ -359,7 +383,7 @@ async function main(html){
       }catch{report('Servicio detenido por límite de RAM o fallo de medición');stop()}
     },4000);
   }
-  if(config.NX_REMOTE)return connectPeer(config.NX_REMOTE);
+  if(config.NX_REMOTE)return config.NX_REMOTE_KEY?connectKey(config.NX_REMOTE,47802,config.NX_REMOTE_PIN,config.NX_REMOTE_KEY):connectPeer(config.NX_REMOTE);
   if(!ip)throw Error('Conecta el equipo a una LAN privada');
   if(config.NX_MODEL)return serve(ip,47802,config.NX_MODEL,config.NX_PEERS.split(',').map(x=>x.trim()).filter(Boolean).slice(0,4),html);
   else await worker(ip,47803);
@@ -368,7 +392,7 @@ if(config.NX_MODULE==='search'){
   let q='';process.stdin.setEncoding('utf8');
   process.stdin.on('data',c=>q+=c);
   process.stdin.on('end',()=>buscar(q).then(items=>console.log(JSON.stringify(items))).catch(()=>console.log('[]')));
-}else if(config.NX_MODULE==='test')module.exports={connectPeer,permissions,digest,remoteRequest,serve,worker,engine,stop,wiki,buscar,messages,certificate,children};
+}else if(config.NX_MODULE==='test')module.exports={connectPeer,connectKey,permissions,digest,remoteRequest,serve,worker,engine,stop,wiki,buscar,messages,certificate,children};
 else {
   process.stdin.once('end',stop);
   process.stdin.on('error',stop);

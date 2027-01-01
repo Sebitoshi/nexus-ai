@@ -110,6 +110,8 @@ impl Plataforma for Windows {
                 "NX_REMOTE",
                 opciones.remoto.map(|ip| ip.to_string()).unwrap_or_default(),
             )
+            .env("NX_REMOTE_KEY", &opciones.clave)
+            .env("NX_REMOTE_PIN", &opciones.huella)
             .env("NX_TOOLS", &dir)
             .env("NX_OPENSSL", ssl)
             .env("NX_MODEL", opciones.modelo.unwrap_or_default())
