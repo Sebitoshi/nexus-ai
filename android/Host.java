@@ -22,7 +22,9 @@ final class Host {
         void onError(String message);
     }
 
-    private static final String ALIAS = "nexus-host";
+    // Los permisos de una clave existente no cambian al actualizar la app.
+    private static final String ALIAS = "nexus-host-tls-v2";
+    volatile String estadoTls = "Sin iniciar";
     private final Activity activity;
     private volatile Process process;
     private volatile SSLServerSocket server;
@@ -136,6 +138,19 @@ final class Host {
             acceptThread = new Thread(this::acceptLoop, "nexus-host");
             acceptThread.setDaemon(true);
             acceptThread.start();
+            estadoTls = "Comprobando conexión segura";
+            listener.onProgress(estadoTls);
+            try (SSLSocket prueba = (SSLSocket) Main.contextoPc(fingerprint).getSocketFactory().createSocket()) {
+                prueba.connect(new InetSocketAddress(bind, bound), 4000);
+                prueba.setSoTimeout(5000);
+                prueba.startHandshake();
+                estadoTls = !lan ? "Solo en este celular. Conecta el Wi-Fi y reinicia la IA."
+                    : bound != 47802 ? "Puerto 47802 ocupado. Reinicia el alojamiento para recibir solicitudes."
+                    : "TLS verificado en el celular · esperando solicitudes";
+            } catch (Exception fallo) {
+                estadoTls = "Falló la prueba TLS local: " + fallo.getClass().getSimpleName();
+                throw new IOException(estadoTls, fallo);
+            }
             if (cancelled) throw new IOException("Inicio cancelado.");
             String info = "IA local activa · " + model.getName() + "\n"
                 + "En otros equipos: " + url + "\n"
@@ -154,7 +169,6 @@ final class Host {
     void stop() {
         synchronized(this) { active = false; revoke(); }
         cancelled = true;
-        active = false;
         if (server != null) {
             try {
                 server.close();
@@ -315,6 +329,7 @@ final class Host {
         lastId = id;
         lastAddress = address;
         lastCode = Lan.code(fingerprint, id);
+        estadoTls = "Solicitud recibida desde " + address;
         notificarSolicitud(id, lastCode, address);
         final String code = lastCode;
         activity.runOnUiThread(() -> mostrarDialogo(id, code, address));
@@ -353,7 +368,12 @@ final class Host {
 
     private void handle(SSLSocket socket) throws Exception {
         socket.setSoTimeout(15000);
-        socket.startHandshake();
+        try {
+            socket.startHandshake();
+        } catch (IOException fallo) {
+            estadoTls = "Falló la conexión TLS antes de recibir la solicitud: " + fallo.getClass().getSimpleName();
+            throw fallo;
+        }
         InputStream in = socket.getInputStream();
         OutputStream out = socket.getOutputStream();
         byte[] raw = new byte[16384];
@@ -596,7 +616,8 @@ final class Host {
             KeyPairGenerator generator = KeyPairGenerator.getInstance("EC", "AndroidKeyStore");
             generator.initialize(new KeyGenParameterSpec.Builder(ALIAS,
                 KeyProperties.PURPOSE_SIGN | KeyProperties.PURPOSE_VERIFY)
-                .setDigests(KeyProperties.DIGEST_SHA256, KeyProperties.DIGEST_SHA384, KeyProperties.DIGEST_SHA512)
+                // TLS firma el resumen ya calculado por el proveedor.
+                .setDigests(KeyProperties.DIGEST_NONE, KeyProperties.DIGEST_SHA256, KeyProperties.DIGEST_SHA384, KeyProperties.DIGEST_SHA512)
                 .build());
             generator.generateKeyPair();
         }

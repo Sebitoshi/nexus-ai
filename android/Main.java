@@ -744,6 +744,7 @@ public class Main extends Activity {
             InetAddress ip = localWifiAddress();
             String info = (ip == null ? "Sin IPv4 privada" : ip.getHostAddress())
                 + "\nUDP 47801 · " + (lanSocket != null ? "Escuchando" : "Reconectando")
+                + "\nAnfitrión · " + anfitrion.estadoTls
                 + "\nChat 47802 · " + (pcConectado ? "Conectado" : "Sin conexión")
                 + "\nNodo 47803 · " + (nodoRed == null ? "Detenido" : "Activo")
                 + "\n" + prefs().getString("ultimoFallo", "Sin fallos de vinculación registrados");
@@ -1148,7 +1149,7 @@ public class Main extends Activity {
             && v[2].matches("[\\w-]{24}|[\\w-]{32}");
     }
 
-    SSLContext contextoPc(final String hash) throws Exception {
+    static SSLContext contextoPc(final String hash) throws Exception {
         SSLContext tls = SSLContext.getInstance("TLS");
         tls.init(null, new TrustManager[]{new X509TrustManager() {
             public X509Certificate[] getAcceptedIssuers() { return new X509Certificate[0]; }
@@ -1559,7 +1560,7 @@ public class Main extends Activity {
                     botonHost.setEnabled(true);
                     botonHost.setAlpha(1f);
                     botonHost.setText("Detener IA en el celular");
-                    hostEstado.setText("Modelo activo · " + anfitrion.getModelName() + "\nToca aquí para consultar el acceso manual al navegador.");
+                    hostEstado.setText("Modelo activo · " + anfitrion.getModelName() + "\n" + anfitrion.estadoTls + "\nToca aquí para consultar el acceso manual al navegador.");
                     hostEstado.setOnClickListener(v -> {
                         if (anfitrion.isActive()) new AlertDialog.Builder(Main.this)
                             .setTitle("Acceso manual al navegador").setMessage(info)
