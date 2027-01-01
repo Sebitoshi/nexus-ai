@@ -452,6 +452,7 @@ public class Main extends Activity {
         botonAportar = boton("Aportar recursos a la red", false, v -> aportarRecursos());
         addFull(inner, botonAportar);
 
+        actualizador = new Actualizador(this, inner);
         seccion(inner, "LAN y VS Code");
         nota(inner, "Para ver los equipos de tu Wi-Fi y mostrarte en la red abre la pestaña LAN. El chat con VS Code se conecta desde el NEXUS AI del PC (Chat → Conectar VS Code).");
         addFull(inner, boton("Abrir LAN y equipos", false, v -> mostrarTab(2)));
@@ -1496,12 +1497,16 @@ public class Main extends Activity {
         sender.start();
     }
 
+    Actualizador actualizador;
+
     @Override protected void onStart() {
         super.onStart();
+        actualizador.inicio();
         iniciarReceptorLan();
     }
 
     @Override protected void onStop() {
+        actualizador.visible = false;
         intento++;
         vinculando = false;
         detenerReceptorLan();

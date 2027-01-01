@@ -237,6 +237,8 @@ El proyecto está organizado en Cargo Workspaces (`crates/`). Los comandos se ej
 - 2026-12-30 — Modos de participación activos en caliente, catálogo de 4 IA en PC y Android, y aporte de recursos del celular a la LAN sin códigos (`android/NodoRed.java`, protocolo v1 en el puerto 47803). La IA en LAN ya no exige «Iniciar nodo»: el PC anuncia el modelo mientras aloja y el celular tiene «Activar LAN» opcional. `cargo check/test/fmt/clippy` pasan; APK compilado y prueba cruzada Java↔Rust de recursos y tareas pasan. Falta probar en teléfono físico y Wi-Fi real.
 - 2026-12-31 — Editor de código con diseño estilo Freebuff adaptado (`crates/nexus-editor/ui/editor.slint`), conectado a la IA local por `nexus-ai --consulta`. Se prueba «Compartir IA» en el PC: el servicio queda «Modelo disponible en la LAN» y el chat responde con Qwen 2.5 0.5B. Se sube Android a 0.2.0-beta.5 (código 7), se reconstruye `target/Nexus-Android-LAN.apk` (12 317 905 bytes, SHA-256 `165506a452dc759d48e49a88400e24a9bae612c4e1101d6e751bede60e93ae0b`) y se publica la release `v0.2.0-beta.5` (pre-release) con el APK. Falta probar en teléfono físico.
 
+- 2027-01-01 — NEXUS AI Mobile beta 6 inicia una línea Android con firma persistente y búsqueda y descarga opcionales desde GitHub Releases. Ver android/AGENTS.md.
+
 ## 7. Cómo se pide un cambio (para quien trabaja aquí)
 
 1. Leer este archivo y el `AGENTS.md` de la carpeta afectada.

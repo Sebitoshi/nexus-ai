@@ -4,6 +4,7 @@
 
 # Entorno
 .env
+/.nexus-release.p12
 
 # Herramientas locales
 .freebuff/
