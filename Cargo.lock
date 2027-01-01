@@ -2870,6 +2870,7 @@ dependencies = [
 name = "nexus-editor"
 version = "0.1.0"
 dependencies = [
+ "i-slint-backend-testing",
  "serde_json",
  "slint",
  "slint-build",

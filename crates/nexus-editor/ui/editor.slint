@@ -8,17 +8,17 @@ export struct MensajeEditor {
 }
 
 // Paleta inspirada en Freebuff (tema oscuro con acento verde lima).
-global TemaEditor {
+global Tema {
     out property <color> fondo: #0b0d10;
     out property <color> superficie: #202327;
     out property <color> superficie_alt: #15181d;
     out property <color> superficie_hover: #334155;
     out property <color> borde: #536175;
     out property <color> borde_suave: #2a303a;
-    out property <color> primario: #9efc62;
+    out property <color> primario: #55d8fa;
     out property <color> primario_texto: #0b0d10;
-    out property <color> primario_fondo: #9efc6218;
-    out property <color> primario_borde: #9efc6266;
+    out property <color> primario_fondo: #55d8fa18;
+    out property <color> primario_borde: #55d8fa66;
     out property <color> secundario: #a3aed0;
     out property <color> texto: #f1f5f9;
     out property <color> texto_secundario: #acb3bf;
@@ -40,15 +40,15 @@ component BotonEditor inherits Rectangle {
     callback pulsado();
 
     height: 32px;
-    border-radius: TemaEditor.radio_sm;
+    border-radius: Tema.radio_sm;
     background: !root.habilitado
-        ? TemaEditor.superficie_alt
+        ? Tema.superficie_alt
         : root.principal
-            ? (area.pressed ? #7ed64e : area.has-hover ? #b4ff85 : TemaEditor.primario)
-            : (area.pressed ? TemaEditor.superficie_hover : area.has-hover ? #2b323d : TemaEditor.superficie);
+            ? (area.pressed ? Tema.primario : area.has-hover ? Tema.primario : Tema.primario)
+            : (area.pressed ? Tema.superficie_hover : area.has-hover ? Tema.superficie_hover : Tema.superficie);
     border-width: 1px;
     border-color: root.principal ? transparent
-        : root.habilitado ? TemaEditor.borde : TemaEditor.borde_suave;
+        : root.habilitado ? Tema.borde : Tema.borde_suave;
 
     accessible-role: button;
     accessible-label: root.texto;
@@ -68,9 +68,9 @@ component BotonEditor inherits Rectangle {
             font-size: 12px;
             font-weight: 700;
             font-family: "Cascadia Mono";
-            color: !root.habilitado ? TemaEditor.texto_tenue
-                : root.principal ? TemaEditor.primario_texto
-                : TemaEditor.texto;
+            color: !root.habilitado ? Tema.texto_tenue
+                : root.principal ? Tema.primario_texto
+                : Tema.texto;
             horizontal-alignment: center;
             vertical-alignment: center;
         }
@@ -83,465 +83,494 @@ component BotonEditor inherits Rectangle {
     }
 }
 
-component InsigniaEditor inherits Rectangle {
-    in property <string> texto;
-    in property <color> color_punto;
-    in property <color> color_texto;
-    in property <color> color_fondo;
-    in property <color> color_borde;
 
+component Label inherits Text  {
+    color: Tema.texto_secundario;
+    font-size: 13px;
+    overflow: elide;
+    vertical-alignment: center;
+}
+
+component Heading inherits Label  {
+    font-size: 11px;
+    font-weight: 700;
+    letter-spacing: 1px;
     height: 24px;
-    border-radius: TemaEditor.radio_sm;
-    background: root.color_fondo;
-    border-width: 1px;
-    border-color: root.color_borde;
+}
 
-    HorizontalLayout {
-        padding-left: 8px;
-        padding-right: 8px;
-        spacing: 6px;
-        alignment: center;
-        Rectangle {
-            width: 6px;
-            height: 6px;
-            border-radius: 3px;
-            background: root.color_punto;
-            y: (parent.height - self.height) / 2;
-        }
-        Text {
-            text: root.texto;
-            font-size: 11px;
-            font-weight: 600;
-            font-family: "Cascadia Mono";
-            color: root.color_texto;
-            vertical-alignment: center;
+component Item inherits Rectangle  {
+    in property <string> titulo;
+    in property <bool> marcado;
+    callback click();
+    height: 32px;
+    border-radius: 6px;
+    background: marcado ? Tema.primario_fondo : touch.has-hover ? Tema.superficie_hover : transparent;
+    accessible-role: button;
+    accessible-label: titulo;
+    accessible-enabled: true;
+    accessible-action-default =>  {
+        root.click();
+    }
+    Label  {
+        x: 9px;
+        width: parent.width - 18px;
+        height: parent.height;
+        text: root.titulo;
+        color: root.marcado ? Tema.primario : Tema.texto;
+    }
+    touch := TouchArea  {
+        mouse-cursor: pointer;
+        clicked =>  {
+            root.click();
         }
     }
 }
 
-export component EditorWindow inherits Window {
-    title: "NEXUS Editor";
-    preferred-width: 1180px;
-    preferred-height: 760px;
-    min-width: 860px;
-    min-height: 580px;
-    background: TemaEditor.fondo;
-    default-font-size: 13px;
-
-    init => {
+export component EditorWindow inherits Window  {
+    title: "NEXUS  /  Editor";
+    preferred-width: 1360px;
+    preferred-height: 830px;
+    min-width: 1010px;
+    min-height: 650px;
+    background: Tema.fondo;
+    init =>  {
         Palette.color-scheme = ColorScheme.dark;
     }
-
-    in-out property <string> ruta_archivo: "";
-    in-out property <string> codigo: "";
-    in-out property <bool> modificado: false;
-    in-out property <string> estado: "Listo";
-    in-out property <string> pregunta: "";
-    in-out property <bool> generando: false;
-    in-out property <bool> ia_disponible: false;
-    in-out property <string> ia_estado: "IA local";
-    in-out property <string> ultima_respuesta: "";
+    in-out property <[string]> proyectos;
+    in-out property <[string]> entradas;
+    in-out property <[string]> tabs;
+    in-out property <[string]> titulos;
     in-out property <[MensajeEditor]> mensajes;
-
-    callback abrir();
-    callback guardar();
-    callback nuevo();
-    callback enviar_ia(string);
-    callback aplicar_respuesta();
-
-    VerticalLayout {
-        spacing: 0px;
-
-        // Cabecera tipo terminal, inspirada en Freebuff
-        Rectangle {
-            height: 52px;
-            background: TemaEditor.fondo;
-
-            HorizontalLayout {
-                padding-left: 16px;
-                padding-right: 16px;
-                spacing: 10px;
-
-                Rectangle {
-                    width: 10px;
-                    height: 10px;
-                    background: TemaEditor.primario;
-                    y: (parent.height - self.height) / 2;
+    in-out property <string> carpeta;
+    in-out property <string> buscar;
+    in-out property <string> ruta;
+    in-out property <string> codigo;
+    in-out property <string> estado: "Listo";
+    in-out property <string> pregunta;
+    in-out property <string> contexto;
+    in-out property <int> activo;
+    in-out property <int> chat;
+    in-out property <bool> ocupado;
+    in-out property <bool> adjunto;
+    in-out property <bool> aplicable;
+    in-out property <bool> sucio;
+    in-out property <bool> solo;
+    private property <bool> confirmar;
+    callback accion(string,int);
+    callback respuesta(string,bool);
+    function hacer(a:string,i:int) {
+        root.confirmar=false;
+        root.accion(a,i);
+    }
+    function enviar() {
+        if !root.ocupado && root.pregunta!=""  {
+            root.hacer("enviar",0);
+        }
+    }
+    VerticalLayout  {
+        x:0px;
+        y:0px;
+        width:root.width;
+        height:root.height;
+        spacing: 1px;
+        Rectangle  {
+            height: 58px;
+            background:Tema.superficie_alt;
+            HorizontalLayout  {
+                padding:12px;
+                spacing:10px;
+                Rectangle  {
+                    width:34px;
+                    border-radius:9px;
+                    background:Tema.primario;
+                    Text  {
+                        text:"N";
+                        color:Tema.fondo;
+                        font-weight:900;
+                        font-size:21px;
+                        horizontal-alignment:center;
+                        vertical-alignment:center;
+                    }
                 }
-
-                Text {
-                    text: "NEXUS";
-                    font-size: 16px;
-                    font-weight: 800;
-                    font-family: "Cascadia Mono";
-                    color: TemaEditor.texto;
-                    vertical-alignment: center;
+                Label  {
+                    text:"NEXUS";
+                    font-size:16px;
+                    font-weight:800;
+                    color:Tema.texto;
+                    min-width:74px;
                 }
-
-                Text {
-                    text: "editor con IA local";
-                    font-size: 12px;
-                    font-family: "Cascadia Mono";
-                    color: TemaEditor.texto_tenue;
-                    vertical-alignment: center;
-                    horizontal-stretch: 1;
+                Label  {
+                    text:"/   Editor";
+                    horizontal-stretch:1;
                 }
-
-                Text {
-                    text: root.modificado ? "● sin guardar" : "sin cambios";
-                    font-size: 11px;
-                    font-family: "Cascadia Mono";
-                    color: root.modificado ? TemaEditor.aviso : TemaEditor.texto_tenue;
-                    vertical-alignment: center;
+                if !root.solo: LineEdit  {
+                    preferred-width:300px;
+                    placeholder-text:"Ruta de archivo o carpeta + Enter";
+                    text <=> root.buscar;
+                    accepted(_) =>  {
+                        root.hacer("ruta",0);
+                    }
                 }
-
-                InsigniaEditor {
-                    y: (parent.height - self.height) / 2;
-                    texto: root.ia_estado;
-                    color_punto: root.ia_disponible ? TemaEditor.primario : TemaEditor.aviso;
-                    color_texto: root.ia_disponible ? TemaEditor.primario : TemaEditor.aviso;
-                    color_fondo: root.ia_disponible ? TemaEditor.primario_fondo : TemaEditor.aviso_fondo;
-                    color_borde: root.ia_disponible ? TemaEditor.primario_borde : TemaEditor.aviso_borde;
+                if !root.solo: BotonEditor  {
+                    texto:"Abrir archivos";
+                    pulsado=> {
+                        root.hacer("abrir",0);
+                    }
+                }
+                BotonEditor  {
+                    texto:root.solo?"Volver al editor":"Solo chat";
+                    pulsado=> {
+                        root.solo=!root.solo;
+                    }
+                }
+                BotonEditor  {
+                    texto:"+ Nuevo chat";
+                    principal:true;
+                    pulsado=> {
+                        root.hacer("crear",0);
+                    }
                 }
             }
         }
-
-        Rectangle {
-            height: 1px;
-            background: TemaEditor.borde_suave;
-        }
-
-        // Barra de archivo
-        Rectangle {
-            height: 48px;
-            background: TemaEditor.superficie_alt;
-
-            HorizontalLayout {
-                padding-left: 14px;
-                padding-right: 14px;
-                spacing: 8px;
-
-                Text {
-                    text: "›";
-                    font-size: 16px;
-                    font-weight: 700;
-                    font-family: "Cascadia Mono";
-                    color: TemaEditor.primario;
-                    vertical-alignment: center;
-                }
-
-                LineEdit {
-                    horizontal-stretch: 1;
-                    height: 32px;
-                    y: (parent.height - self.height) / 2;
-                    text <=> root.ruta_archivo;
-                    font-family: "Cascadia Mono";
-                    placeholder-text: "Ruta del archivo, ej. C:\\proyecto\\src\\main.rs";
-                    accepted(_) => {
-                        if (root.ruta_archivo != "") {
-                            root.abrir();
+        HorizontalLayout  {
+            spacing:1px;
+            Rectangle  {
+                width:228px;
+                background:Tema.superficie_alt;
+                VerticalLayout  {
+                    padding:12px;
+                    spacing:6px;
+                    if !root.solo: VerticalLayout  {
+                        spacing:5px;
+                        Heading  {
+                            text:"PROYECTOS";
+                        }
+                        BotonEditor  {
+                            texto:"+ Abrir carpeta";
+                            pulsado=> {
+                                root.hacer("proyecto",0);
+                            }
+                        }
+                        ScrollView  {
+                            height:90px;
+                            VerticalLayout  {
+                                alignment:start;
+                                for p[i] in root.proyectos: Item  {
+                                    titulo:p;
+                                    click=> {
+                                        root.hacer("raiz",i);
+                                    }
+                                }
+                            }
+                        }
+                        HorizontalLayout  {
+                            Heading  {
+                                text:"ARCHIVOS";
+                                horizontal-stretch:1;
+                            }
+                            BotonEditor  {
+                                texto:"Subir";
+                                habilitado:root.carpeta!="";
+                                pulsado=> {
+                                    root.hacer("subir",0);
+                                }
+                            }
+                        }
+                        Label  {
+                            text:root.carpeta==""?"Sin carpeta abierta":root.carpeta;
+                            height:23px;
+                        }
+                        ScrollView  {
+                            vertical-stretch:2;
+                            VerticalLayout  {
+                                alignment:start;
+                                for e[i] in root.entradas: Item  {
+                                    titulo:e;
+                                    click=> {
+                                        root.hacer("entrada",i);
+                                    }
+                                }
+                            }
                         }
                     }
-                }
-
-                BotonEditor {
-                    y: (parent.height - self.height) / 2;
-                    texto: "Abrir";
-                    habilitado: root.ruta_archivo != "";
-                    pulsado => { root.abrir(); }
-                }
-
-                BotonEditor {
-                    y: (parent.height - self.height) / 2;
-                    texto: "Guardar";
-                    principal: true;
-                    habilitado: root.ruta_archivo != "";
-                    pulsado => { root.guardar(); }
-                }
-
-                BotonEditor {
-                    y: (parent.height - self.height) / 2;
-                    texto: "Nuevo";
-                    pulsado => { root.nuevo(); }
+                    Heading  {
+                        text:"CONVERSACIONES";
+                    }
+                    ScrollView  {
+                        vertical-stretch:1;
+                        VerticalLayout  {
+                            alignment:start;
+                            for t[i] in root.titulos: Item  {
+                                titulo:t;
+                                marcado:i==root.chat;
+                                click=> {
+                                    root.hacer("chat",i);
+                                }
+                            }
+                        }
+                    }
                 }
             }
-        }
-
-        Rectangle {
-            height: 1px;
-            background: TemaEditor.borde_suave;
-        }
-
-        // Zona principal: editor + IA
-        HorizontalLayout {
-            vertical-stretch: 1;
-            spacing: 0px;
-
-            // Editor de código
-            VerticalLayout {
-                horizontal-stretch: 1;
-                vertical-stretch: 1;
-                padding: 14px;
-                spacing: 8px;
-
-                Rectangle {
-                    height: 28px;
-                    background: TemaEditor.superficie;
-                    border-radius: TemaEditor.radio_sm;
-                    border-width: 1px;
-                    border-color: TemaEditor.borde_suave;
-
-                    HorizontalLayout {
-                        padding-left: 10px;
-                        padding-right: 10px;
-                        spacing: 8px;
-                        Text {
-                            text: "código";
-                            font-size: 11px;
-                            font-weight: 700;
-                            font-family: "Cascadia Mono";
-                            color: TemaEditor.primario;
-                            vertical-alignment: center;
+            if !root.solo: VerticalLayout  {
+                padding:10px;
+                spacing:10px;
+                horizontal-stretch:1;
+                HorizontalLayout  {
+                    spacing:6px;
+                    ScrollView  {
+                        height:48px;
+                        HorizontalLayout  {
+                            alignment:start;
+                            spacing:3px;
+                            for t[i] in root.tabs: Item  {
+                                width:145px;
+                                titulo:t;
+                                marcado:i==root.activo;
+                                click=> {
+                                    root.hacer("tab",i);
+                                }
+                            }
                         }
-                        Text {
-                            text: root.ruta_archivo == "" ? "sin archivo" : root.ruta_archivo;
-                            font-size: 11px;
-                            font-family: "Cascadia Mono";
-                            color: TemaEditor.texto_secundario;
-                            overflow: elide;
-                            vertical-alignment: center;
-                            horizontal-stretch: 1;
+                    }
+                    BotonEditor  {
+                        texto:"+ Nuevo";
+                        pulsado=> {
+                            root.hacer("nuevo",0);
                         }
                     }
                 }
-
-                Rectangle {
-                    horizontal-stretch: 1;
-                    vertical-stretch: 1;
-                    background: TemaEditor.superficie_alt;
-                    border-radius: TemaEditor.radio_sm;
-                    border-width: 1px;
-                    border-color: TemaEditor.borde_suave;
-
-                    TextEdit {
-                        x: 10px;
-                        y: 10px;
-                        width: parent.width - 20px;
-                        height: parent.height - 20px;
+                if root.tabs.length==0: VerticalLayout  {
+                    alignment:center;
+                    spacing:14px;
+                    Label  {
+                        text:"</>";
+                        font-family:"Consolas";
+                        font-size:38px;
+                        color:Tema.primario;
+                        horizontal-alignment:center;
+                    }
+                    Label  {
+                        text:"Tu espacio de código";
+                        font-weight:700;
+                        color:Tema.texto;
+                        font-size:22px;
+                        horizontal-alignment:center;
+                    }
+                    Label  {
+                        text:"Abre una carpeta o selecciona varios archivos.";
+                        horizontal-alignment:center;
+                    }
+                    HorizontalLayout  {
+                        alignment:center;
+                        BotonEditor  {
+                            texto:"Abrir archivos";
+                            principal:true;
+                            pulsado=> {
+                                root.hacer("abrir",0);
+                            }
+                        }
+                    }
+                }
+                if root.tabs.length>0: VerticalLayout  {
+                    spacing:8px;
+                    HorizontalLayout  {
+                        spacing:6px;
+                        LineEdit  {
+                            text <=> root.ruta;
+                            placeholder-text:"Ruta de destino";
+                        }
+                        BotonEditor  {
+                            texto:root.sucio?"Guardar •":"Guardar";
+                            principal:true;
+                            pulsado=> {
+                                root.hacer("guardar",0);
+                            }
+                        }
+                        BotonEditor  {
+                            texto:"Cerrar";
+                            pulsado=> {
+                                if root.sucio  {
+                                    root.confirmar=true;
+                                }
+                                else {
+                                    root.hacer("cerrar",0);
+                                }
+                            }
+                        }
+                    }
+                    if root.confirmar: HorizontalLayout  {
+                        spacing:6px;
+                        Label  {
+                            text:"¿Descartar cambios?";
+                            color:Tema.aviso;
+                        }
+                        BotonEditor  {
+                            texto:"Cancelar";
+                            pulsado=> {
+                                root.confirmar=false;
+                            }
+                        }
+                        BotonEditor  {
+                            texto:"Descartar";
+                            pulsado=> {
+                                root.hacer("descartar",0);
+                            }
+                        }
+                    }
+                    TextEdit  {
                         text <=> root.codigo;
-                        font-family: "Cascadia Mono";
-                        font-size: 14px;
-                        wrap: no-wrap;
-                        edited(_) => { root.modificado = true; }
+                        font-family:"Consolas";
+                        font-size:15px;
+                        wrap:no-wrap;
+                        edited(_)=> {
+                            root.sucio=true;
+                        }
+                    }
+                    HorizontalLayout  {
+                        Label  {
+                            text:root.sucio?"Sin guardar":"Texto   /   UTF-8";
+                            horizontal-stretch:1;
+                        }
+                        BotonEditor  {
+                            texto:root.adjunto?"Quitar del chat":"@ Adjuntar al chat";
+                            pulsado=> {
+                                root.hacer("adjuntar",0);
+                            }
+                        }
                     }
                 }
-
-                Text {
-                    text: root.estado;
-                    font-size: 11px;
-                    font-family: "Cascadia Mono";
-                    color: TemaEditor.texto_secundario;
-                    wrap: word-wrap;
+            }
+            Rectangle  {
+                width:root.solo?root.width - 229px:max(355px,root.width * 0.29);
+                background:Tema.superficie_alt;
+                VerticalLayout  {
+                    padding-left:root.solo?max(18px,(root.width - 1009px)/2):14px;
+                    padding-right:self.padding-left;
+                    padding-top:14px;
+                    padding-bottom:14px;
+                    spacing:10px;
+                    HorizontalLayout  {
+                        Heading  {
+                            text:"NEXUS AI";
+                            color:Tema.primario;
+                            horizontal-stretch:1;
+                        }
+                        Label  {
+                            text:root.ocupado?"Generando…":"Modelo local";
+                        }
+                    }
+                    if root.mensajes.length==0: VerticalLayout  {
+                        alignment:center;
+                        spacing:12px;
+                        Label  {
+                            text:"¿Qué quieres hacer?";
+                            font-size:21px;
+                            font-weight:700;
+                            color:Tema.texto;
+                            horizontal-alignment:center;
+                        }
+                        Label  {
+                            text:"Puedes conversar sin abrir archivos.";
+                            horizontal-alignment:center;
+                        }
+                        Item  {
+                            titulo:"›   Explícame un concepto";
+                            click=> {
+                                root.pregunta="Explícame con un ejemplo ";
+                            }
+                        }
+                        Item  {
+                            titulo:"›   Revisar código adjunto";
+                            click=> {
+                                root.pregunta="Revisa los archivos adjuntos y sugiere mejoras.";
+                            }
+                        }
+                    }
+                    if root.mensajes.length>0: ScrollView  {
+                        content-y:max(0px,self.content-height - self.visible-height);
+                        VerticalLayout  {
+                            alignment:start;
+                            spacing:12px;
+                            for m in root.mensajes: Rectangle  {
+                                vertical-stretch:0;
+                                border-radius:10px;
+                                background:m.es_usuario?Tema.superficie:transparent;
+                                VerticalLayout  {
+                                    padding:10px;
+                                    spacing:5px;
+                                    Heading  {
+                                        text:m.autor;
+                                        color:m.es_usuario?Tema.secundario:Tema.primario;
+                                    }
+                                    Text  {
+                                        text:m.texto;
+                                        wrap:word-wrap;
+                                        color:m.es_aviso?Tema.aviso:Tema.texto;
+                                        font-size:14px;
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    if root.aplicable: BotonEditor  {
+                        texto:"Abrir respuesta en pestaña";
+                        pulsado=> {
+                            root.solo=false;
+                            root.hacer("aplicar",0);
+                        }
+                    }
+                    HorizontalLayout  {
+                        spacing:5px;
+                        Label  {
+                            text:root.contexto==""?"Sin archivos adjuntos":"@ "+root.contexto;
+                            horizontal-stretch:1;
+                        }
+                        if root.contexto!="": BotonEditor  {
+                            texto:"Quitar todos";
+                            pulsado=> {
+                                root.hacer("limpiar",0);
+                            }
+                        }
+                    }
+                    HorizontalLayout  {
+                        spacing:6px;
+                        LineEdit  {
+                            text <=> root.pregunta;
+                            placeholder-text:"Pregunta a NEXUS…";
+                            accepted(_)=> {
+                                root.enviar();
+                            }
+                        }
+                        BotonEditor  {
+                            texto:"Enviar";
+                            principal:true;
+                            habilitado:!root.ocupado && root.pregunta!="";
+                            pulsado=> {
+                                root.enviar();
+                            }
+                        }
+                    }
+                    Label  {
+                        text:"Historial local  ·  Adjuntos hasta 2500 caracteres";
+                        font-size:11px;
+                        height:18px;
+                    }
                 }
             }
-
-            Rectangle {
-                width: 1px;
-                background: TemaEditor.borde_suave;
-            }
-
-            // Panel de IA con estética Freebuff
-            Rectangle {
-                width: 400px;
-                background: TemaEditor.fondo;
-
-                VerticalLayout {
-                    padding: 14px;
-                    spacing: 10px;
-
-                    HorizontalLayout {
-                        spacing: 8px;
-                        Text {
-                            text: "NEXUS AI";
-                            font-size: 14px;
-                            font-weight: 800;
-                            font-family: "Cascadia Mono";
-                            color: TemaEditor.primario;
-                            vertical-alignment: center;
-                        }
-                        Text {
-                            text: "local · sin Internet";
-                            font-size: 11px;
-                            font-family: "Cascadia Mono";
-                            color: TemaEditor.texto_tenue;
-                            horizontal-stretch: 1;
-                            vertical-alignment: center;
-                        }
-                        BotonEditor {
-                            texto: "Aplicar";
-                            habilitado: root.ultima_respuesta != "" && root.ultima_respuesta != "Generando respuesta…" && !root.generando;
-                            pulsado => { root.aplicar_respuesta(); }
-                        }
-                    }
-
-                    // Cuadro de sesión como la cabecera de Freebuff
-                    Rectangle {
-                        border-radius: TemaEditor.radio_sm;
-                        background: TemaEditor.superficie;
-                        border-width: 1px;
-                        border-color: TemaEditor.borde_suave;
-
-                        VerticalLayout {
-                            padding: 10px;
-                            spacing: 4px;
-
-                            Text {
-                                text: root.ia_disponible ? "● Sesión activa" : "○ Motor no disponible";
-                                font-size: 11px;
-                                font-weight: 700;
-                                font-family: "Cascadia Mono";
-                                color: root.ia_disponible ? TemaEditor.primario : TemaEditor.aviso;
-                            }
-                            Text {
-                                text: "Pregunta sobre el código. La IA local responde con el archivo abierto como contexto.";
-                                font-size: 11px;
-                                color: TemaEditor.texto_secundario;
-                                wrap: word-wrap;
-                            }
-                        }
-                    }
-
-                    ScrollView {
-                        vertical-stretch: 1;
-
-                        VerticalLayout {
-                            spacing: 8px;
-                            alignment: start;
-
-                            if root.mensajes.length == 0: Rectangle {
-                                border-radius: TemaEditor.radio_sm;
-                                background: TemaEditor.superficie_alt;
-                                border-width: 1px;
-                                border-color: TemaEditor.borde_suave;
-
-                                VerticalLayout {
-                                    padding: 10px;
-                                    spacing: 4px;
-                                    Text {
-                                        text: "› empieza una pregunta";
-                                        font-size: 12px;
-                                        font-weight: 700;
-                                        font-family: "Cascadia Mono";
-                                        color: TemaEditor.texto_secundario;
-                                    }
-                                    Text {
-                                        text: "Ej. explica este código, busca un error o propone una mejora.";
-                                        font-size: 11px;
-                                        color: TemaEditor.texto_tenue;
-                                        wrap: word-wrap;
-                                    }
-                                }
-                            }
-
-                            for mensaje in root.mensajes: Rectangle {
-                                border-radius: TemaEditor.radio_sm;
-                                background: mensaje.es_usuario ? TemaEditor.primario_fondo
-                                    : mensaje.es_aviso ? TemaEditor.aviso_fondo
-                                    : TemaEditor.superficie;
-                                border-width: 1px;
-                                border-color: mensaje.es_usuario ? TemaEditor.primario_borde
-                                    : mensaje.es_aviso ? TemaEditor.aviso_borde
-                                    : TemaEditor.borde_suave;
-
-                                VerticalLayout {
-                                    padding: 10px;
-                                    spacing: 4px;
-                                    alignment: start;
-
-                                    Text {
-                                        text: mensaje.es_usuario ? "› " + mensaje.autor
-                                            : mensaje.es_aviso ? "! " + mensaje.autor
-                                            : "● " + mensaje.autor;
-                                        font-size: 11px;
-                                        font-weight: 700;
-                                        font-family: "Cascadia Mono";
-                                        color: mensaje.es_usuario ? TemaEditor.primario
-                                            : mensaje.es_aviso ? TemaEditor.aviso
-                                            : TemaEditor.secundario;
-                                    }
-
-                                    Text {
-                                        text: mensaje.texto;
-                                        font-size: 12px;
-                                        color: TemaEditor.texto;
-                                        wrap: word-wrap;
-                                    }
-                                }
-                            }
-                        }
-                    }
-
-                    // Entrada tipo barra de chat de Freebuff
-                    Rectangle {
-                        height: 46px;
-                        border-radius: TemaEditor.radio_md;
-                        background: TemaEditor.superficie;
-                        border-width: 1px;
-                        border-color: root.generando ? TemaEditor.primario_borde : TemaEditor.borde_suave;
-
-                        HorizontalLayout {
-                            padding-left: 10px;
-                            padding-right: 6px;
-                            spacing: 6px;
-
-                            Text {
-                                text: "›";
-                                font-size: 18px;
-                                font-weight: 700;
-                                font-family: "Cascadia Mono";
-                                color: TemaEditor.primario;
-                                vertical-alignment: center;
-                            }
-
-                            LineEdit {
-                                horizontal-stretch: 1;
-                                height: 32px;
-                                y: (parent.height - self.height) / 2;
-                                text <=> root.pregunta;
-                                font-family: "Cascadia Mono";
-                                placeholder-text: "Pregunta a la IA local...";
-                                enabled: !root.generando;
-                                accepted(texto) => {
-                                    if (texto != "" && !root.generando) {
-                                        root.enviar_ia(texto);
-                                        root.pregunta = "";
-                                    }
-                                }
-                            }
-
-                            BotonEditor {
-                                y: (parent.height - self.height) / 2;
-                                texto: root.generando ? "..." : "Enviar";
-                                principal: true;
-                                habilitado: !root.generando && root.pregunta != "";
-                                pulsado => {
-                                    if (root.pregunta != "" && !root.generando) {
-                                        root.enviar_ia(root.pregunta);
-                                        root.pregunta = "";
-                                    }
-                                }
-                            }
-                        }
-                    }
-
-                    // Pie con modelo, archivo y atajos
-                    Text {
-                        text: root.ia_estado + " · " + (root.ruta_archivo == "" ? "sin archivo" : root.ruta_archivo) + " · Enter para enviar";
-                        font-size: 10px;
-                        font-family: "Cascadia Mono";
-                        color: TemaEditor.texto_tenue;
-                        overflow: elide;
-                    }
+        }
+        Rectangle  {
+            height:28px;
+            background:Tema.superficie;
+            HorizontalLayout  {
+                padding-left:12px;
+                padding-right:12px;
+                Label  {
+                    text:root.estado;
+                    horizontal-stretch:1;
+                    color:Tema.texto;
+                }
+                Label  {
+                    text:root.tabs.length+" abiertos    /    "+root.proyectos.length+" proyectos";
                 }
             }
         }
