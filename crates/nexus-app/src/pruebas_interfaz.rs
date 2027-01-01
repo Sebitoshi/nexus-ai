@@ -323,6 +323,23 @@ fn chat_abre_cierra_y_responde_con_estado_honesto_del_motor() {
     );
 
     window.set_borrador_chat("Hola NEXUS".into());
+    assert!(!window.get_chat_encendido());
+    assert!(hay_texto(&window, "Encender IA"));
+    assert_eq!(
+        elemento(&window, BOTON_ENVIAR).accessible_enabled(),
+        Some(false)
+    );
+    window.invoke_enviar_mensaje("Hola NEXUS".into());
+    assert_eq!(window.get_mensajes_chat().row_count(), 0);
+    assert_eq!(window.get_borrador_chat(), "Hola NEXUS");
+    assert!(!window.get_generando());
+
+    // Simular un modelo habilitado aun en equipos de prueba sin GGUF.
+    window.set_ia_local_encendida(true);
+    assert!(window.get_chat_encendido());
+    elemento(&window, "Apagar IA").invoke_accessible_default_action();
+    assert!(!window.get_chat_encendido());
+    window.set_ia_local_encendida(true);
     assert_eq!(
         elemento(&window, BOTON_ENVIAR).accessible_enabled(),
         Some(true)
@@ -560,4 +577,30 @@ fn acceso_lan_visible_sin_desplegar_conexion_manual() {
     w.set_aviso_manual("El anfitrión rechazó la solicitud.".into());
     assert!(hay_texto(&w, "El anfitrión rechazó la solicitud."));
     assert!(!hay_texto(&w, "Cancelar solicitud"));
+}
+
+#[test]
+fn chat_apagado_no_reparte_tareas_ni_usa_una_conexion_pendiente() {
+    iniciar_backend();
+    let w = MainWindow::new().unwrap();
+    let estado = conectar_ventana(&w);
+    crate::candado(&estado)
+        .agentes
+        .push(crate::agentes::AgenteConfig {
+            nombre: "Prueba".into(),
+            host: "127.0.0.1".into(),
+            huella: String::new(),
+            clave: String::new(),
+        });
+    w.invoke_enviar_mensaje("hola".into());
+    assert!(crate::candado(&estado).tareas_agentes.is_empty());
+    w.set_servicio_activo(true);
+    assert!(!w.get_chat_encendido());
+    w.set_remoto(true);
+    w.invoke_enviar_mensaje("hola".into());
+    assert!(crate::candado(&estado).mensajes_chat.is_empty());
+    w.set_listo_lan(true);
+    assert!(w.get_chat_encendido());
+    crate::cerrar_red(&mut crate::candado(&estado), &w);
+    assert!(!w.get_chat_encendido());
 }

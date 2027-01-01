@@ -990,6 +990,12 @@ export component MainWindow inherits Window {
     in-out property <bool> generando: false;
     in-out property <string> estado_ia: "Sin modelo";
     in-out property <bool> ia_disponible: false;
+    in property <bool> ia_local_encendida: false;
+    callback alternar_ia_local();
+    out property <bool> chat_encendido: root.servicio_activo
+        ? (root.remoto ? root.listo_lan : root.anfitrion && root.ia_disponible)
+        : root.ia_local_encendida;
+    private property <bool> puede_enviar_chat: root.chat_encendido && !root.descargando && !root.generando;
     in-out property <int> max_tokens_chat: 1024;
     in-out property <bool> panel_archivos: false;
     in-out property <bool> archivos_activos: false;
@@ -1668,7 +1674,7 @@ export component MainWindow inherits Window {
                             BotonPrimario {
                                 horizontal-stretch: 0;
                                 texto: root.accion_modelo;
-                                habilitado: !root.descargando && !root.generando && root.accion_modelo != "En uso";
+                                habilitado: !root.descargando && !root.generando && root.accion_modelo != "Seleccionado";
                                 pulsado => { root.instalar_modelo(); }
                             }
                         }
@@ -1683,20 +1689,26 @@ export component MainWindow inherits Window {
                         HorizontalLayout {
                             spacing: Tema.espacio_sm;
 
+                            if !root.servicio_activo: BotonSecundario {
+                                horizontal-stretch: 0;
+                                texto: root.ia_local_encendida ? "Apagar IA" : "Encender IA";
+                                habilitado: !root.generando && !root.descargando;
+                                pulsado => { root.alternar_ia_local(); }
+                            }
                             BotonPrimario {
                                 horizontal-stretch: 0;
-                                texto: root.servicio_activo ? "Detener servicio" : "Alojar IA en este PC";
+                                texto: root.remoto ? "Desconectar" : root.servicio_activo ? "Detener servicio" : "Alojar IA en este PC";
                                 habilitado: !root.generando && !root.descargando;
                                 pulsado => { root.compartir_ia(true); }
                             }
 
                             InsigniaEstado {
                                 y: (parent.height - self.height) / 2;
-                                texto: root.servicio_activo ? "Compartiendo" : "Apagada";
-                                color_punto: root.servicio_activo ? Tema.exito : Tema.neutro_punto;
-                                color_texto: root.servicio_activo ? Tema.exito : Tema.texto_secundario;
-                                color_fondo: root.servicio_activo ? Tema.exito_fondo : Tema.neutro_fondo;
-                                color_borde: root.servicio_activo ? Tema.exito_borde : Tema.borde;
+                                texto: root.remoto ? (root.listo_lan ? "IA en LAN" : "Conectando") : root.anfitrion ? (root.ia_disponible ? "Compartiendo" : "Preparando") : root.servicio_activo ? "Colaborador" : root.ia_local_encendida ? "Encendida" : "Apagada";
+                                color_punto: root.chat_encendido ? Tema.exito : Tema.neutro_punto;
+                                color_texto: root.chat_encendido ? Tema.exito : Tema.texto_secundario;
+                                color_fondo: root.chat_encendido ? Tema.exito_fondo : Tema.neutro_fondo;
+                                color_borde: root.chat_encendido ? Tema.exito_borde : Tema.borde;
                             }
                         }
 
@@ -2626,9 +2638,15 @@ export component MainWindow inherits Window {
                     enabled: !root.descargando && !root.generando;
                     selected(_) => { root.elegir_modelo(self.current-index); }
                 }
+                if !root.servicio_activo: BotonSecundario {
+                    horizontal-stretch: 0;
+                    texto: root.ia_local_encendida ? "Apagar IA" : "Encender IA";
+                    habilitado: !root.generando && !root.descargando;
+                    pulsado => { root.alternar_ia_local(); }
+                }
                 BotonPrimario {
                     texto: root.accion_modelo;
-                    habilitado: !root.servicio_activo && !root.descargando && !root.generando && root.accion_modelo != "En uso";
+                    habilitado: !root.servicio_activo && !root.descargando && !root.generando && root.accion_modelo != "Seleccionado";
                     pulsado => { root.instalar_modelo(); }
                 }
             }
@@ -2816,7 +2834,7 @@ export component MainWindow inherits Window {
                             }
 
                             Text {
-                                text: "Elige una IA arriba. Solo necesitas Internet para descargarla. Tus mensajes se procesan en este equipo.";
+                                text: root.remoto ? "El anfitrión procesa las consultas de esta conversación." : root.chat_encendido ? "Los agentes vinculados pueden recibir tareas del chat." : "Pulsa Encender IA para conversar o solicita acceso desde Red LAN.";
                                 font-size: 12px;
                                 color: Tema.texto_secundario;
                                 horizontal-alignment: center;
@@ -2992,9 +3010,9 @@ export component MainWindow inherits Window {
                         y: (parent.height - self.height) / 2;
                         height: 38px;
                         text <=> root.borrador_chat;
-                        placeholder-text: "Escribe un mensaje...";
+                        placeholder-text: root.chat_encendido ? "Escribe un mensaje..." : root.remoto ? "Esperando permiso..." : "IA apagada. Pulsa Encender IA para enviar.";
                         accepted(texto) => {
-                            if ((!root.remoto || root.listo_lan) && !root.descargando && !root.generando && texto != "") {
+                            if (root.puede_enviar_chat && texto != "") {
                                 root.enviar_mensaje(texto);
                                 root.borrador_chat = "";
                             }
@@ -3006,9 +3024,9 @@ export component MainWindow inherits Window {
                         min-width: 96px;
                         y: (parent.height - self.height) / 2;
                         texto: "Enviar";
-                        habilitado: (!root.remoto || root.listo_lan) && !root.descargando && !root.generando && root.borrador_chat != "";
+                        habilitado: root.puede_enviar_chat && root.borrador_chat != "";
                         pulsado => {
-                            if ((!root.remoto || root.listo_lan) && !root.descargando && !root.generando && root.borrador_chat != "") {
+                            if (root.puede_enviar_chat && root.borrador_chat != "") {
                                 root.enviar_mensaje(root.borrador_chat);
                                 root.borrador_chat = "";
                             }

@@ -298,13 +298,20 @@ fn aplicar_agentes_ui(window: &MainWindow, estado: &EstadoAplicacion) {
             None => "Sin modelo local activo".into(),
         }
         .into(),
-        estado: if modelo.is_some() || window.get_servicio_activo() {
+        estado: if window.get_chat_encendido() && !window.get_remoto() {
             "Listo"
+        } else if modelo.is_some() {
+            "Apagada"
         } else {
             "Sin modelo"
         }
         .into(),
-        tarea: "Responde el chat local de este PC".into(),
+        tarea: if window.get_chat_encendido() && !window.get_remoto() {
+            "Responde el chat local de este PC"
+        } else {
+            "Sin actividad local"
+        }
+        .into(),
         tipo: "Local".into(),
     }];
     for cfg in &estado.agentes {
@@ -436,6 +443,10 @@ fn lanzar_agentes_pregunta(
                     }
                 }
                 aplicar_agentes_ui(&w, &guard);
+                // Una respuesta tardía no debe aparecer en un chat apagado o remoto.
+                if !w.get_chat_encendido() || w.get_remoto() {
+                    return;
+                }
                 let (texto, aviso) = match &resultado {
                     Ok(respuesta) => (format!("{}: {}", trabajo.rol, respuesta.trim()), false),
                     Err(error) => (
@@ -555,15 +566,15 @@ fn mostrar_modelo(w: &MainWindow, indice: i32) {
     let base = carpeta_modelos();
     let actual = activo(&base);
     let accion = if actual == Some(indice as usize) {
-        "En uso"
+        "Seleccionado"
     } else if base.join(m.archivo()).is_file() {
-        "Activar"
+        "Seleccionar"
     } else {
-        "Descargar y usar"
+        "Descargar"
     };
     w.set_accion_modelo(accion.into());
     w.set_detalle_modelo(match actual {
-        Some(i) => format!("Modelo activo · {}", MODELOS[i].nombre).into(),
+        Some(i) => format!("Modelo seleccionado · {}", MODELOS[i].nombre).into(),
         None => "Descarga desde Hugging Face. El modelo se guarda en este equipo.".into(),
     });
 }
@@ -676,10 +687,9 @@ fn cerrar_red(estado: &mut EstadoAplicacion, w: &MainWindow) {
         aplicar_mensajes_chat(w, &estado.mensajes_chat);
         w.set_borrador_chat("".into());
         mostrar_modelo(w, w.get_elegido());
-        let listo = activo(&carpeta_modelos()).is_some();
-        w.set_estado_ia(if listo { "Modelo listo" } else { "Sin modelo" }.into());
-        // El modelo descargado no está compartiendo ni generando: la IA está apagada.
-        w.set_ia_disponible(false);
+    }
+    if w.get_servicio_activo() {
+        apagar_ia_local(w);
     }
     w.set_ver_acceso_manual(false);
     if w.get_remoto() {
@@ -723,8 +733,9 @@ fn opciones_red(
     }
     let modelo = if anfitrion {
         let base = carpeta_modelos();
-        let nombre =
-            MODELOS[activo(&base).ok_or("Descarga y activa un modelo en este equipo.")?].archivo();
+        let nombre = MODELOS
+            [activo(&base).ok_or("Descarga y selecciona un modelo en este equipo.")?]
+        .archivo();
         if !foto
             .autorizados
             .iter()
@@ -981,6 +992,17 @@ fn conectar_red(w: &MainWindow, estado: &Arc<Mutex<EstadoAplicacion>>) {
             w.set_remoto(true);
             w.set_aviso_manual("Contactando al anfitrión de IA…".into());
         }
+        apagar_ia_local(&w);
+        w.set_estado_ia(
+            if anfitrion {
+                "Preparando IA"
+            } else if remoto.is_some() {
+                "Solicitando acceso"
+            } else {
+                "Colaborador"
+            }
+            .into(),
+        );
         guard.servicio = Some(child);
         w.set_anfitrion(anfitrion);
         w.set_servicio_activo(true);
@@ -1054,6 +1076,8 @@ fn conectar_red(w: &MainWindow, estado: &Arc<Mutex<EstadoAplicacion>>) {
                         .is_some_and(|p| p.id() == id)
                     {
                         if linea.starts_with("https://") && !publicado.is_empty() {
+                            w.set_ia_disponible(true);
+                            w.set_estado_ia("Compartiendo IA".into());
                             if let Some(nodo) = &candado(&estado).nodo {
                                 nodo.anunciar_modelo(&publicado);
                             }
@@ -1257,7 +1281,30 @@ fn conectar_red(w: &MainWindow, estado: &Arc<Mutex<EstadoAplicacion>>) {
     });
 }
 
+fn apagar_ia_local(w: &MainWindow) {
+    w.set_ia_local_encendida(false);
+    w.set_ia_disponible(false);
+    w.set_estado_ia("IA apagada".into());
+}
+
 fn conectar_modelos(w: &MainWindow) {
+    let weak = w.as_weak();
+    w.on_alternar_ia_local(move || {
+        let Some(w) = weak.upgrade() else { return };
+        if w.get_generando() || w.get_descargando() || w.get_servicio_activo() {
+            return;
+        }
+        if w.get_ia_local_encendida() {
+            apagar_ia_local(&w);
+        } else if let Err(error) = motor_chat() {
+            apagar_ia_local(&w);
+            w.set_detalle_modelo(error.into());
+        } else {
+            w.set_ia_local_encendida(true);
+            w.set_ia_disponible(true);
+            w.set_estado_ia("IA encendida".into());
+        }
+    });
     w.set_catalogo(ModelRc::new(VecModel::from(
         MODELOS
             .iter()
@@ -1282,6 +1329,10 @@ fn conectar_modelos(w: &MainWindow) {
         let Some(m) = MODELOS.get(i as usize) else {
             return;
         };
+        if w.get_servicio_activo() {
+            return;
+        }
+        apagar_ia_local(&w);
         w.set_descargando(true);
         w.set_accion_modelo("Preparando…".into());
         w.set_detalle_modelo("Preparando el modelo…".into());
@@ -1313,8 +1364,7 @@ fn conectar_modelos(w: &MainWindow) {
                     mostrar_modelo(&w, i);
                     match resultado {
                         Ok(()) if cfg!(feature = "llama") => {
-                            w.set_estado_ia("Modelo listo".into());
-                            w.set_ia_disponible(true);
+                            apagar_ia_local(&w);
                         }
                         Ok(()) => w.set_detalle_modelo(
                             "Modelo instalado. Esta compilación no incluye el motor de IA.".into(),
@@ -1350,7 +1400,7 @@ fn motor_chat_con(
                     && p.extension()
                         .is_some_and(|e| e.eq_ignore_ascii_case("gguf"))
             })
-            .ok_or("Elige una IA y pulsa Descargar y usar.")?;
+            .ok_or("Elige una IA y pulsa Descargar.")?;
         Ok(Box::new(nexus_ai_engine::MotorLlamaCpp::nuevo(
             ruta.to_string_lossy(),
             max_tokens.max(64),
@@ -1500,7 +1550,7 @@ fn finalizar_chat(
 ) {
     let ok = resultado.is_ok();
     window.set_generando(false);
-    window.set_ia_disponible(ok && (window.get_remoto() || window.get_servicio_activo()));
+    window.set_ia_disponible(window.get_chat_encendido());
     window.set_estado_ia(
         if !ok {
             "Revisar modelo"
@@ -1509,7 +1559,7 @@ fn finalizar_chat(
         } else if window.get_servicio_activo() {
             "IA local"
         } else {
-            "Modelo listo"
+            "IA encendida"
         }
         .into(),
     );
@@ -1750,17 +1800,7 @@ pub(crate) fn conectar_ventana_con_almacen(
     window.set_tarea_estado_codigo(0);
     window.set_tarea_resultado("Todavía no se ha enviado ninguna tarea.".into());
     window.set_tarea_detalle("".into());
-    window.set_ia_disponible(false);
-    window.set_estado_ia(
-        if motor_chat().is_ok() {
-            "GGUF configurado"
-        } else if cfg!(feature = "llama") {
-            "Sin modelo"
-        } else {
-            "Motor desactivado"
-        }
-        .into(),
-    );
+    apagar_ia_local(window);
     conectar_modelos(window);
     conectar_red(window, &estado);
     let weak = window.as_weak();
@@ -2067,7 +2107,8 @@ pub(crate) fn conectar_ventana_con_almacen(
         if window.get_generando() || window.get_descargando() {
             return;
         }
-        if window.get_remoto() && !window.get_listo_lan() {
+        // Validar antes de enviar a agentes, leer archivos o iniciar inferencia.
+        if !window.get_chat_encendido() {
             return;
         }
         if !window.get_remoto() {

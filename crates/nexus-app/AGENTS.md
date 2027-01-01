@@ -14,6 +14,8 @@ Paquete binario `nexus-ai`. Punto de entrada y capa de aplicación: conecta la i
 
 ## Decisiones
 
+- 2027-01-01 — src/main.rs valida el encendido antes de repartir tareas o iniciar inferencia. src/pruebas_interfaz.rs cubre el apagado, los agentes y las conexiones pendientes.
+
 - 2027-01-01 — src/main.rs espera READY antes de abrir el chat remoto y conserva la vista ante errores. src/pruebas_interfaz.rs comprueba el aviso LAN con el panel manual cerrado.
 
 - 2027-01-01 — src/main.rs restaura la ventana con la solicitud y guarda al agente después de READY. src/pruebas_interfaz.rs comprueba el aviso en Inicio y Chat.

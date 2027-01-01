@@ -27,6 +27,8 @@ Paquete de interfaz de usuario con Slint. La ventana `MainWindow` está en `ui/m
 
 ## Decisiones
 
+- 2027-01-01 — ui/main.slint separa Encender IA de Alojar IA. Enter y Enviar conservan el borrador cuando el chat está apagado.
+
 - 2027-01-01 — ui/main.slint fija el estado y la cancelación de solicitudes sobre la lista LAN.
 
 - 2027-01-01 — ui/main.slint muestra Aceptar y Rechazar con IP, código y alcance desde cualquier vista.
