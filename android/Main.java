@@ -51,8 +51,8 @@ public class Main extends Activity {
     LinearLayout raiz, panelChat, panelDispositivo, panelLan, mensajes, lanLista;
     ScrollView scrollChat;
     TextView tabChat, tabDispositivo, tabLan, estadoChat, pensando, nuevo;
-    TextView modeloEstado, hostEstado, estadoPc, discovery, lanEstado;
-    EditText pcHost, pin, key, q;
+    TextView modeloEstado, hostEstado, estadoPc, discovery, lanEstado, nombrePortada;
+    EditText pcHost, pin, key, q, nombreCampo;
     CheckBox visible, hostAllow, web, allow;
     Spinner limites, modelosSpinner;
     TextView botonHost, botonEnviar, botonElegir, botonDescargar, botonAportar;
@@ -555,11 +555,12 @@ public class Main extends Activity {
         TextView etiqueta = textoBase(red ? "RED LOCAL" : "ESTE DISPOSITIVO",11,ACENTO,true);
         etiqueta.setLetterSpacing(0.13f);
         texto.addView(etiqueta);
-        TextView nombre = textoBase(red ? "Mi red" : Build.MODEL,24,TEXTO,true);
+        TextView nombre = textoBase(red ? "Mi red" : nombreDispositivo(),24,TEXTO,true);
         nombre.setPadding(0,dp(4),0,dp(4));
         nombre.setMaxLines(2);
         nombre.setEllipsize(android.text.TextUtils.TruncateAt.END);
         texto.addView(nombre);
+        if (!red) nombrePortada = nombre;
         TextView detalle = textoBase(red ? "Buscando equipos…" : "",13,TEXTO,false);
         texto.addView(detalle);
         caja.addView(texto,new LinearLayout.LayoutParams(0,-2,1));
@@ -598,6 +599,13 @@ public class Main extends Activity {
         addFull(inner, filaModo);
         modoEstado = textoBase("", 12, TENUE, false);
         addFull(inner, modoEstado);
+
+        inner = tarjeta(pagina,"Nombre del dispositivo","Cómo te ven otros equipos en la red","movil",false);
+        nombreCampo = field("Nombre visible, por ejemplo Sala o Mi celular", false);
+        nombreCampo.setText(nombreDispositivo());
+        addFull(inner, nombreCampo);
+        addFull(inner, boton("Guardar nombre", false, v -> guardarNombre()));
+        nota(inner,"De 1 a 32 caracteres. Se usa al anunciarte y al aportar recursos.");
 
         inner = tarjeta(pagina,"IA de otro equipo","Conexión y acceso manual","pc",true);
         nota(inner,"El equipo que elijas recibirá tus mensajes.");
@@ -1354,14 +1362,47 @@ public class Main extends Activity {
         Toast.makeText(this, "Modo " + (modo == 0 ? "Consumidor" : modo == 1 ? "Colaborador" : "Híbrido"), Toast.LENGTH_SHORT).show();
     }
 
+    static String limpiarNombre(String texto) {
+        if (texto == null) return "";
+        StringBuilder s = new StringBuilder();
+        for (int i = 0; i < texto.length(); i++) {
+            char c = texto.charAt(i);
+            if (!Character.isISOControl(c)) s.append(c);
+        }
+        String limpio = s.toString().trim();
+        return limpio.length() > 32 ? limpio.substring(0, 32).trim() : limpio;
+    }
+
+    String nombreDispositivo() {
+        String guardado = limpiarNombre(prefs().getString("nombre_dispositivo", ""));
+        return guardado.isEmpty() ? "Android " + device.substring(8, 12) : guardado;
+    }
+
+    void guardarNombre() {
+        if (nombreCampo == null) return;
+        String limpio = limpiarNombre(nombreCampo.getText().toString());
+        if (limpio.isEmpty()) {
+            Toast.makeText(this, "Escribe un nombre de 1 a 32 caracteres.", Toast.LENGTH_LONG).show();
+            return;
+        }
+        prefs().edit().putString("nombre_dispositivo", limpio).apply();
+        nombreCampo.setText(limpio);
+        if (nombrePortada != null) nombrePortada.setText(limpio);
+        if (nodoRed != null) {
+            detenerNodoRed();
+            aportarRecursos();
+        } else if (visible != null && visible.isChecked()) announce(true);
+        Toast.makeText(this, "Nombre guardado: " + limpio, Toast.LENGTH_SHORT).show();
+    }
+
     String etiquetaRed() {
-        String label = "Android " + device.substring(8, 12);
+        String label = nombreDispositivo();
         if (anfitrion != null && anfitrion.isActive() && anfitrion.getUrl().endsWith(":47802")) {
             String name = anfitrion.getModelName().replaceAll("[^a-zA-Z0-9._-]", "_");
             label += " - " + name.substring(0, Math.min(40, name.length()));
         }
         if (nodoRed != null) label += " - Recursos";
-        return label;
+        return label.length() > 100 ? label.substring(0, 100) : label;
     }
 
     void colaborarIA() {
@@ -1782,7 +1823,7 @@ public class Main extends Activity {
                             socket.send(new DatagramPacket(data, data.length, dest, Lan.PUERTO));
                             result = "Anuncio enviado desde " + ip.getHostAddress()
                                 + (pc != null ? " al PC " + pc.getHostAddress() : "")
-                                + ". Busca Android " + device.substring(8, 12)
+                                + ". Busca " + nombreDispositivo()
                                 + " en Ver equipos. Para conversar elige Usar IA.";
                         }
                     }

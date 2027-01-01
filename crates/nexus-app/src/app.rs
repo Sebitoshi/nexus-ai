@@ -1,6 +1,8 @@
 //! Capa de aplicación: conecta la interfaz con el nodo P2P, los recursos y el motor de IA.
 
 use std::net::SocketAddr;
+use std::path::PathBuf;
+use std::sync::{OnceLock, RwLock};
 use std::time::Duration;
 
 use nexus_p2p::descubrimiento::{
@@ -250,12 +252,80 @@ pub(crate) fn destino_difusion() -> String {
     String::from(DESTINO_DIFUSION)
 }
 
+/// Nombre visible del equipo elegido por el propietario (se guarda en disco).
+static NOMBRE_EQUIPO: OnceLock<RwLock<Option<String>>> = OnceLock::new();
+
+fn nombre_equipo_personalizado() -> &'static RwLock<Option<String>> {
+    NOMBRE_EQUIPO.get_or_init(|| RwLock::new(None))
+}
+
+fn archivo_nombre_equipo() -> PathBuf {
+    nexus_resources::ruta_base_datos()
+        .parent()
+        .map(|p| p.join("nombre_equipo.txt"))
+        .unwrap_or_else(|| PathBuf::from("nombre_equipo.txt"))
+}
+
+fn limpiar_nombre_equipo(texto: &str) -> String {
+    texto
+        .chars()
+        .filter(|c| !c.is_control())
+        .collect::<String>()
+        .trim()
+        .chars()
+        .take(32)
+        .collect::<String>()
+        .trim()
+        .to_string()
+}
+
+/// Carga el nombre guardado por el propietario. Si no hay, usa el nombre del sistema.
+pub fn cargar_nombre_equipo() {
+    if let Ok(texto) = std::fs::read_to_string(archivo_nombre_equipo()) {
+        let limpio = limpiar_nombre_equipo(&texto);
+        if !limpio.is_empty() {
+            if let Ok(mut guard) = nombre_equipo_personalizado().write() {
+                *guard = Some(limpio);
+            }
+        }
+    }
+}
+
+/// Nombre visible actual del equipo: el elegido por el propietario o el del sistema.
+pub fn nombre_equipo_actual() -> String {
+    nombre_equipo_personalizado()
+        .read()
+        .ok()
+        .and_then(|guard| guard.clone())
+        .unwrap_or_else(nombre_equipo)
+}
+
+/// Guarda el nombre visible del equipo. Devuelve el nombre limpio o un error si está vacío.
+pub fn guardar_nombre_equipo(texto: &str) -> Result<String, String> {
+    let limpio = limpiar_nombre_equipo(texto);
+    if limpio.is_empty() {
+        return Err(String::from("Escribe un nombre de 1 a 32 caracteres."));
+    }
+    if !cfg!(test) {
+        let ruta = archivo_nombre_equipo();
+        if let Some(dir) = ruta.parent() {
+            let _ = std::fs::create_dir_all(dir);
+        }
+        std::fs::write(&ruta, &limpio)
+            .map_err(|error| format!("No se pudo guardar el nombre: {error}"))?;
+    }
+    if let Ok(mut guard) = nombre_equipo_personalizado().write() {
+        *guard = Some(limpio.clone());
+    }
+    Ok(limpio)
+}
+
 /// Identidad del nodo local: identificador y nombre real del equipo.
 ///
 /// El identificador sale de `nombre_equipo()` de `nexus-platform`, en minúsculas
 /// y con guiones, para no depender de Windows.
 pub fn identidad_nodo() -> (String, String) {
-    let nombre = nombre_equipo();
+    let nombre = nombre_equipo_actual();
     let limpio: String = nombre
         .chars()
         .map(|c| {
@@ -866,6 +936,13 @@ mod tests {
     #[test]
     fn detener_deja_el_estado_detenido() {
         assert_eq!(detener_nodo(), ESTADO_DETENIDO);
+    }
+
+    #[test]
+    fn el_nombre_del_equipo_se_limpia_y_se_acota() {
+        assert_eq!(limpiar_nombre_equipo("  Mi PC\n"), "Mi PC");
+        assert!(limpiar_nombre_equipo("   ").is_empty());
+        assert_eq!(limpiar_nombre_equipo(&"a".repeat(60)).chars().count(), 32);
     }
 
     #[test]

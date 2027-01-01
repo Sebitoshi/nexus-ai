@@ -373,6 +373,25 @@ fn consumidor_descubre_sin_autorizar_ni_abrir_servidor() {
 }
 
 #[test]
+fn nombre_vacio_avisa_y_conserva_el_actual() {
+    let window = ventana_de_prueba();
+    let original = window.get_nombre_equipo();
+    assert_eq!(window.get_borrador_nombre(), original);
+
+    elemento(&window, "Editar nombre").invoke_accessible_default_action();
+    assert!(window.get_editando_nombre());
+    window.set_borrador_nombre("   ".into());
+    elemento(&window, "Guardar").invoke_accessible_default_action();
+    assert!(window.get_error_nombre());
+    assert_eq!(window.get_nombre_equipo(), original);
+    assert!(!window.get_aviso_nombre().is_empty());
+
+    elemento(&window, "Cancelar").invoke_accessible_default_action();
+    assert!(!window.get_editando_nombre());
+    assert!(hay_texto(&window, &original));
+}
+
+#[test]
 fn actualizaciones_muestra_version_estado_y_vuelve() {
     let window = ventana_de_prueba();
     window.invoke_cambiar_actualizaciones();

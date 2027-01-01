@@ -651,6 +651,10 @@ export component MainWindow inherits Window {
     private property <bool> mapa: true;
     private property <length> alto: 216px;
     in-out property <string> nombre_equipo: "Equipo local";
+    in-out property <string> borrador_nombre: "";
+    in-out property <string> aviso_nombre: "";
+    in-out property <bool> error_nombre: false;
+    in-out property <bool> editando_nombre: false;
     in-out property <string> estado: "Nodo detenido";
     in-out property <bool> nodo_activo: false;
     in-out property <bool> autorizado: false;
@@ -717,6 +721,7 @@ export component MainWindow inherits Window {
     callback cambiar_chat();
     callback cambiar_actualizaciones();
     callback buscar_actualizacion();
+    callback guardar_nombre();
     callback cambiar_modo(int);
     callback abrir_tarea(string, string);
     callback volver_de_tarea();
@@ -865,12 +870,53 @@ export component MainWindow inherits Window {
                                     color: Tema.acento;
                                 }
 
-                                Text {
+                                if !root.editando_nombre: Text {
                                     text: root.nombre_equipo;
                                     font-size: 22px;
                                     font-weight: 700;
                                     color: Tema.texto;
                                     wrap: word-wrap;
+                                }
+
+                                if root.editando_nombre: HorizontalLayout {
+                                    spacing: Tema.espacio_sm;
+
+                                    LineEdit {
+                                        horizontal-stretch: 1;
+                                        height: 34px;
+                                        text <=> root.borrador_nombre;
+                                        placeholder-text: "Nombre visible en la red";
+                                        accepted(_) => { root.guardar_nombre(); }
+                                    }
+
+                                    BotonSecundario {
+                                        compacto: true;
+                                        texto: "Guardar";
+                                        pulsado => { root.guardar_nombre(); }
+                                    }
+                                }
+                            }
+
+                            if !root.editando_nombre: BotonSecundario {
+                                compacto: true;
+                                y: (parent.height - self.height) / 2;
+                                texto: "Editar nombre";
+                                pulsado => {
+                                    root.borrador_nombre = root.nombre_equipo;
+                                    root.aviso_nombre = "";
+                                    root.error_nombre = false;
+                                    root.editando_nombre = true;
+                                }
+                            }
+
+                            if root.editando_nombre: BotonSecundario {
+                                compacto: true;
+                                y: (parent.height - self.height) / 2;
+                                texto: "Cancelar";
+                                pulsado => {
+                                    root.editando_nombre = false;
+                                    root.aviso_nombre = "";
+                                    root.error_nombre = false;
                                 }
                             }
 
@@ -882,6 +928,13 @@ export component MainWindow inherits Window {
                                 color_fondo: root.autorizado ? Tema.exito_fondo : Tema.aviso_fondo;
                                 color_borde: root.autorizado ? Tema.exito_borde : Tema.aviso_borde;
                             }
+                        }
+
+                        if root.aviso_nombre != "": Text {
+                            text: root.aviso_nombre;
+                            font-size: 12px;
+                            color: root.error_nombre ? Tema.peligro : Tema.exito;
+                            wrap: word-wrap;
                         }
 
                         // Estado detallado del servidor P2P

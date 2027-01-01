@@ -599,13 +599,8 @@ fn conectar_red(w: &MainWindow, estado: &Arc<Mutex<EstadoAplicacion>>) {
         if anfitrion {
             // Anuncia la IA en la LAN sin necesidad de iniciar el nodo P2P.
             let control_anuncio = Arc::clone(&estado);
-            let (id_nodo, nombre_equipo) = app::identidad_nodo();
+            let (id_nodo, _) = app::identidad_nodo();
             let corto: String = publicado.chars().take(80).collect();
-            let etiqueta = if corto.is_empty() {
-                format!("{nombre_equipo} · IA")
-            } else {
-                format!("{nombre_equipo} · {corto}")
-            };
             std::thread::spawn(move || loop {
                 let vigente = candado(&control_anuncio)
                     .servicio
@@ -619,7 +614,13 @@ fn conectar_red(w: &MainWindow, estado: &Arc<Mutex<EstadoAplicacion>>) {
                     std::net::UdpSocket::bind("0.0.0.0:0"),
                 ) {
                     let _ = emisor.set_broadcast(true);
-                    let anuncio = Anuncio::nuevo(id_nodo.clone(), etiqueta.clone(), 47802);
+                    let (_, nombre_equipo) = app::identidad_nodo();
+                    let etiqueta = if corto.is_empty() {
+                        format!("{nombre_equipo} · IA")
+                    } else {
+                        format!("{nombre_equipo} · {corto}")
+                    };
+                    let anuncio = Anuncio::nuevo(id_nodo.clone(), etiqueta, 47802);
                     let _ = emisor.send_to(&anuncio.codificar(), destino);
                 }
                 std::thread::sleep(Duration::from_secs(2));
@@ -1064,7 +1065,11 @@ pub(crate) fn conectar_ventana_con_almacen(
     window.set_mensaje_recursos("".into());
     window.set_mensaje_error(false);
     let (id_nodo, nombre_equipo) = app::identidad_nodo();
-    window.set_nombre_equipo(nombre_equipo.into());
+    window.set_nombre_equipo(nombre_equipo.clone().into());
+    window.set_borrador_nombre(nombre_equipo.into());
+    window.set_aviso_nombre("".into());
+    window.set_error_nombre(false);
+    window.set_editando_nombre(false);
     let limites = almacen.limites().unwrap_or_default();
     let modo = app::recuperar_modo_participacion(&almacen);
     let autorizado = app::recuperar_consentimiento(&almacen);
@@ -1293,6 +1298,29 @@ pub(crate) fn conectar_ventana_con_almacen(
             aplicar_mensajes_chat(&window, &guard.mensajes_chat);
         }
         window.set_ver_chat(abrir);
+    });
+
+    // Botón "Guardar nombre": guarda el nombre visible del equipo en la red.
+    let weak = window.as_weak();
+    window.on_guardar_nombre(move || {
+        let Some(window) = weak.upgrade() else {
+            return;
+        };
+        match app::guardar_nombre_equipo(&window.get_borrador_nombre()) {
+            Ok(nombre) => {
+                window.set_nombre_equipo(nombre.clone().into());
+                window.set_borrador_nombre(nombre.into());
+                window.set_editando_nombre(false);
+                window.set_error_nombre(false);
+                window.set_aviso_nombre(
+                    "Nombre guardado. Se anuncia en la red con el nuevo nombre.".into(),
+                );
+            }
+            Err(mensaje) => {
+                window.set_error_nombre(true);
+                window.set_aviso_nombre(mensaje.into());
+            }
+        }
     });
 
     // Botón "Actualizaciones" y "Volver" de la pantalla de actualizaciones.
@@ -1656,6 +1684,7 @@ fn main() -> Result<(), slint::PlatformError> {
         }
         return Ok(());
     }
+    app::cargar_nombre_equipo();
     let window = MainWindow::new()?;
     let (almacen, aviso) = match AlmacenAutorizaciones::abrir() {
         Ok(almacen) => (almacen, None),
