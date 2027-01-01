@@ -9,11 +9,12 @@ Cliente Android y colaborador ARM64 de NEXUS bajo consentimiento.
 | Lan.java | Hecho | Arma el anuncio v1 de `nexus.proto` (id, nombre, puerto 47803) y lo decodifica con Protocol Buffers; parser estricto con límites de longitud y puerto. Probado con javac/java contra el anuncio PC y Android | 2026-12-27 |
 | Host.java | Hecho | Anfitrión local: inicia `llama-server` ARM64 en 127.0.0.1, sirve HTTPS en 47802 con certificado de AndroidKeyStore, atiende `/`, `/modelos` y `/chat` con clave efímera y comparte el mismo motor con el chat nativo. Selección explícita de certificado TLS por servicio | 2027-01-01 |
 | Worker.java | En curso | Proceso dedicado GGML RPC con autorización, vigilancia de memoria, clave temporal y TLS | 2027-01-01 |
-| AndroidManifest.xml | En curso | ai.nexus.mobile 0.2.0-beta.9 (código 11), procesos, permisos de instalación y tráfico local para llama-server. | 2027-01-01 |
+| AndroidManifest.xml | En curso | ai.nexus.mobile 0.2.0-beta.10 (código 12), procesos, permisos de instalación y tráfico local para llama-server. | 2027-01-01 |
 | build.ps1 | En curso | Empaquetado y firma persistente; incluye `llama-server` y bibliotecas ARM64 de llama.cpp b13735, `movil.html` como asset, compila `Main.java`, `Lan.java`, `NodoRed.java`, `Host.java` y `Worker.java`, y genera `target/Nexus-Mobile-<versionCode>.apk` | 2027-01-01 |
 | Actualizador.java | Hecho | Consulta versiones públicas, valida APK y abre el instalador de Android. Tarjeta rediseñada: versión instalada, estado con punto de color, permiso automático y botón primario al haber actualización. | 2027-01-01 |
 ## Decisiones
 
+- 2027-01-01 — Beta 10 (código 12): rediseño del apartado «Actualizaciones» con versión instalada, estado con punto de color y botón primario al haber actualización. Compilada, firmada y publicada como asset de la release v0.2.0-beta.10. Falta probar en teléfono físico.
 - 2027-01-01 — Beta 8 publicada y verificada. Beta 9 experimental: anuncios activos 10 s, caducidad 60 s y reintentos de 0,5 a 8 s. En Dispositivo, elegir Colaborador o Híbrido, autorizar CPU y RAM y pulsar Colaborar en inferencia. Pegar el código privado en Compartir IA del PC antes de alojar. Salir de la pantalla detiene el cálculo. Inferencia y recuperación probadas entre procesos Windows con GGUF y formato TLS móvil simulado. Falta Android físico.
 
 - 2027-01-01 — Beta 8 agrupa los ajustes de Dispositivo y conserva los controles LAN entre anuncios idénticos para evitar interrumpir los toques. Pendiente revisión en teléfono.

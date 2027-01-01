@@ -239,6 +239,8 @@ El proyecto está organizado en Cargo Workspaces (`crates/`). Los comandos se ej
 
 - 2027-01-01 — NEXUS AI Mobile beta 6 inicia una línea Android con firma persistente y búsqueda y descarga opcionales desde GitHub Releases. Ver android/AGENTS.md.
 
+- 2027-01-01 — Beta 10 (código 12): rediseño del apartado «Actualizaciones» en Android. APK `Nexus-Mobile-12.apk` (12 330 194 bytes, SHA-256 `eb58715a95b60004bc49a0bcb9bfb9c914e3f29dc448f19459117394b3b42c3b`) publicado en la release `v0.2.0-beta.10`. Falta probar en teléfono físico.
+
 - 2027-01-01 — Beta 7. Interfaz clara y oscura, mapa LAN, diagnóstico, instalación por usuario y publicación local con pruebas.
 
 ## Distribución desde Windows
